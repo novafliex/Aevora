@@ -5,16 +5,17 @@
   import { t } from "../../i18n/index.ts";
   import type { AppOrFileWegItem } from "../../types.ts";
   import { settingsState } from "../../state/settings.svelte.ts";
-  import { focused, windowsState } from "../../state/windows.svelte.ts";
-  import { launchItem, openUserApplicationContextMenu } from "../../appMenu.ts";
+  import { focused } from "../../state/windows.svelte.ts";
+  import { openUserApplicationContextMenu } from "../../appMenu.ts";
+  import { launchItem } from "../../appManagement/launch.ts";
+  import { launchOrActivate } from "../../appManagement/launchOrActivate.ts";
   import { jumpListsState } from "../../state/jumpLists.ts";
+  import { getAppTrayIcons } from "../../state/tray.svelte.ts";
   import {
-    dismissPreviewWidget,
     hoverPreviewDelay,
     onHoverPreviewItemLeave,
     triggerPreviewWidget,
   } from "../../previewWidget.ts";
-  import { pickNextWindowToFocus, shouldCycleWindowsOnClick } from "../../windowCycle.ts";
   import { CssHandled } from "libs/ui/svelte/utils/animations.ts";
   import { getBadge } from "../../state/badge.svelte.ts";
   import Icon from "libs/ui/svelte/components/Icon/Icon.svelte";
@@ -36,6 +37,10 @@
   const itemLabel = $derived(
     settings?.showWindowTitle && windows.length ? windows[0]!.title : null,
   );
+  // Alive in the system tray without a window: still a running application.
+  const trayIcons = $derived(getAppTrayIcons(item));
+  const isHiddenRunning = $derived(windows.length === 0 && trayIcons.length > 0);
+  const isRunning = $derived(windows.length > 0 || isHiddenRunning);
   const isFocused = $derived(windows.some((w) => w.id === focused.value?.id));
   const isFlashing = $derived(windows.some((w) => w.attention === WindowAttention.Flashing));
   const needsAttention = $derived(
@@ -60,42 +65,10 @@
   }
   onDestroy(cancelHover);
 
-  const RAPID_CYCLE_MS = 600;
-  let lastCycled: { id: string; at: number } | null = null;
-
-  function onClick(e: MouseEvent) {
+  function onClick() {
     cancelHover();
-    if (windows.length > 1) {
-      if (shouldCycleWindowsOnClick(e.ctrlKey, settingsState.isPreviewWidgetEnabled)) {
-        const now = performance.now();
-        const rapidId = lastCycled && now - lastCycled.at < RAPID_CYCLE_MS ? lastCycled.id : null;
-        const next = pickNextWindowToFocus(windows, windowsState.delayedFocused?.id, rapidId);
-        if (next) {
-          lastCycled = { id: next.id, at: now };
-          dismissPreviewWidget();
-          invoke(SeelenCommand.WegToggleWindowState, {
-            id: next.id,
-            wasFocused: false,
-          });
-        }
-      } else {
-        lastCycled = null;
-        triggerPreviewWidget(itemEl!, windows);
-      }
-      return;
-    }
-
-    lastCycled = null;
-    const win = windows[0];
-    if (!win) {
-      launchItem(item, false);
-    } else {
-      dismissPreviewWidget();
-      invoke(SeelenCommand.WegToggleWindowState, {
-        id: win.id,
-        wasFocused: windowsState.delayedFocused?.id === win.id,
-      });
-    }
+    // Launch or Activate: one entry for every application (see appManagement/launchOrActivate.ts).
+    launchOrActivate(item, windows, trayIcons).catch(console.error);
   }
 
   function onAuxClick(e: MouseEvent) {
@@ -180,7 +153,7 @@
   {#if !settings?.showWindowTitle}
     <div
       class="weg-item-open-sign"
-      class:weg-item-open-sign-active={windows.length > 0}
+      class:weg-item-open-sign-active={isRunning}
       class:weg-item-open-sign-focused={isFocused}
       class:weg-item-open-sign-attention={needsAttention}
     >

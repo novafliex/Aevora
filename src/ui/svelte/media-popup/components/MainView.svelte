@@ -4,6 +4,7 @@
   import VolumeControl from "./VolumeControl.svelte";
   import MediaDevice from "./MediaDevice.svelte";
   import MediaPlayer from "./MediaPlayer.svelte";
+  import MusicDetail from "./MusicDetail.svelte";
 
   function setViewDeviceId(id: string) {
     globalState.selectedDeviceId = id;
@@ -12,6 +13,7 @@
 </script>
 
 <div class="media-main-view">
+  <MusicDetail />
   {#if globalState.defaultOutput || globalState.defaultInput}
     <span class="media-control-label">
       {$t("default_multimedia_volume")}

@@ -1,4 +1,12 @@
 app_menu:
+  tray_menu: App tray menu (Exit)
+  close_all_windows: Close all windows
+  activate: Open
+  new_window: New window
+  show_windows: Show all windows
+  minimize: Minimize
+  close_window: Close window
+  quit: Quit
   close: Close
   close_multiple: Close All
   copy_handles: Copy Handles
@@ -13,12 +21,12 @@ app_menu:
   kill: Kill Process
   kill_multiple: Kill All Processes
   open_file_location: Open File Location
-  pin: Pin
+  pin: Pin to Dock
   pin_to_center: Pin to Center
   pin_to_left: Pin to Left
   pin_to_right: Pin to Right
   run_as: Run as Administrator
-  unpin: Unpin
+  unpin: Remove from Dock
 context_menu:
   edit_icon: Edit Icon
   remove_module: Remove Module

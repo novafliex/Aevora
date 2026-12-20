@@ -1,5 +1,5 @@
 import { HideMode, WegAttentionReveal, WindowAttention } from "@seelen-ui/lib/types";
-import { virtualDesktops } from "./getters.svelte.ts";
+import { focused, interactables, virtualDesktops, widgetStatuses } from "./getters.svelte.ts";
 import { settingsState } from "./settings.svelte.ts";
 import { systemState } from "./system.svelte.ts";
 import { windowsState } from "./windows.svelte.ts";
@@ -52,6 +52,11 @@ $effect.root(() => {
 
     const { delayToHide, delayToShow, hideMode, position } = settingsState;
     const isMouseOverEdge = systemState.mouseAtEdge === position;
+    const activeWindow = interactables.value.find(w => w.id === focused.value?.id);
+    const fullscreen = activeWindow?.monitor === systemState.currentMonitor.id && activeWindow.isFullscreen;
+    const mediaPopupFocused = widgetStatuses.value.some(w =>
+      w.widgetId === "@seelen/media-popup" && w.webviewWindowId === focused.value?.id,
+    );
 
     let hidden = false;
     let flush = false;
@@ -74,13 +79,17 @@ $effect.root(() => {
         break;
     }
 
-    if (_isDraggingItem) {
+    if (_isDraggingItem || mediaPopupFocused) {
       hidden = false;
       flush = true;
     }
 
     if (hidden && isRevealedByAttention) {
       hidden = false;
+    }
+
+    if (fullscreen && hideMode !== HideMode.Never && !_isDraggingItem && !mediaPopupFocused) {
+      hidden = true;
     }
 
     if (hidden) {

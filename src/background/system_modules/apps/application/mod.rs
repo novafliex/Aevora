@@ -6,7 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use seelen_core::system_state::{FocusedApp, UserAppWindow, WindowAttention, WindowHandle};
+use seelen_core::system_state::{FocusedApp, UserAppWindow, WindowAttention, WindowHandle, WindowIdentity};
 
 use crate::{
     error::{Result, ResultLogExt},
@@ -19,6 +19,12 @@ use super::domain::{AppsSysEvent, AppsSystem, UserAppWinEvent, WindowChange};
 
 #[cfg(windows)]
 type Platform = windows::WindowsApps;
+
+/// Windows the user has seen as application windows during this session. Applications that
+/// hide their main window (system tray apps) keep it alive, so it can be told apart from the
+/// internal helper windows they also keep around when it has to be shown again.
+pub static SEEN_APP_WINDOWS: LazyLock<std::sync::Mutex<std::collections::HashSet<WindowIdentity>>> =
+    LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
 
 pub struct UserAppsManager {
     platform: Platform,
@@ -88,13 +94,20 @@ impl UserAppsManager {
     }
 
     fn remove_window(&self, hwnd: WindowHandle) {
-        let mut removed = false;
+        let mut removed = None;
         self.interactable_windows.retain(|w| {
             let keep = w.id.handle != hwnd;
-            removed |= !keep;
+            if !keep { removed = Some(w.id); }
             keep
         });
-        if removed {
+        if let Some(id) = removed {
+            let native = Window::from(hwnd);
+            if !native.is_visible() && native.id() == id {
+                if let Ok(mut seen) = SEEN_APP_WINDOWS.lock() {
+                    seen.retain(|previous| Window::from(previous.handle).id() == *previous);
+                    seen.insert(id);
+                }
+            }
             Self::send(UserAppWinEvent::Removed(hwnd));
         }
     }

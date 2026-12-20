@@ -487,6 +487,10 @@ slu_commands_declaration! {
         get_media_devices() -> (Vec<MediaDevice>, Vec<MediaDevice>),
     GetMediaSessions =
         get_media_sessions() -> Vec<MediaPlayer>,
+    GetLocalQqLyrics =
+        @async()
+        @fallible()
+        get_local_qq_lyrics(id: String, title: String, artist: String, duration: u64) -> Option<String>,
     MediaPrev =
         @fallible()
         media_prev(id: String),
@@ -564,6 +568,10 @@ slu_commands_declaration! {
             id: WindowIdentity,
             was_focused: bool
         ),
+    WegRevealHiddenWindows =
+        @webview()
+        @fallible()
+        weg_reveal_hidden_windows(exe: std::path::PathBuf) -> usize,
     WegPinItem =
         @webview()
         @fallible()

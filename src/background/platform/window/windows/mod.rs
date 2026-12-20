@@ -2,7 +2,7 @@ use slu_utils::windows::WindowEnumerator;
 mod interactable;
 mod snapshot;
 
-pub(super) use interactable::is_interactable_window;
+pub(super) use interactable::{is_interactable_window, is_user_app_window};
 
 use std::{
     fmt::{Debug, Display},

@@ -1,4 +1,12 @@
 app_menu:
+  tray_menu: 应用托盘菜单（退出）
+  close_all_windows: 关闭所有窗口
+  activate: 打开
+  new_window: 新建窗口
+  show_windows: 显示所有窗口
+  minimize: 最小化
+  close_window: 关闭窗口
+  quit: 退出应用
   close: 关闭
   close_multiple: 关闭全部
   copy_handles: 复制句柄
@@ -6,12 +14,12 @@ app_menu:
   kill: 结束进程
   kill_multiple: 结束所有进程
   open_file_location: 打开文件所在位置
-  pin: 固定
+  pin: 固定到 Dock
   pin_to_center: 固定到中心
   pin_to_left: 固定到左侧
   pin_to_right: 固定到右侧
   run_as: 以管理员身份运行
-  unpin: 取消固定
+  unpin: 从 Dock 移除
 context_menu:
   edit_icon: 编辑图标
   remove_module: 移除模块
@@ -19,6 +27,10 @@ context_menu:
   reorder_disable: 锁定任务栏
   reorder_enable: 解锁任务栏
 media:
+  previous: 上一首
+  next: 下一首
+  play: 播放
+  pause: 暂停
   label: 媒体播放器
   not_playing: 当前无播放内容
 show_desktop:

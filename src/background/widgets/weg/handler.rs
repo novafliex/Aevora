@@ -44,6 +44,60 @@ impl crate::tauri_handlers::Handlers {
         Ok(())
     }
 
+    /// Applications that hide to the system tray (WeChat, QQ Music...) keep their main window
+    /// alive but hidden, and most of them ignore a second start. This shows the windows the
+    /// application is hiding, so the dock can bring them back. Only user application windows
+    /// (same rules the dock uses for visible windows) with a title and a real size count, so
+    /// internal helper windows of the application are never shown.
+    /// Applications that hide to the system tray (WeChat, QQ Music...) keep their main window
+    /// alive but hidden, and most of them ignore a second start. This shows the windows the
+    /// application is hiding, so the dock can bring them back.
+    ///
+    /// Only windows the user has already seen as application windows are shown. Applications
+    /// also keep internal helper windows hidden (e.g. WeChat's tray message window), those look
+    /// like main windows to the OS and must never be shown.
+    pub fn weg_reveal_hidden_windows(webview: tauri::WebviewWindow, exe: PathBuf) -> Result<usize> {
+        request_widget_permission(&webview, WidgetPerm::ManageAppWindows)?;
+        let wanted = exe.to_string_lossy().to_lowercase().replace('\\', "/");
+        let seen = crate::system_modules::apps::SEEN_APP_WINDOWS
+            .lock()
+            .map(|seen| seen.clone())
+            .unwrap_or_default();
+
+        let mut candidates = Vec::new();
+        for window in Window::enumerate()? {
+            if window.is_visible() || window.is_desktop() || window.is_uac_prompt() || !window.is_user_app_window() {
+                continue;
+            }
+            let Ok(path) = window.exe_path() else { continue };
+            // the dock sends the path with forward slashes
+            if path.to_string_lossy().to_lowercase().replace('\\', "/") != wanted {
+                continue;
+            }
+            if window.title().trim().is_empty() {
+                continue;
+            }
+            let Ok(rect) = window.inner_rect() else { continue };
+            if rect.right - rect.left < 400 || rect.bottom - rect.top < 300 {
+                continue;
+            }
+            candidates.push(window);
+        }
+
+        let to_show = candidates.into_iter().filter(|w| seen.contains(&w.id()));
+
+        let mut shown = 0;
+        for window in to_show {
+            if let Err(error) = window.set_state(WindowState::Shown) {
+                log::warn!("Failed to show a hidden window of {}: {error}", exe.display());
+                continue;
+            }
+            shown += 1;
+        }
+
+        Ok(shown)
+    }
+
     pub fn weg_pin_item(
         webview: tauri::WebviewWindow,
         path: PathBuf,

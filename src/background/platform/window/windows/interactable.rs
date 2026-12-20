@@ -27,6 +27,16 @@ pub(in crate::platform::window) fn is_interactable_window(window: &Window) -> bo
         return false;
     }
 
+    is_user_app_window(window)
+}
+
+/// Same checks as [`is_interactable_window`] for a window that is currently hidden, so an
+/// application that hides its main window (system tray apps) can get it back.
+pub(in crate::platform::window) fn is_user_app_window(window: &Window) -> bool {
+    if !window.is_window() {
+        return false;
+    }
+
     // Removed from the taskbar by the app itself via `ITaskbarList::DeleteTab`
     if window.is_taskbar_tab_deleted() {
         return false;

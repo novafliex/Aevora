@@ -4,6 +4,7 @@ import {
   type ContextMenu,
   type ContextMenuItem,
   JumpListCategoryKind,
+  SystrayIconAction,
   type UserAppWindow,
   type WidgetId,
 } from "@seelen-ui/lib/types";
@@ -12,6 +13,9 @@ import type { AppOrFileWegItem } from "./types.ts";
 import { dockStateActions } from "./state/items.svelte.ts";
 import { fullSettings } from "./state/settings.svelte.ts";
 import { jumpListsState } from "./state/jumpLists.ts";
+import { getAppTrayIcons, isRunningInTray } from "./state/tray.svelte.ts";
+import { activateWindow, launchOrActivate, mostRecentWindow, supportsNewWindow } from "./appManagement/launchOrActivate.ts";
+import { launchItem } from "./appManagement/launch.ts";
 import { iconPackManager } from "libs/ui/svelte/components/Icon/index.ts";
 import { prefersDarkColorScheme } from "libs/ui/svelte/runes/DarkMode.svelte.ts";
 
@@ -35,15 +39,35 @@ Widget.self.webview.listen(onAppMenuClick, ({ payload }) => {
   const { item, windows } = args;
 
   if (key === "unpin") {
-    if (windows.length) {
+    if (windows.length || isRunningInTray(item)) {
       dockStateActions.unpinApp(item.id);
     } else {
       dockStateActions.remove(item.id);
     }
   } else if (key === "pin") {
     dockStateActions.pinApp(item.id);
-  } else if (key === "run") {
-    launchItem(item, false);
+  } else if (key === "activate") {
+    launchOrActivate(item, windows, getAppTrayIcons(item)).catch(console.error);
+  } else if (key === "tray_menu") {
+    const icon = getAppTrayIcons(item).find(icon => icon.sessionId === value);
+    if (icon) invoke(SeelenCommand.SendSystemTrayIconAction, {
+      id: icon.sessionId, action: SystrayIconAction.RightClick,
+    }).catch(console.error);
+  } else if (key === "new_window") {
+    launchItem(item, false).catch(console.error);
+  } else if (key === "window") {
+    const window = windows.find((w) => w.id === value);
+    if (window) activateWindow(window).catch(console.error);
+  } else if (key === "minimize") {
+    windows.forEach((w) => {
+      if (!w.isIconic) invoke(SeelenCommand.WegToggleWindowState, { id: w.id, wasFocused: true });
+    });
+  } else if (key === "close_window") {
+    const window = mostRecentWindow(windows);
+    if (window) invoke(SeelenCommand.WegCloseApp, { id: window.id }).catch(console.error);
+  } else if (key === "quit") {
+    // Normal quit: asks every window to close, so the application can save its state.
+    windows.forEach((w) => invoke(SeelenCommand.WegCloseApp, { id: w.id }).catch(console.error));
   } else if (key === "open_location") {
     invoke(SeelenCommand.SelectFileOnExplorer, { path: item.path });
   } else if (key === "run_as") {
@@ -94,11 +118,13 @@ export function openUserApplicationContextMenu(args: MenuArgs) {
 
 function buildUserApplicationContextMenu({ t, item, windows, alignX, alignY }: MenuArgs): ContextMenu {
   const items: ContextMenuItem[] = [];
+  const trayIcons = getAppTrayIcons(item);
 
   for (const category of jumpListsState.get(item)?.categories ?? []) {
     if (!category.items.length) continue;
     items.push({ type: "Header", label: category.title || t(JUMP_LIST_LABELS[category.kind]) });
-    for (const entry of category.items) {
+    // long lists make the menu unusable, the rest stays available on the native taskbar
+    for (const entry of category.items.slice(0, 5)) {
       items.push({
         type: "Item",
         key: "jump_list_launch",
@@ -132,38 +158,62 @@ function buildUserApplicationContextMenu({ t, item, windows, alignX, alignY }: M
     items.push({ type: "Separator" });
   }
 
-  if (!item.preventPinning) {
-    if (item.pinned) {
-      items.push({
-        type: "Item",
-        key: "unpin",
-        icon: "RiUnpinLine",
-        label: t("app_menu.unpin"),
-        callbackEvent: onAppMenuClick,
-      });
-    } else {
-      items.push({
-        type: "Item",
-        key: "pin",
-        icon: "RiPushpinLine",
-        label: t("app_menu.pin"),
-        callbackEvent: onAppMenuClick,
-      });
-    }
-    items.push({ type: "Separator" });
-  }
-
   const foundIcon = iconPackManager.value.getIcon({ path: item.path, umid: item.umid });
   const iconSrc = (prefersDarkColorScheme.value ? foundIcon?.dark : foundIcon?.light) || foundIcon?.base;
+  const entry = (key: string, label: string, icon?: string | null, value?: string) => ({
+    type: "Item" as const,
+    key,
+    value,
+    icon,
+    label,
+    callbackEvent: onAppMenuClick,
+  });
+
+  items.push(entry("activate", t("app_menu.activate"), iconSrc ?? "IoOpenOutline"));
+
+  if (supportsNewWindow(item)) {
+    items.push(entry("new_window", t("app_menu.new_window"), "IoDuplicateOutline"));
+  }
+
+  if (windows.length > 1) {
+    items.push({
+      type: "Submenu",
+      identifier: crypto.randomUUID(),
+      icon: "IoAppsOutline",
+      label: t("app_menu.show_windows"),
+      items: windows
+        .toSorted((a, b) => b.lastForegroundAt - a.lastForegroundAt)
+        .map((w) => ({
+          type: "Item" as const,
+          key: "window",
+          value: w.id,
+          label: w.title || item.displayName,
+          callbackEvent: onAppMenuClick,
+        })),
+    });
+  }
+
+  if (windows.length) {
+    items.push(entry("minimize", t("app_menu.minimize"), "IoRemoveOutline"));
+    items.push(entry("close_window", t("app_menu.close_window"), "BiWindowClose"));
+    items.push({ ...entry("quit", t(trayIcons.length ? "app_menu.close_all_windows" : "app_menu.quit"), "IoLogOutOutline"), danger: true });
+  }
+  for (const icon of trayIcons) {
+    items.push(entry("tray_menu", t("app_menu.tray_menu"), "IoEllipsisHorizontal", icon.sessionId));
+  }
+
+  if (!item.preventPinning) {
+    items.push({ type: "Separator" });
+    if (item.pinned) {
+      items.push(entry("unpin", t("app_menu.unpin"), "RiUnpinLine"));
+    } else {
+      items.push(entry("pin", t("app_menu.pin"), "RiPushpinLine"));
+    }
+  }
+
+  items.push({ type: "Separator" });
 
   items.push(
-    {
-      type: "Item",
-      key: "run",
-      icon: iconSrc ?? "IoOpenOutline",
-      label: item.displayName,
-      callbackEvent: onAppMenuClick,
-    },
     {
       type: "Item",
       key: "run_as",
@@ -200,15 +250,6 @@ function buildUserApplicationContextMenu({ t, item, windows, alignX, alignY }: M
       });
     }
 
-    items.push({
-      type: "Item",
-      key: "close",
-      icon: "BiWindowClose",
-      label: windows.length > 1 ? t("app_menu.close_multiple") : t("app_menu.close"),
-      callbackEvent: onAppMenuClick,
-      danger: true,
-    });
-
     const settings = fullSettings.value.byWidget["@seelen/weg"];
     if (settings.showEndTask) {
       items.push({
@@ -240,21 +281,3 @@ const JUMP_LIST_ICONS: Record<JumpListCategoryKind, string> = {
   [JumpListCategoryKind.Tasks]: "IoFlashOutline",
   [JumpListCategoryKind.Custom]: "IoDocumentOutline",
 };
-
-export function launchItem(item: AppOrFileWegItem, elevated: boolean) {
-  if (item.relaunch) {
-    return invoke(SeelenCommand.Run, {
-      program: item.relaunch.command,
-      args: item.relaunch.args,
-      workingDir: item.relaunch.workingDir,
-      elevated,
-    });
-  }
-
-  return invoke(SeelenCommand.Run, {
-    program: item.umid ? `shell:AppsFolder\\${item.umid}` : item.path,
-    args: null,
-    workingDir: null,
-    elevated,
-  });
-}

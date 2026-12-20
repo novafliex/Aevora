@@ -1,8 +1,10 @@
 import { SeelenEvent, subscribe, Widget } from "@seelen-ui/lib";
-import { type FocusedApp, SeelenWegSide, type UserAppWindow, type UserAppWindowColors } from "@seelen-ui/lib/types";
+import { type FocusedApp, type StartMenuItem, SeelenWegSide, type UserAppWindow, type UserAppWindowColors } from "@seelen-ui/lib/types";
 import { settingsState } from "./settings.svelte.ts";
 import { debounce } from "lodash";
 import type { AppOrFileWegItem } from "../types.ts";
+import { getStartMenuItems } from "../appManagement/startMenu.ts";
+import { isWindowOfItem } from "../appManagement/appIdentity.ts";
 import {
   focused,
   interactables,
@@ -98,21 +100,19 @@ class WindowsState {
 export const windowsState = new WindowsState();
 
 // on change of this function update src\background\widgets\weg\cli.rs too.
+// Windows are matched against items through AppIdentity (see appManagement/appIdentity.ts).
 export function getWindowsForItem(
   item: AppOrFileWegItem,
   windows: UserAppWindow[],
 ): UserAppWindow[] {
-  const itemCommand = item.relaunch?.command.toLowerCase();
-  const itemPath = item.path.toLowerCase();
-
-  return windows.filter((w) => {
-    if (w.umid) {
-      return item.umid === w.umid;
-    }
-    const winPath = w.process.path?.toLowerCase() ?? "";
-    return winPath !== "" && (itemCommand === winPath || itemPath === winPath);
-  });
+  return windows.filter((w) => isWindowOfItem(item, w, startMenuItems));
 }
+
+/** Resolved once, lets dock items that are shortcuts be matched by the executable they launch. */
+let startMenuItems: StartMenuItem[] = $state([]);
+getStartMenuItems().then((items) => {
+  startMenuItems = items;
+});
 
 $effect.root(() => {
   $effect(() => {

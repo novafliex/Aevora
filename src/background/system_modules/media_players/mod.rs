@@ -1,5 +1,6 @@
 mod application;
 mod domain;
+mod local_lyrics;
 
 use std::sync::Once;
 
@@ -28,6 +29,14 @@ fn get_manager() -> &'static MediaPlayersManager {
 impl crate::tauri_handlers::Handlers {
     pub fn get_media_sessions() -> Vec<MediaPlayer> {
         get_manager().players()
+    }
+
+    pub async fn get_local_qq_lyrics(id: String, title: String, artist: String, duration: u64) -> Result<Option<String>> {
+        if !get_manager().players().iter().any(|p| p.umid == id && p.title == title && p.author == artist) {
+            return Ok(None);
+        }
+        tokio::task::spawn_blocking(move || local_lyrics::read_qq_cache(&id, &title, &artist, duration))
+            .await.map_err(|err| err.to_string())?
     }
 
     pub fn media_next(id: String) -> Result<()> {

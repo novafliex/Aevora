@@ -1,0 +1,121 @@
+import type { StartMenuItem, UserAppWindow } from "@seelen-ui/lib/types";
+import type { AppOrFileWegItem } from "../types.ts";
+
+/**
+ * AppIdentity: tells apart applications on the Dock.
+ *
+ * An application is identified by a set of keys, never by a single name:
+ *   - `id:<AppUserModelId>`  the OS app id (Windows AUMID), shared by the pinned item and its windows.
+ *   - `exe:<path>`           an executable that is known to produce the application windows.
+ *
+ * A dock item and a window belong to the same application when their key sets intersect.
+ * Executable keys come from the item's relaunch command, from the item itself when it is an
+ * executable, or from the target of its shortcut (resolved through the Start Menu).
+ */
+
+const normalized = (path?: string | null) => (path ?? "").trim().toLowerCase().replaceAll("\\", "/");
+
+export function executableOfItem(item: AppOrFileWegItem): string {
+  const command = normalized(item.relaunch?.command);
+  if (command) return command;
+  const path = normalized(item.path);
+  return path.endsWith(".exe") ? path : "";
+}
+
+export function executableOfWindow(window: UserAppWindow): string {
+  return normalized(window.process?.path) || normalized(window.relaunch?.command);
+}
+
+/**
+ * AppAdapter: applications whose windows are created by an executable different from the one
+ * that is launched (launcher or background service vs. user interface). Keyed by app id,
+ * values are file names of the executables that own the application windows.
+ */
+const WINDOW_EXECUTABLE_ALIASES: Record<string, readonly string[]> = {
+  // NetEase UU Remote: the shortcut launches GameViewer\\GameViewer.exe, the window is owned by GameViewer\\bin\\GameViewer.exe
+  "netease.uuyc": ["gameviewer.exe"],
+};
+
+const fileName = (path: string) => normalized(path).split("/").at(-1) || "";
+
+/** Keys of a dock item. `startMenu` lets shortcuts be resolved to the executable they launch. */
+export function itemKeys(item: AppOrFileWegItem, startMenu: readonly StartMenuItem[] = []): Set<string> {
+  const keys = new Set<string>();
+  if (item.umid) keys.add(`id:${item.umid}`);
+  const executable = executableOfItem(item);
+  if (executable) keys.add(`exe:${executable}`);
+
+  for (const alias of WINDOW_EXECUTABLE_ALIASES[(item.umid || "").toLowerCase()] ?? []) {
+    keys.add(`name:${alias}`);
+  }
+
+  const path = normalized(item.path);
+  for (const entry of startMenu) {
+    const sameEntry =
+      (!!item.umid && entry.umid === item.umid) || (!!path && normalized(entry.path) === path);
+    if (!sameEntry) continue;
+    if (entry.target) keys.add(`exe:${normalized(entry.target)}`);
+    if (entry.umid) keys.add(`id:${entry.umid}`);
+  }
+  return keys;
+}
+
+export function windowKeys(window: UserAppWindow): Set<string> {
+  const keys = new Set<string>();
+  if (window.umid) keys.add(`id:${window.umid}`);
+  const executable = executableOfWindow(window);
+  if (executable) {
+    keys.add(`exe:${executable}`);
+    keys.add(`name:${fileName(executable)}`);
+  }
+  return keys;
+}
+
+function intersects(a: Set<string>, b: Set<string>): boolean {
+  for (const key of a) if (b.has(key)) return true;
+  return false;
+}
+
+/**
+ * Whether `window` belongs to the application of `item`.
+ *
+ * When both sides carry an app id they are the same application only if the ids are equal. This
+ * keeps apart applications that share an executable (web apps and profiles running on the same
+ * browser). As soon as one side has no app id, the executable decides. That is the case of apps
+ * pinned as a plain executable whose windows report an id (e.g. WeChat), or whose windows report
+ * none while the pinned item is a shortcut.
+ */
+export function isWindowOfItem(
+  item: AppOrFileWegItem,
+  window: UserAppWindow,
+  startMenu: readonly StartMenuItem[] = [],
+): boolean {
+  const itemExe = executableOfItem(item);
+  const windowExe = executableOfWindow(window);
+
+  if (item.umid && window.umid) {
+    return item.umid === window.umid;
+  }
+
+  // Different ids only when the window explicitly declared another application.
+  if (!item.umid && window.umid && window.relaunch) {
+    return false;
+  }
+
+  if (itemExe && windowExe && itemExe === windowExe) return true;
+
+  return intersects(itemKeys(item, startMenu), windowKeys(window));
+}
+
+/** Same application for two dock items (used when merging a new entry into the dock). */
+export function isSameAppItem(
+  a: AppOrFileWegItem,
+  b: AppOrFileWegItem,
+  startMenu: readonly StartMenuItem[] = [],
+): boolean {
+  if (a.umid && b.umid) return a.umid === b.umid;
+  const aExe = executableOfItem(a);
+  const bExe = executableOfItem(b);
+  if (aExe && bExe && aExe === bExe) return true;
+  return intersects(itemKeys(a, startMenu), itemKeys(b, startMenu));
+}

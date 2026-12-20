@@ -11,3 +11,9 @@ device:
 input_devices: 输入设备
 output_devices: 输出设备
 players: 媒体播放器
+
+media:
+  previous: 上一首
+  next: 下一首
+  play: 播放
+  pause: 暂停

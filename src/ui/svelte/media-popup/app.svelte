@@ -21,3 +21,10 @@
     <DeviceView onBack={handleBack} />
   {/if}
 </div>
+
+<style>
+  :global(.slu-std-popover.media-popup) {
+    width: 370px;
+    overflow-x: hidden;
+  }
+</style>

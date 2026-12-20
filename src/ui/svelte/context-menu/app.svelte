@@ -22,3 +22,12 @@
     {/if}
   {/each}
 </div>
+
+<style>
+  /* a long menu (jump list + actions) scrolls instead of being cut off by the screen edge */
+  .context-menu {
+    max-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+</style>

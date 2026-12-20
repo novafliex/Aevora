@@ -3,16 +3,20 @@
   import { SeelenWegMode, WegPinnedItemsVisibility } from "@seelen-ui/lib/types";
   import { DragDropProvider, DragOverlay } from "@dnd-kit/svelte";
   import { move } from "@dnd-kit/helpers";
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
   import { BackgroundByLayers } from "libs/ui/svelte/components/BackgroundByLayers";
   import { t } from "../i18n/index.ts";
   import { dockState, listToGroups } from "../state/items.svelte.ts";
+  import { interactables, focused, players } from "../state/getters.svelte.ts";
   import { settingsState } from "../state/settings.svelte.ts";
   import { systemState } from "../state/system.svelte.ts";
+  import { isRunningInTray } from "../state/tray.svelte.ts";
   import { getWindowsForItem, windowsState } from "../state/windows.svelte.ts";
   import { dockShouldBeHidden, setDockIsDraggingItem } from "../state/hidden.svelte.ts";
   import { getSeelenWegMenu } from "../dockMenu.ts";
   import { createDragDropManager } from "libs/ui/dnd.ts";
+  import { basename, chooseSource, loadPrefs, preferenceEvent, type MusicPrefs } from "libs/ui/music/policy";
   import type { SwItem } from "../types.ts";
   import DockItemsGroup from "./DockItemsGroup.svelte";
   import WegItemSwitch from "./WegItemSwitch.svelte";
@@ -20,9 +24,23 @@
   // Workaround for https://github.com/clauderic/dnd-kit/issues/2112
   const manager = createDragDropManager();
   onDestroy(() => manager.destroy());
+  let musicPrefs = $state(loadPrefs());
+  onMount(() => {
+    const listener = listen<MusicPrefs>(preferenceEvent, ({payload}) => { musicPrefs = payload; });
+    return () => { listener.then(unlisten => unlisten()); };
+  });
 
   const settings = $derived(settingsState.value as any);
   const isHorizontal = $derived(settings?.position === "Top" || settings?.position === "Bottom");
+  const applicationMaterial = $derived.by(() => {
+    const box = settingsState.widgetRect.hitboxRect;
+    return interactables.value.some(window => {
+      if (window.isIconic || window.monitor !== systemState.currentMonitor.id || !window.rect) return false;
+      if (window.id === focused.value?.id) return true;
+      const rect = window.rect;
+      return box.left < rect.right && box.right > rect.left && box.top < rect.bottom && box.bottom > rect.top;
+    });
+  });
 
   function isItemVisible(item: SwItem): boolean {
     const pinnedVisibility = settings?.pinnedItemsVisibility as WegPinnedItemsVisibility;
@@ -32,10 +50,13 @@
     if (item.type !== "AppOrFile") {
       return showPinned;
     }
+    const media = chooseSource(players.value, musicPrefs);
+    if (dockState.items.some(entry => entry.type === "Media") && basename(media?.umid) === "qqmusic.exe" &&
+      [item.umid, item.path, item.relaunch?.command].some(path => basename(path ?? "") === "qqmusic.exe")) return false;
     if (item.pinned && showPinned) {
       return true;
     }
-    return getWindowsForItem(item as any, windowsState.dockWindows).length > 0;
+    return getWindowsForItem(item as any, windowsState.dockWindows).length > 0 || isRunningInTray(item);
   }
 
   // splits the flat items array (left..., left-separator, center..., right-separator, ...right)
@@ -92,6 +113,7 @@
   data-has-margin={!!settings?.margin}
   data-size={settings?.mode === SeelenWegMode.FullWidth ? "full-width" : "min-content"}
   class="taskbar {settingsState.position.toLowerCase()}"
+  data-app-overlap={applicationMaterial}
   class:horizontal={isHorizontal}
   class:vertical={!isHorizontal}
   class:hidden={dockShouldBeHidden.value}

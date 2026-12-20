@@ -185,6 +185,12 @@ impl Window {
         imp::is_interactable_window(self)
     }
 
+    /// A window an application shows to the user (not a tool, child or owned helper window),
+    /// whether it is currently visible or hidden by the application.
+    pub fn is_user_app_window(&self) -> bool {
+        imp::is_user_app_window(self)
+    }
+
     pub fn set_state(&self, state: WindowState) -> Result<()> {
         self.0.set_state(state)
     }

@@ -1,8 +1,11 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
-import type { PluginId, WegItem, WegItems } from "@seelen-ui/lib/types";
+import type { PluginId, WegItem, WegItems, StartMenuItem } from "@seelen-ui/lib/types";
 import { debounce } from "lodash";
 import { emit, listen } from "@tauri-apps/api/event";
 import type { AppOrFileWegItem, SeparatorWegItem } from "../types.ts";
+import { getStartMenuItems } from "../appManagement/startMenu.ts";
+import { isSameAppItem } from "../appManagement/appIdentity.ts";
+import { isRunningInTray } from "./tray.svelte.ts";
 import { getWindowsForItem, interactables } from "./windows.svelte.ts";
 import { plugins, wegItems } from "./getters.svelte.ts";
 import { isHorizontalDock } from "./settings.svelte.ts";
@@ -82,7 +85,7 @@ subscribe(SeelenEvent.WegAddItem, (e) => {
   // the app could already be on the dock, pinned or only open, so it is pinned instead of
   // being added again.
   const existing = _dockState.items.find(
-    (i): i is AppOrFileWegItem => i.type === "AppOrFile" && isSameAppOrFile(i, item),
+    (i): i is AppOrFileWegItem => i.type === "AppOrFile" && isSameAppOrFile(i, item, startMenuItems),
   );
   if (existing) {
     if (!existing.pinned) {
@@ -119,14 +122,20 @@ const emitSyncEvent = debounce((state: OptimisticDockState) => {
   emit<SyncPayload>("hidden::sync-dock-items", { source: CLIENT_ID, state });
 }, 300);
 
-/** Same umid, or same path when neither has one (paths are case insensitive on Windows). */
-function isSameAppOrFile(a: AppOrFileWegItem, b: AppOrFileWegItem): boolean {
-  if (a.umid && b.umid) {
-    return a.umid === b.umid;
-  }
-  const path = a.path.toLowerCase();
-  return path !== "" && path === b.path.toLowerCase();
+/** Same application (AppIdentity): same app id, or the same executable when an id is missing. */
+function isSameAppOrFile(
+  a: AppOrFileWegItem,
+  b: AppOrFileWegItem,
+  startMenu: readonly StartMenuItem[] = [],
+): boolean {
+  return isSameAppItem(a, b, startMenu);
 }
+
+/** Start Menu entries, resolved once (shared with the window matching). */
+let startMenuItems: StartMenuItem[] = $state([]);
+getStartMenuItems().then((items) => {
+  startMenuItems = items;
+});
 
 export function listToGroups(items: WegItem[], includeSeparator = false) {
   let idx1 = items.findIndex((i) => typeof i !== "string" && i.id === HARDCODED_SEPARATOR_LEFT.id);
@@ -284,9 +293,22 @@ $effect.root(() => {
       (item): item is AppOrFileWegItem => item.type === "AppOrFile",
     );
 
+    const isCoveredBy = (item: AppOrFileWegItem, other: AppOrFileWegItem) => {
+      const own = getWindowsForItem(item, windows);
+      return own.length > 0 && own.every((w) => getWindowsForItem(other, windows).includes(w));
+    };
+
+    // A temporary item is dropped when its application is gone, or when a pinned item already
+    // represents the same application (so a running app never shows two icons).
     const itemsToRemove = new Set(
       appOrFileItems
-        .filter((item) => !item.pinned && getWindowsForItem(item, windows).length === 0)
+        .filter(
+          (item) =>
+            !item.pinned &&
+            (getWindowsForItem(item, windows).length === 0
+              ? !isRunningInTray(item, startMenuItems) || appOrFileItems.some(other => other.pinned && other.id !== item.id && isSameAppOrFile(other, item, startMenuItems))
+              : appOrFileItems.some((other) => other.id !== item.id && other.pinned && isCoveredBy(item, other))),
+        )
         .map((item) => item.id),
     );
 
@@ -299,6 +321,9 @@ $effect.root(() => {
     const newItems: AppOrFileWegItem[] = [];
 
     for (const w of uncoveredWindows) {
+      // Every window of one application must land on the same new item, whatever app id each
+      // window reports (multi-process applications like WeChat report different ids per window).
+      if (newItems.some((item) => getWindowsForItem(item, [w]).length > 0)) continue;
       const key = w.umid ?? w.process.path?.toString();
       if (!key) continue;
       if (seen.has(key)) continue;

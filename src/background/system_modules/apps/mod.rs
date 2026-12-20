@@ -1,4 +1,5 @@
 mod application;
+pub use application::SEEN_APP_WINDOWS;
 mod domain;
 
 use std::{collections::HashMap, sync::Once};

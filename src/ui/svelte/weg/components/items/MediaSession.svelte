@@ -1,210 +1,209 @@
 <script lang="ts">
-  import { invoke, SeelenCommand } from "@seelen-ui/lib";
-  import { FileIcon, SpecificIcon } from "libs/ui/svelte/components/Icon/index.ts";
+  import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
+  import type { ContextMenuItem, ContextMenuCallbackPayload, MediaPlayer, WidgetId } from "@seelen-ui/lib/types";
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { t } from "../../i18n/index.ts";
-  import type { MediaWegItem } from "../../types.ts";
-  import type { WidgetId } from "@seelen-ui/lib/types";
-  import { triggerWidget } from "../../pluginEval.svelte.ts";
-  import { settingsState } from "../../state/settings.svelte.ts";
-  import { getMenuForItem } from "../../generalMenu.ts";
-  import { players } from "../../state/getters.svelte.ts";
-  import { calcLuminance } from "../../application.ts";
+  import { emit, listen } from "@tauri-apps/api/event";
+  import { untrack, onMount } from "svelte";
+  import { FileIcon, Icon } from "libs/ui/svelte/components/Icon/index.ts";
+  import { activatePlayer } from "libs/ui/music/activation";
+  import { chooseSource, formatTime, linesAt, loadLyrics, loadPrefs, savePrefs, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sameSource, trackKey, storeLyrics, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
+  import { getQqLyrics } from "libs/ui/music/local-source";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
+  import { players } from "../../state/getters.svelte";
+  import { settingsState } from "../../state/settings.svelte";
+  import { triggerWidget } from "../../pluginEval.svelte";
+  import type { MediaWegItem } from "../../types";
+  import { dockStateActions } from "../../state/items.svelte";
 
-  interface Props {
-    item: MediaWegItem;
+  let { item }: { item: MediaWegItem } = $props();
+  let prefs = $state(loadPrefs());
+  let session = $state<MediaPlayer | null>(null);
+  let stale = $state(false);
+  let basePosition = $state(0);
+  let timestamp = $state(Date.now());
+  let wallTime = $state(Date.now());
+  let seekPosition = $state<number | null>(null);
+  let error = $state("");
+  let lyricRevision = $state(0);
+  let grace: ReturnType<typeof setTimeout> | undefined;
+
+  const callbackEvent = "fliex::music-menu::" + untrack(() => item.id);
+
+  function updatePrefs(changes: Partial<typeof prefs>) {
+    prefs = { ...prefs, ...changes };
+    savePrefs(prefs);
+    void emit(preferenceEvent, { ...prefs });
   }
-
-  let { item }: Props = $props();
-
-  const MAX_LUMINANCE = 210;
-  const MIN_LUMINANCE = 40;
-  const BRIGHTNESS_MULTIPLIER = 1.5;
-
-  const session = $derived(players.value.find((s) => s.default));
-  const thumbnailSrc = $derived(session?.thumbnail ? convertFileSrc(session.thumbnail) : null);
-
-  let luminance = $state(150);
-  const filteredLuminance = $derived(
-    Math.max(Math.min(luminance * BRIGHTNESS_MULTIPLIER, MAX_LUMINANCE), MIN_LUMINANCE),
-  );
-  const textColor = $derived(filteredLuminance < 125 ? "var(--color-fixed-gray-50)" : "var(--color-fixed-gray-800)");
+  function displayDetails() { triggerWidget("@seelen/media-popup" as WidgetId, item.id); }
+  async function openPlayer() {
+    if (!session) return;
+    try { await activatePlayer(session); error = ""; }
+    catch(e) { error = String(e); displayDetails(); }
+  }
 
   $effect(() => {
-    if (!thumbnailSrc) {
-      luminance = 150;
-      return;
+    const available = players.value;
+    const policy = prefs;
+    const previous = untrack(() => session);
+    clearTimeout(grace);
+    const next = chooseSource(available, policy, previous);
+    const missing = previous && !available.some(s => sameSource(s.umid,previous.umid));
+    const protectedSource = previous && [policy.lockedId,policy.manualId,policy.defaultId].some(id=>sameSource(id,previous.umid));
+    const explicit = policy.lockedId || policy.manualId;
+    if (missing && protectedSource && (!explicit || sameSource(explicit,previous.umid))) {
+      stale = true;
+      grace = setTimeout(() => {
+        session = chooseSource(players.value,prefs,null);
+        stale = false;
+      }, 12000);
+    } else {
+      session = next;
+      stale = false;
     }
-    calcLuminance(thumbnailSrc)
-      .then((l) => (luminance = l))
-      .catch(console.error);
+    return () => clearTimeout(grace);
   });
 
-  function onContextMenu(e: MouseEvent) {
-    e.stopPropagation();
-    const alignX = settingsState.popupAlignX;
-    const alignY = settingsState.popupAlignY;
-    invoke(SeelenCommand.TriggerContextMenu, {
-      menu: { ...getMenuForItem($t, item), alignX, alignY },
-      forwardTo: null,
-    });
+  $effect(() => {
+    const player = session;
+    if (!player) return;
+    basePosition = Number(player.timeline.position) / 1e6;
+    timestamp = Date.now();
+    wallTime = timestamp;
+    seekPosition = null;
+  });
+  $effect(() => {
+    if (!session?.playing || stale) return;
+    const timer = setInterval(() => {
+      if (!document.querySelector(".taskbar.hidden") && !document.hidden) wallTime = Date.now();
+    }, 250);
+    return () => clearInterval(timer);
+  });
+  const duration = $derived(Math.max(0, Number(session?.timeline.end || 0) / 1e6));
+  const position = $derived(seekPosition ?? Math.max(0,Math.min(duration,basePosition+(session?.playing&&!stale?wallTime-timestamp:0))));
+  const lyrics = $derived.by(()=>{ lyricRevision; return loadLyrics(session); });
+  const lyricRequestKey = $derived(session && prefs.mode !== "song" ? trackKey(session) : "");
+  $effect(()=>{
+    const key=lyricRequestKey;
+    const player=untrack(()=>session);
+    if(!key || !player || loadLyrics(player).length)return;
+    let canceled=false;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    async function request(retry: boolean){
+      const text=await getQqLyrics(player!);
+      if(canceled||!session||trackKey(session)!==key)return;
+      if(text){storeLyrics(player!,text);lyricRevision++;}
+      else if(retry)timer=setTimeout(()=>request(false),4500);
+    }
+    request(true);
+    return ()=>{canceled=true;clearTimeout(timer);};
+  });
+  const lyricIndex = $derived(linesAt(lyrics,position+prefs.offset));
+  const showLyrics = $derived(prefs.mode!=="song" && lyrics.length>0 && lyricIndex>=0);
+  const title = $derived(showLyrics ? lyrics[lyricIndex]?.text || session?.title : session?.title);
+  const subtitle = $derived(showLyrics ? session?.title : session?.author);
+  const cover = $derived(session?.thumbnail ? convertFileSrc(session.thumbnail) : null);
+
+  function beginSeek(e: Event) {
+
+    seekPosition = Number((e.currentTarget as HTMLInputElement).value);
+  }
+  async function endSeek(e: Event) {
+    const target = session;
+
+    if(!target || stale || !target.availableControls.seek) return;
+    const requested = Number((e.currentTarget as HTMLInputElement).value);
+    seekPosition = requested;
+    try{await invoke(SeelenCommand.MediaSeek,{id:target.umid,position:Math.round(requested*1e6)});}
+    catch(e){error=String(e);seekPosition=null;}
   }
 
-  const tooltip = $derived(session ? `${session.title} - ${session.author}` : $t("media.label"));
+  function menuItem(key: string,label: string,checked?: boolean,value?: string): ContextMenuItem {
+    return { type:"Item",key,label,callbackEvent,checked,value };
+  }
+  function onContextMenu(e: MouseEvent) {
+    e.preventDefault();e.stopPropagation();
+    const items: ContextMenuItem[] = [
+      {type:"Header",label: session?.owner.name || "Media"},
+      menuItem("open","Open current player"),
+      menuItem("song","Song information",prefs.mode==="song"),
+      menuItem("lyrics","Synchronized lyrics",prefs.mode==="lyrics"),
+      menuItem("auto","Automatic mode",prefs.mode==="auto"),
+      menuItem("details","Music details / import LRC"),
+      {type:"Separator"},
+      ...players.value.map(s=>menuItem("source",s.owner.name+" · "+s.title,sameSource(s.umid,session?.umid),s.umid)),
+      menuItem("lock","Lock current player",!!prefs.lockedId),
+      menuItem("default","Set as default player"),
+      menuItem("automatic","Automatic source selection"),
+      menuItem("hide","Hide music module")
+    ];
+    invoke(SeelenCommand.TriggerContextMenu,{menu:{identifier:crypto.randomUUID(),items,alignX:settingsState.popupAlignX,alignY:settingsState.popupAlignY},forwardTo:null});
+  }
+
+  onMount(() => {
+    const onStorage = (e: StorageEvent) => {
+      if(e.key===preferenceKey)prefs=loadPrefs();
+      if(e.key?.startsWith("fliex.music.lyrics."))lyricRevision++;
+    };
+    window.addEventListener("storage",onStorage);
+    const preferenceListener = listen<MusicPrefs>(preferenceEvent, ({ payload }) => {
+      prefs = payload;
+      savePrefs(prefs);
+    });
+    const preferenceRequestListener = listen(preferenceRequestEvent, () => emit(preferenceEvent, { ...prefs }));
+    const lyricListener = listen<{key: string; text: string}>(lyricImportEvent, ({ payload }) => {
+      if (session && trackKey(session) === payload.key) {
+        storeLyrics(session, payload.text);
+        lyricRevision++;
+      }
+    });
+    const listener = Widget.self.webview.listen<ContextMenuCallbackPayload>(callbackEvent,({payload})=>{
+      if(["song","lyrics","auto"].includes(payload.key))updatePrefs({mode:payload.key as DisplayMode});
+      else if(payload.key==="source")updatePrefs({manualId:String(payload.value),lockedId:null});
+      else if(payload.key==="lock")updatePrefs({lockedId:prefs.lockedId?null:session?.umid||null});
+      else if(payload.key==="default"&&session)updatePrefs({defaultId:session.umid,manualId:null});
+      else if(payload.key==="automatic")updatePrefs({manualId:null,lockedId:null});
+      else if(payload.key==="open")openPlayer();
+      else if(payload.key==="details")displayDetails();
+      else if(payload.key==="hide")dockStateActions.remove(item.id);
+    });
+    return ()=>{window.removeEventListener("storage",onStorage);listener.then(unlisten=>unlisten());preferenceListener.then(unlisten=>unlisten());preferenceRequestListener.then(unlisten=>unlisten());lyricListener.then(unlisten=>unlisten());clearTimeout(grace);};
+  });
 </script>
 
-<div
-  id={item.id}
-  role="group"
-  class="weg-item weg-item-large media-session-container"
-  data-tooltip={tooltip}
-  data-tooltip-origin-y={settingsState.tooltipOrigin.y}
-  data-tooltip-origin-x={settingsState.tooltipOrigin.x}
-  data-tooltip-align-x={settingsState.popupAlignX}
-  data-tooltip-align-y={settingsState.popupAlignY}
-  oncontextmenu={onContextMenu}
->
-  <button
-    type="button"
-    data-skin="transparent"
-    class="media-session-open"
-    aria-label={$t("media.open_controls")}
-    onclick={() => triggerWidget("@seelen/media-popup" as WidgetId, item.id)}
-  >
-  </button>
-  <div class="media-session">
-    {#if thumbnailSrc}
-      <div
-        class="media-session-blurred-thumbnail-container"
-        style:background-color={`rgb(${filteredLuminance}, ${filteredLuminance}, ${filteredLuminance})`}
-      >
-        <img class="media-session-blurred-thumbnail" src={thumbnailSrc} loading="lazy" alt="" />
+<div id={item.id} class="weg-item music-capsule" class:music-empty={!session} role="group" oncontextmenu={onContextMenu}>
+  {#if session}
+    <button class="music-info" type="button" title={error || "Open "+session.owner.name} onclick={openPlayer}>
+      {#if cover}<img class="music-cover" src={cover} alt="" />{:else}<FileIcon class="music-cover" umid={session.umid}/>{/if}
+      <div class="music-copy">
+        <div class="music-title" title={title}>{title}</div>
+        <div class="music-subline"><span class="music-artist">{subtitle || session.owner.name}</span><span class="music-time">{formatTime(position)} / {formatTime(duration)}</span></div>
       </div>
-    {/if}
-
-    <div class="media-session-thumbnail-container">
-      {#if thumbnailSrc}
-        <img class="media-session-thumbnail" src={thumbnailSrc} loading="lazy" alt="" />
-      {:else}
-        <SpecificIcon class="media-session-thumbnail" name="defaultPlayerThumbnail" />
-      {/if}
-
-      {#if session}
-        <FileIcon class="media-session-app-icon" umid={session.umid} />
-      {/if}
+    </button>
+    <input class="music-progress" type="range" aria-label="Playback position" min="0" max={duration||1} step="100" value={position} disabled={stale||!session.availableControls.seek||!duration} style:--progress={duration?(position/duration)*100+"%":"0%"} oninput={beginSeek} onchange={endSeek}/>
+    <div class="music-controls" class:stale>
+      {#if stale}<button disabled>◀</button><button disabled>Ⅱ</button><button disabled>▶</button>{:else}<MediaTransport {session}/>{/if}
     </div>
-
-    <div class="media-session-info">
-      <span
-        class="media-session-title"
-        class:media-session-title-default={!session}
-        style:color={session ? textColor : undefined}
-      >
-        {session ? session.title : $t("media.not_playing")}
-      </span>
-
-      {#if session}
-        <div class="media-session-actions" style="color: {textColor}">
-          <MediaTransport {session} />
-        </div>
-      {/if}
-    </div>
-  </div>
+    <button class="music-details" type="button" aria-label="Music details" title="Music details" onclick={displayDetails}><Icon iconName="IoPulse"/></button>
+  {/if}
 </div>
-
 <style>
-  .media-session {
-    display: flex;
-    position: relative;
-    width: 100%;
-    height: 100%;
-
-    :global(.vertical) & {
-      flex-direction: column;
-    }
-  }
-
-  .media-session-blurred-thumbnail-container {
-    position: absolute;
-    overflow: hidden;
-    width: 100%;
-    height: 100%;
-
-    .media-session-blurred-thumbnail {
-      width: 100%;
-      height: 100%;
-      object-fit: fill;
-      filter: blur(10px) brightness(125%) contrast(125%);
-    }
-  }
-
-  .media-session-thumbnail-container {
-    position: relative;
-    width: var(--config-item-size);
-    height: var(--config-item-size);
-    flex-shrink: 0;
-
-    .media-session-thumbnail {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      background: #0004;
-    }
-
-    :global(.media-session-app-icon) {
-      position: absolute;
-      width: 25%;
-      aspect-ratio: 1/1;
-      right: 5%;
-      bottom: 5%;
-      object-fit: contain;
-    }
-  }
-
-  .media-session-info {
-    flex: 1;
-
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-
-    position: relative;
-    overflow: hidden;
-    padding: 4px;
-
-    .media-session-title {
-      letter-spacing: 0.3px;
-      line-height: 1.3em;
-      font-size: 0.7rem;
-      font-weight: 600;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      overflow: hidden;
-      max-width: 100%;
-      margin-bottom: 2px;
-      margin-right: -2px;
-
-      &.media-session-title-default {
-        text-align: center;
-        white-space: normal;
-      }
-      :global(.vertical) & {
-        display: none;
-      }
-    }
-
-    .media-session-actions {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-
-      :global(.vertical) & {
-        flex-direction: column;
-        gap: 12px;
-      }
-    }
-  }
+  .music-capsule {position:relative;display:flex;align-items:center;gap:12px;width:396px;min-width:396px;height:100%;padding:0 4px 0 13px;border-left:1px solid #ffffff3b;border-radius:0!important;}
+  .music-empty {display:none!important}
+  .music-info {display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  .music-cover {width:42px;height:42px;flex:none;object-fit:cover;border-radius:8px}
+  .music-copy {flex:1;min-width:0;align-self:flex-start;padding:1px 0 7px}
+  .music-title {font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .music-subline {display:flex;gap:6px;align-items:center;font-size:11px;opacity:.83;margin-top:3px}
+  .music-artist {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .music-time {font-size:9px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .music-progress {position:absolute;left:66px;right:158px;bottom:4px;width:calc(100% - 224px);height:9px;margin:0;appearance:none;background:transparent;cursor:pointer;}
+  .music-progress::-webkit-slider-runnable-track {height:3px;border-radius:5px;background:linear-gradient(to right,#f14c55 0 var(--progress),#ffffff36 var(--progress) 100%);}
+  .music-progress::-webkit-slider-thumb {appearance:none;width:5px;height:5px;border-radius:50%;background:#f5a6a8;margin-top:-1px}
+  .music-progress:disabled {opacity:.55;cursor:default}
+  .music-controls {display:flex;justify-content:center;flex:none}
+  .music-controls.stale {pointer-events:none;opacity:.4}
+  .music-controls :global(button),.music-details {width:34px;height:34px;border-radius:9px;background:#ffffff0b;color:inherit;border:0;display:grid;place-items:center}
+  .music-controls :global(button:disabled) {opacity:.35}
+  .music-controls :global(button:hover:not(:disabled)),.music-details:hover {background:#ffffff20}
+  .music-details {flex:none;font-size:18px;cursor:pointer}
 </style>
