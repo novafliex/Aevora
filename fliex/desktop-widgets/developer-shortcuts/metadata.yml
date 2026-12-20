@@ -1,0 +1,10 @@
+id: "@local/developer-shortcuts"
+metadata:
+  displayName: FLIEX apps
+  description: FLIEX apps
+icon: PiCodeFill
+preset: Desktop
+instances: Single
+html: !include index.html
+js: !include index.js
+css: !include index.css

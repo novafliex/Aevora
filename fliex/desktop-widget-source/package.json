@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@seelen-ui/lib": "^2.8.13",
+    "@tauri-apps/api": "^2.13.0",
+    "esbuild": "^0.28.2"
+  }
+}

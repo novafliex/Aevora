@@ -1,0 +1,40 @@
+import {Widget,invoke,SeelenCommand as C,subscribe,SeelenEvent} from '@seelen-ui/lib';
+import {convertFileSrc} from '@tauri-apps/api/core';
+const widget=Widget.self,el=id=>document.getElementById(id);
+await widget.init({saveAndRestoreLastRect:false,useThemes:false});
+const root=el('rail'),role=root.dataset.role;
+let offset=.078,signature='';
+async function layout(){
+ const d=devicePixelRatio,w=screen.width,h=screen.height;
+ root.style.zoom=Math.min(w/1600,h/900);
+ const box=root.getBoundingClientRect();
+ const x=screen.availLeft+(role==='apps'?w*.958-box.width:w*(role==='clock'?.049+offset:.049));
+ const y=screen.availTop+(role==='music'?screen.availHeight-h*.103-box.height:h*(role==='clock'?.075:.095));
+ const left=Math.round(x*d),top=Math.round(y*d);
+ await widget.setPosition({left,top,right:left+Math.ceil(box.width*d)+2,bottom:top+Math.ceil(box.height*d)+2});
+}
+async function adapt(){
+ const path=__ORIGIN__;
+ const url=convertFileSrc(path)+'?v='+Math.floor(Date.now()/60000);
+ const img=new Image();img.crossOrigin='anonymous';img.src=url;
+ try{
+ await img.decode();
+ const canvas=document.createElement('canvas');canvas.width=80;canvas.height=45;
+ const ctx=canvas.getContext('2d'),s=Math.max(80/img.width,45/img.height);
+ ctx.drawImage(img,(80-img.width*s)/2,(45-img.height*s)/2,img.width*s,img.height*s);
+ const data=ctx.getImageData(0,0,80,45).data;
+ function mean(x,y,w,h){
+ let sum=0;
+ for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++){
+ const k=(j*80+i)*4;sum+=data[k]*.21+data[k+1]*.72+data[k+2]*.07;
+ }
+ return sum/(w*h);
+ }
+ const light=mean(4,5,16,7)>143;
+ offset=!light&&(mean(8,0,1,8)>55||mean(7,0,1,8)>70||data[(16*80+52)*4]>130&&data[(16*80+52)*4+1]<70)?.078:0;
+ root.classList.toggle('light',light);
+ const brightness=role==='apps'?mean(62,6,15,12):mean(4,31,17,9);
+ root.style.setProperty('--base',brightness>42?'#18191efb':'#111318f9');
+ root.style.setProperty('--accent',light?'#c4d1ea':offset?'#edc0b6':'#ddcbb4');
+ }catch(e){console.warn(String(e))}
+}

@@ -1,0 +1,10 @@
+id: "@local/fliex-clock"
+metadata:
+  displayName: FLIEX clock
+  description: FLIEX clock
+icon: PiCodeFill
+preset: Desktop
+instances: Single
+html: !include index.html
+js: !include index.js
+css: !include index.css

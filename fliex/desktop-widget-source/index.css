@@ -1,0 +1,17 @@
+﻿*{box-sizing:border-box}body{margin:0;color:#fafafa;font:400 13px "Segoe UI",sans-serif;overflow:hidden;background:transparent;user-select:none}
+main{display:grid;gap:42px;width:308px;text-shadow:0 1px 3px #0008}
+header{text-align:center}time{font:200 87px/1.08 "Segoe UI Variable Display","Segoe UI Light",sans-serif;letter-spacing:-4px;font-variant-numeric:tabular-nums}
+#date{font-size:14px;letter-spacing:1px;margin-top:7px;color:#dfdfe3}
+.track,.transport{display:flex;align-items:center;gap:15px}
+#art{width:54px;height:54px;flex:none;background:#ffffff10 center/cover;border-radius:5px;display:grid;place-items:center;font-size:23px}
+.details{min-width:0}#song,#artist{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#song{font-size:17px;font-weight:500}#artist{margin-top:4px;color:#c7c9ce}
+#line{height:2px;background:#ffffff40;margin:15px 0 6px}#fill{height:100%;background:#eee}
+.transport{justify-content:space-between;gap:0}small{color:#ccc;font-variant-numeric:tabular-nums;width:45px}small:last-child{text-align:right}
+button{background:none;color:inherit;border:0;cursor:pointer;font:inherit;padding:0;text-shadow:inherit}
+.transport button{font:15px "Segoe Fluent Icons","Segoe MDL2 Assets";width:36px;height:31px}
+#play{font-size:19px}.links{display:grid;grid-template-columns:repeat(4,1fr)}
+#ai{grid-template-columns:repeat(3,1fr)}.links button{display:grid;justify-items:center;gap:10px;padding:4px 0;font-size:12px}
+img,.folder{width:31px;height:31px;object-fit:contain;filter:saturate(.68)}
+.folder{font:28px/31px "Segoe Fluent Icons","Segoe MDL2 Assets";color:#e4e6ea}
+button:hover{opacity:.72}button:disabled{opacity:.4}button:focus-visible{outline:1px solid #ddd}

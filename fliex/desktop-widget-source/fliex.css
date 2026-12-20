@@ -1,0 +1,33 @@
+﻿*{box-sizing:border-box}
+body{background:transparent;margin:0;color:#faf8f5;font:14px "Segoe UI";overflow:hidden;user-select:none}
+main{width:338px;--base:#131418f7;--accent:#e3c6b8}
+header{text-align:left;padding:3px;width:max-content}
+time{font:650 108px/.99 Bahnschrift,"Segoe UI";letter-spacing:-5px;font-variant-numeric:tabular-nums}
+#date{font-size:14px;letter-spacing:1.8px;margin:8px 0 0 4px}
+.light header{color:#171a20;text-shadow:0 1px 3px #ffffff35}
+section,nav{background:linear-gradient(145deg,#ffffff10,transparent 46%,#8492bc08),var(--base);border:1px solid #ffffff24;box-shadow:inset 0 1px 0 #ffffff12;border-radius:21px;padding:21px}
+[data-role=music]{width:355px}
+.track,.transport{display:flex;align-items:center;gap:16px}
+#art{width:67px;height:67px;background:#333 center/cover;border-radius:11px;flex:none;display:grid;place-items:center;font-size:23px}
+.details{min-width:0}#song,#artist{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#song{font-size:18px;font-weight:600}#artist{margin-top:5px;color:#c0bfc5}
+#line{height:20px;position:relative;margin:9px 0 4px;cursor:pointer;touch-action:none}
+#line:before,#fill{content:"";position:absolute;top:9px;height:3px;border-radius:4px;background:#ffffff29;width:100%}
+#fill{background:var(--accent)}#fill:after{content:"";position:absolute;right:-3px;top:-2px;width:7px;height:7px;border-radius:50%;background:white}
+.transport{justify-content:space-between;gap:0}small{color:#ccc;font-variant-numeric:tabular-nums;width:45px}small:last-child{text-align:right}
+button{background:none;color:inherit;border:0;cursor:pointer;font:inherit;padding:0}
+.transport button{font:16px "Segoe Fluent Icons","Segoe MDL2 Assets";width:36px;height:36px}
+#play{background:var(--accent);border-radius:50%;color:#16181c;font-weight:600}
+.links{display:grid;grid-template-columns:repeat(4,1fr);margin:15px -7px 0}
+#ai{grid-template-columns:repeat(3,25%);margin-bottom:24px}
+h2{display:flex;align-items:center;gap:15px;color:var(--accent);font:500 12px Bahnschrift;letter-spacing:2.6px;margin:0}
+h2:after{content:"";height:1px;background:#ffffff26;flex:1}
+.links button{display:grid;justify-items:center;gap:8px;font-size:12px}
+.tile{width:47px;height:47px;display:grid;place-items:center;border-radius:14px;background:#ffffff0d;border:1px solid #ffffff10}
+img{width:32px;height:32px;object-fit:contain;filter:saturate(.75)}
+#ai button:last-child img{filter:brightness(1.9)}
+.folder{width:31px;height:21px;position:relative;border-radius:4px;background:linear-gradient(#e3e5eb,#9299ad);box-shadow:0 -3px #fafafa;margin-top:5px}
+.folder:before{content:"";position:absolute;left:0;top:-6px;width:14px;height:5px;background:#bec4d4;border-radius:3px 4px 0 0}
+button:hover .tile,button.busy .tile{background:#ffffff26;border-color:#ffffff44}
+button:active{transform:scale(.96)}button:disabled{opacity:.45}button:focus-visible{outline:1px solid #ddd}
+.track{cursor:pointer}.track:hover #song{color:var(--accent)}.track:focus-visible{outline:1px solid var(--accent)}
