@@ -2,10 +2,7 @@
 import type { ContextMenu } from "@seelen-ui/lib/types";
 import { emitTo } from "@tauri-apps/api/event";
 const CLOSE = "close-context-menu-chain";
-let data = $state<ContextMenu | null>(null);
-let owner = $state<string | null>(null);
-let forwardTo = $state<string | null>(null);
-let hasFocused = $state(false);
+let data = $state<ContextMenu | null>(null), owner = $state<string | null>(null), forwardTo = $state<string | null>(null), hasFocused = $state(false);
 Widget.self.onTrigger(({ customArgs }) => {
   data = (customArgs?.menu as ContextMenu | undefined) ?? null;
   owner = (customArgs?.owner as string | undefined) ?? null;
@@ -15,8 +12,7 @@ Widget.self.onTrigger(({ customArgs }) => {
 export function clearContextMenu(): void { data = null; owner = null; forwardTo = null; hasFocused = false; }
 export function closeContextMenuChain(): void {
   const parent = forwardTo || owner;
-  clearContextMenu();
-  Widget.self.hide();
+  clearContextMenu(); Widget.self.hide();
   if (parent && parent !== owner) void emitTo(parent, CLOSE);
 }
 Widget.self.webview.listen(CLOSE, closeContextMenuChain);

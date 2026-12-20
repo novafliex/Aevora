@@ -1,3 +1,4 @@
+﻿pub mod aevora_paths;
 mod apps_config;
 mod performance;
 mod settings;

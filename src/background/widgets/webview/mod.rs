@@ -1,4 +1,4 @@
-#[cfg(windows)]
+﻿#[cfg(windows)]
 mod windows;
 
 #[cfg(windows)]
@@ -65,6 +65,10 @@ impl WidgetWebview {
 
         let mut builder = tauri::WebviewWindowBuilder::new(get_app_handle(), &label.raw, url)
             .title(title)
+            .disable_drag_drop_handler
+            .zoom_hotkeys_enabled(false)
+            .zoom_hotkeys_enabled(false)
+            .disable_drag_drop_handler()
             .transparent(true)
             .visible(false);
 
@@ -366,7 +370,7 @@ impl WebviewArgs {
             (false, false) => "no-gpu",
         };
 
-        SEELEN_COMMON.app_cache_dir().join(foldername)
+crate::state::application::aevora_paths::cache_override(&SEELEN_COMMON.app_cache_dir()).join(foldername)
     }
 }
 

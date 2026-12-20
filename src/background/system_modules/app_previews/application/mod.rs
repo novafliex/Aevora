@@ -1,4 +1,4 @@
-#[cfg(windows)]
+﻿#[cfg(windows)]
 mod windows;
 
 use std::{
@@ -176,6 +176,7 @@ impl AppPreviewsManager {
     }
 
     fn capture(&self, hwnd: WindowHandle) -> Result<()> {
+        if !crate::platform::session::is_interactive() || crate::platform::session::is_locked() { return Ok(()); }
         if !crate::platform::session::is_interactive() || crate::platform::session::is_locked() {
             return Ok(());
         }
@@ -269,3 +270,4 @@ fn interactable_identities() -> HashMap<WindowHandle, WindowIdentity> {
         .into_iter()
         .collect()
 }
+

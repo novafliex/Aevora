@@ -1,4 +1,4 @@
-import { invoke, PluginList, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
+﻿import { invoke, PluginList, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
 import type { UserAppWindowColors } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
 
@@ -21,7 +21,11 @@ subscribe(SeelenEvent.SystemMonitorsChanged, monitors.setByPayload);
 export const mousePos = lazyRune(() => invoke(SeelenCommand.GetMousePosition));
 import { policy } from "./policy.svelte";
 subscribe(SeelenEvent.GlobalMouseMove, e => {
-  if (policy.value === "edge") mousePos.setByPayload(e);
+  const [x, y] = e.payload;
+  // Reveal only near the physical work-area edge. Avoid a reactive mouse update
+  // on every movement inside an ordinary window, and cover multi-monitor edges.
+  const edge = 4 * (monitors.value[0]?.scaleFactor ?? 1);
+  if (policy.value === "edge" || monitors.value.some(m => x >= m.rect.left && x <= m.rect.right && (y <= m.rect.top + edge || y >= m.rect.bottom - 1 - edge))) mousePos.setByPayload(e);
 });
 
 export const settings = lazyRune(() => Settings.getAsync());
@@ -61,3 +65,5 @@ await Promise.all([
   toolbarItems.init(),
   plugins.init(),
 ]);
+
+

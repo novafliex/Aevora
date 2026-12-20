@@ -1,4 +1,4 @@
-use std::{
+﻿use std::{
     collections::{HashMap, VecDeque},
     time::{Duration, Instant},
 };
@@ -109,6 +109,7 @@ impl LivePreviewManager {
         for (owner, preview) in &mut state.owners {
             if let Some(thumbnail) = preview.thumbnails.get_mut(&source)
                 && is_visible(*owner)
+                && !crate::platform::session::is_locked()
                 && let Err(err) = thumbnail.refresh()
             {
                 log::debug!("Live preview of {source:#x} not refreshed: {err}");
@@ -654,3 +655,4 @@ mod tests {
         assert!(cover_crop(&destination, &Rect::default()).is_none());
     }
 }
+
