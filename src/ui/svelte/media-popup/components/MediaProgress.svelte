@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { activity } from "libs/ui/music/activity.svelte";
+  const screen = activity();
+
   import type { MediaPlayer } from "@seelen-ui/lib/types";
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { nanosecondsToPlayingTime } from "libs/ui/utils";
@@ -32,10 +35,10 @@
   });
 
   $effect(() => {
-    if (!session.playing) return;
+    if (!screen.active || !session.playing) return;
     const interval = setInterval(() => {
       now = Date.now();
-    }, 250);
+    }, 500);
     return () => clearInterval(interval);
   });
 

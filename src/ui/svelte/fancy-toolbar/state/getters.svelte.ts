@@ -19,7 +19,10 @@ export const monitors = lazyRune(() => invoke(SeelenCommand.SystemGetMonitors));
 subscribe(SeelenEvent.SystemMonitorsChanged, monitors.setByPayload);
 
 export const mousePos = lazyRune(() => invoke(SeelenCommand.GetMousePosition));
-subscribe(SeelenEvent.GlobalMouseMove, mousePos.setByPayload);
+import { policy } from "./policy.svelte";
+subscribe(SeelenEvent.GlobalMouseMove, e => {
+  if (policy.value === "edge") mousePos.setByPayload(e);
+});
 
 export const settings = lazyRune(() => Settings.getAsync());
 Settings.onChange((s) => (settings.value = s));

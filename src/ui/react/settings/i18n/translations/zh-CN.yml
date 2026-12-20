@@ -136,13 +136,13 @@ general:
   language: 语言
   monday: 星期一
   performance_mode:
-    label: 优化
+    label: 性能模式
     on_battery: 使用电池时
     on_energy_saver: 节电模式下
     options:
-      disabled: 禁用
-      extreme: 极致
-      minimal: 最小
+      disabled: 高品质
+      extreme: 极致节能
+      minimal: 智能均衡
     plugged: 插电或充电时
   polling_interval: 系统轮询间隔
   polling_interval_description: Seelen UI 检查 CPU、RAM、网络和磁盘活动等系统资源的频率（单位为秒）。数值越小更新越频繁，但资源占用会稍高。

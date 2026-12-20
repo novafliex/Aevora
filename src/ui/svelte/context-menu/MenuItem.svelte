@@ -39,6 +39,11 @@
       return;
     }
 
+    // Radio groups are rebuilt from the selected mode when reopened.
+    if (item.key.startsWith("policy-") || item.callbackEvent.startsWith("fliex::music-menu::")) {
+      closeContextMenuChain();
+      return;
+    }
     if (checked !== null) {
       // Toggle optimistic state
       internalChecked = checked;
@@ -63,7 +68,7 @@
     onclick={handleClick}
   >
     {#if item.checked !== null}
-      <input type="checkbox" data-skin="default" checked={internalChecked} />
+      <span style="width:14px;text-align:center">{internalChecked?"✓":""}</span>
     {/if}
     {#if item.icon?.startsWith("http://asset.localhost")}
       <img class="menu-item-img-icon" src={item.icon} alt="" />

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { activity } from "libs/ui/music/activity.svelte";
+  const screen = activity();
+  const tr=(zh:string,en:string)=>navigator.language.startsWith("zh")?zh:en;
   import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
   import type { ContextMenuItem, ContextMenuCallbackPayload, MediaPlayer, WidgetId } from "@seelen-ui/lib/types";
   import { convertFileSrc } from "@tauri-apps/api/core";
@@ -16,6 +19,7 @@
   import { dockStateActions } from "../../state/items.svelte";
 
   let { item }: { item: MediaWegItem } = $props();
+  import { dockShouldBeHidden } from "../../state/hidden.svelte";
   let prefs = $state(loadPrefs());
   let session = $state<MediaPlayer | null>(null);
   let stale = $state(false);
@@ -45,22 +49,24 @@
     const available = players.value;
     const policy = prefs;
     const previous = untrack(() => session);
-    clearTimeout(grace);
     const next = chooseSource(available, policy, previous);
     const missing = previous && !available.some(s => sameSource(s.umid,previous.umid));
     const protectedSource = previous && [policy.lockedId,policy.manualId,policy.defaultId].some(id=>sameSource(id,previous.umid));
     const explicit = policy.lockedId || policy.manualId;
     if (missing && protectedSource && (!explicit || sameSource(explicit,previous.umid))) {
       stale = true;
-      grace = setTimeout(() => {
+      grace ??= setTimeout(() => {
+        grace = undefined;
         session = chooseSource(players.value,prefs,null);
         stale = false;
       }, 12000);
     } else {
+      clearTimeout(grace);
+      grace = undefined;
       session = next;
       stale = false;
     }
-    return () => clearTimeout(grace);
+
   });
 
   $effect(() => {
@@ -72,11 +78,18 @@
     seekPosition = null;
   });
   $effect(() => {
-    if (!session?.playing || stale) return;
-    const timer = setInterval(() => {
-      if (!document.querySelector(".taskbar.hidden") && !document.hidden) wallTime = Date.now();
-    }, 250);
-    return () => clearInterval(timer);
+    if (!session?.playing || stale || !screen.active || dockShouldBeHidden.value) return;
+    const lines = prefs.mode==="song" ? [] : lyrics;
+    const start = timestamp - basePosition - prefs.offset;
+    let timer:ReturnType<typeof setTimeout>;
+    function tick(){
+      wallTime=Date.now();
+      const at=wallTime-start;
+      const next=lines[linesAt(lines,at)+1]?.at;
+      timer=setTimeout(tick,Math.max(16,Math.min(500,next===undefined?500:next-at)));
+    }
+    tick();
+    return () => clearTimeout(timer);
   });
   const duration = $derived(Math.max(0, Number(session?.timeline.end || 0) / 1e6));
   const position = $derived(seekPosition ?? Math.max(0,Math.min(duration,basePosition+(session?.playing&&!stale?wallTime-timestamp:0))));
@@ -123,18 +136,11 @@
   function onContextMenu(e: MouseEvent) {
     e.preventDefault();e.stopPropagation();
     const items: ContextMenuItem[] = [
-      {type:"Header",label: session?.owner.name || "Media"},
-      menuItem("open","Open current player"),
-      menuItem("song","Song information",prefs.mode==="song"),
-      menuItem("lyrics","Synchronized lyrics",prefs.mode==="lyrics"),
-      menuItem("auto","Automatic mode",prefs.mode==="auto"),
-      menuItem("details","Music details / import LRC"),
-      {type:"Separator"},
-      ...players.value.map(s=>menuItem("source",s.owner.name+" · "+s.title,sameSource(s.umid,session?.umid),s.umid)),
-      menuItem("lock","Lock current player",!!prefs.lockedId),
-      menuItem("default","Set as default player"),
-      menuItem("automatic","Automatic source selection"),
-      menuItem("hide","Hide music module")
+      menuItem("open",tr("打开当前播放器","Open current player")),
+      menuItem("song",tr("歌曲信息","Song information"),prefs.mode==="song"),
+      menuItem("lyrics",tr("滚动歌词","Scrolling lyrics"),prefs.mode!=="song"),
+      menuItem("details",tr("播放器设置","Player settings")),
+      menuItem("hide",tr("隐藏播放器","Hide player"))
     ];
     invoke(SeelenCommand.TriggerContextMenu,{menu:{identifier:crypto.randomUUID(),items,alignX:settingsState.popupAlignX,alignY:settingsState.popupAlignY},forwardTo:null});
   }
@@ -172,25 +178,28 @@
 
 <div id={item.id} class="weg-item music-capsule" class:music-empty={!session} role="group" oncontextmenu={onContextMenu}>
   {#if session}
-    <button class="music-info" type="button" title={error || "Open "+session.owner.name} onclick={openPlayer}>
+    <div class="music-info">
+      <button class="album" title={error || tr("打开","Open ")+session.owner.name} onclick={openPlayer}>
       {#if cover}<img class="music-cover" src={cover} alt="" />{:else}<FileIcon class="music-cover" umid={session.umid}/>{/if}
-      <div class="music-copy">
+      </button>
+      <button class="music-copy" title={tr("切换歌曲信息与滚动歌词","Toggle lyrics")} onclick={()=>updatePrefs({mode:prefs.mode==="song"?"lyrics":"song"})}>
         <div class="music-title" title={title}>{title}</div>
         <div class="music-subline"><span class="music-artist">{subtitle || session.owner.name}</span><span class="music-time">{formatTime(position)} / {formatTime(duration)}</span></div>
-      </div>
-    </button>
+      </button>
+    </div>
     <input class="music-progress" type="range" aria-label="Playback position" min="0" max={duration||1} step="100" value={position} disabled={stale||!session.availableControls.seek||!duration} style:--progress={duration?(position/duration)*100+"%":"0%"} oninput={beginSeek} onchange={endSeek}/>
     <div class="music-controls" class:stale>
       {#if stale}<button disabled>◀</button><button disabled>Ⅱ</button><button disabled>▶</button>{:else}<MediaTransport {session}/>{/if}
     </div>
-    <button class="music-details" type="button" aria-label="Music details" title="Music details" onclick={displayDetails}><Icon iconName="IoPulse"/></button>
+    <button class="music-details" type="button" aria-label={tr("播放器设置","Player settings")} title={tr("播放器设置","Player settings")} onclick={displayDetails}><Icon iconName="IoPulse"/></button>
   {/if}
 </div>
 <style>
   .music-capsule {position:relative;display:flex;align-items:center;gap:12px;width:396px;min-width:396px;height:100%;padding:0 4px 0 13px;border-left:1px solid #ffffff3b;border-radius:0!important;}
   .music-empty {display:none!important}
   .music-info {display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left;color:inherit;background:none;border:0;padding:0;cursor:pointer}
-  .music-cover {width:42px;height:42px;flex:none;object-fit:cover;border-radius:8px}
+  .album,.music-copy {display:block;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+  .music-cover {display:block;width:42px;height:42px;flex:none;object-fit:cover;border-radius:8px}
   .music-copy {flex:1;min-width:0;align-self:flex-start;padding:1px 0 7px}
   .music-title {font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .music-subline {display:flex;gap:6px;align-items:center;font-size:11px;opacity:.83;margin-top:3px}

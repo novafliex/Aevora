@@ -1,4 +1,5 @@
-import { Widget } from "@seelen-ui/lib";
+import { choosePolicy, policyMenu } from "./state/policy.svelte";
+  import { Widget } from "@seelen-ui/lib";
 import type { ContextMenu, ContextMenuCallbackPayload } from "@seelen-ui/lib/types";
 import { toolbarActions } from "./state/items.svelte.ts";
 
@@ -9,6 +10,7 @@ Widget.self.webview.listen<ContextMenuCallbackPayload>(onItemMenuClick, ({ paylo
   const { key, meta: itemId } = payload;
   if (typeof itemId !== "string") return;
 
+  choosePolicy(key);
   if (key === "remove") {
     toolbarActions.removeItem(itemId);
   }
@@ -19,6 +21,7 @@ export function getMenuForItem(t: (key: string) => string, itemId: string): Cont
     identifier,
     meta: itemId,
     items: [
+        policyMenu(onItemMenuClick),
       {
         type: "Item",
         key: "remove",

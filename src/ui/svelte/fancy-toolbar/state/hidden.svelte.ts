@@ -7,6 +7,9 @@ import { windowsState } from "./windows.svelte.ts";
 
 const isSwitchingWorkspace = $derived(virtualDesktops.value.switching);
 
+let hovering = $state(false);
+document.addEventListener("mouseenter", () => hovering = true);
+document.addEventListener("mouseleave", () => hovering = false);
 let _hiddenByAutohide = $state(false);
 let _isDraggingItem = $state(false);
 
@@ -33,7 +36,7 @@ $effect.root(() => {
     }
 
     const { delayToHide, delayToShow, hideMode, position } = settingsState;
-    const isMouseOverEdge = systemState.mouseAtEdge === position;
+    const isMouseOverEdge = hideMode === HideMode.Always && systemState.mouseAtEdge === position;
 
     let hidden = false;
     let flush = false;
@@ -44,15 +47,15 @@ $effect.root(() => {
         flush = true;
         break;
       case HideMode.Always:
-        hidden = !isTouchPrimary.value && !isThisWebviewFocused.value && !isMouseOverEdge;
-        flush = isTouchPrimary.value;
+        hidden = !hovering && !isMouseOverEdge;
+        flush = false;
         break;
       case HideMode.OnOverlap:
         hidden = !isTouchPrimary.value &&
           windowsState.isTbOverlapped &&
           !isThisWebviewFocused.value &&
           !isMouseOverEdge;
-        flush = isTouchPrimary.value;
+        flush = false;
         break;
     }
 
@@ -64,7 +67,7 @@ $effect.root(() => {
     if (hidden) {
       timeout = setTimeout(() => {
         _hiddenByAutohide = true;
-      }, delayToHide);
+      }, Math.max(300,delayToHide));
     } else {
       if (flush) {
         _hiddenByAutohide = false;

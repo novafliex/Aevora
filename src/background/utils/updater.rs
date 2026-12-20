@@ -13,7 +13,7 @@ pub static SIGN_PUB_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyB
 
 pub async fn check_for_updates() -> Result<Option<Update>> {
     // FLIEX local build: never self-update, an official update would replace the customized app.
-    if tauri::is_dev() || cfg!(debug_assertions) || has_fixed_runtime() || is_running_as_appx() {
+    if cfg!(feature = "fliex-local") || tauri::is_dev() || cfg!(debug_assertions) || has_fixed_runtime() || is_running_as_appx() {
         return Ok(None);
     }
 

@@ -8,6 +8,7 @@ import { settings as _settings } from "./getters.svelte.ts";
 import { dateState } from "libs/ui/svelte/runes/date.svelte.ts";
 import { rootEffectAsync } from "libs/ui/svelte/utils/RootEffect.svelte.ts";
 
+import { policy } from "./policy.svelte";
 let isWidgetReady = $state(false);
 
 const widgetRect = $derived.by(() => {
@@ -67,7 +68,7 @@ class SettingsState {
     return this.value.position;
   }
   get hideMode(): HideMode {
-    return this.value.hideMode;
+    return policy.value === "edge" ? HideMode.Always : HideMode.Never;
   }
   get delayToHide(): number {
     return this.value.delayToHide;
@@ -92,8 +93,8 @@ $effect.root(() => {
 
 async function updateWidgetPosition() {
   const rect = widgetRect;
-  const isTouch = isTouchPrimary.value;
-  const hideMode = settingsState.hideMode;
+  const reserve = policy.value === "always";
+
   const position = settingsState.position;
   const isReady = settingsState.isReady;
 
@@ -103,7 +104,7 @@ async function updateWidgetPosition() {
     return;
   }
 
-  if (hideMode === HideMode.Never || isTouch) {
+  if (reserve) {
     await invoke(SeelenCommand.RegisterAppBar, {
       rect,
       edge: position as unknown as AppBarEdge,

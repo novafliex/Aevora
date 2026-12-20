@@ -4,35 +4,7 @@ if (!batteries.length) {
 
 const averagePercentage = batteries.reduce((total, battery) => total + battery.percentage, 0) / batteries.length;
 
-const isCharging = power.acLineStatus === 1 ||
-  batteries.some((battery) => {
-    return battery.state === "charging";
-  });
-const isSmartChargeActive = batteries.some((battery) => battery.smartCharging);
-
-let group = [];
-
-if (isCharging) {
-  group.push(Icon({ name: "BsLightningChargeFill" }));
-  if (isSmartChargeActive) {
-    group.push(Icon({ name: "IoHeart" }));
-  }
-  group.push(" ");
-}
-
-if (powerMode === "BetterBattery" || powerMode === "BatterySaver") {
-  group.push(Icon({ name: "IoLeaf" }));
-  group.push(" ");
-} else if (powerMode === "HighPerformance" || powerMode === "MaxPerformance") {
-  group.push(Icon({ name: "IoSpeedometer" }));
-  group.push(" ");
-} else if (powerMode === "GameMode") {
-  group.push(Icon({ name: "IoGameController" }));
-  group.push(" ");
-} else if (powerMode === "MixedReality") {
-  group.push(Icon({ name: "TbCardboardsFilled" }));
-  group.push(" ");
-}
+const group = [];
 
 group.push(
   averagePercentage > 90
@@ -47,7 +19,7 @@ group.push(
 );
 
 group.push(" ");
-group.push(averagePercentage);
+group.push(Math.round(averagePercentage));
 group.push("%");
 
 return group;

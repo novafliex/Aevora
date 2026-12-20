@@ -38,7 +38,17 @@ impl WegItemsManager {
         // Hold the lock while writing so concurrent saves (one webview per
         // monitor) are serialized instead of racing on the same file.
         let mut guard = self.items.lock();
-        atomic_write_file(&path, serde_yaml::to_string(&items)?.as_bytes())?;
+        let next = serde_yaml::to_string(&items)?;
+        if let Ok(old) = std::fs::read(&path) {
+            if old == next.as_bytes() {
+                *guard = items;
+                return Ok(());
+            }
+            if serde_yaml::from_slice::<WegItems >(&old).is_ok() {
+                atomic_write_file(&path.with_extension("yml.last-good"), &old)?;
+            }
+        }
+        atomic_write_file(&path, next.as_bytes())?;
         *guard = items;
         Ok(())
     }
@@ -49,7 +59,13 @@ impl WegItemsManager {
             .join("state.yml");
 
         let items = if path.exists() {
-            let mut items: WegItems = serde_yaml::from_str(&std::fs::read_to_string(&path)?)?;
+            let mut items: WegItems = match serde_yaml::from_slice(&std::fs::read(&path)?) {
+                Ok(value) => value,
+                Err(err) => {
+                    log::warn!("Invalid toolbar or dock file, trying last good copy: {err}");
+                    serde_yaml::from_slice(&std::fs::read(path.with_extension("yml.last-good"))?)?
+                }
+            };
             items.sanitize();
             resolve_msix_paths(&mut items);
             items

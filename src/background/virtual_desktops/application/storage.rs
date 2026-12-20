@@ -1,5 +1,5 @@
 use std::{
-    io::Write,
+
     sync::{
         LazyLock,
         atomic::{AtomicU32, Ordering},
@@ -53,9 +53,11 @@ fn save_state() -> Result<()> {
     let path = SEELEN_COMMON.app_cache_dir().join("workspaces2.json");
     let state: VirtualDesktops = VdManager::instance().into();
 
-    let mut file = std::fs::File::create(path)?;
-    serde_json::to_writer(&mut file, &state)?;
-    file.flush()?;
+    let data = serde_json::to_vec(&state)?;
+    if std::fs::read(&path).is_ok_and(|previous| previous == data) {
+        return Ok(());
+    }
+    crate::utils::atomic_write_file(&path, &data)?;
 
     log::trace!("desktop workspaces successfully saved");
     Ok(())

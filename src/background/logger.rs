@@ -49,7 +49,7 @@ impl SeelenLogger {
             .chain(fern::log_file(log_path)?);
 
         let dispatch = fern::Dispatch::new()
-            .level(log::LevelFilter::Trace)
+            .level(if cfg!(feature = "fliex-local") { log::LevelFilter::Info } else { log::LevelFilter::Trace })
             .level_for("tao", log::LevelFilter::Error)
             .level_for("os_info", log::LevelFilter::Error)
             .level_for("notify", log::LevelFilter::Error)

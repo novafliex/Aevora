@@ -5,6 +5,8 @@ use slu_utils::{checksums::CheckSums, signature::sign_minisign};
 fn main() {
     let _ = create_dir("gen");
 
+    println!("cargo:rerun-if-changed=static");
+    println!("cargo:rerun-if-changed=../dist");
     let mut checksums = CheckSums::new();
     read_folder_recursive(PathBuf::from("static"), &mut |path| {
         checksums.add(&path).unwrap();
@@ -14,7 +16,10 @@ fn main() {
     let sums_path = target_dir.join("SHA256SUMS");
     checksums.write(&sums_path).unwrap();
 
-    if !cfg!(debug_assertions) {
+    if cfg!(feature = "fliex-local") {
+        std::fs::copy(&sums_path, PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("manifest")) .unwrap();
+        std::fs::write(sums_path.with_extension("sig"), "Local build: manifest embedded in executable").unwrap();
+    } else if !cfg!(debug_assertions) {
         sign_sha256sums(&sums_path);
     } else {
         std::fs::write(

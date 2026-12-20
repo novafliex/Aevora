@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { choosePolicy, policyMenu } from "../state/policy.svelte";
   import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
   import type { ContextMenu, ContextMenuItem, PluginId, WidgetId } from "@seelen-ui/lib/types";
   import { Alignment, FancyToolbarSide } from "@seelen-ui/lib/types";
@@ -51,7 +52,8 @@
     Widget.self.webview
       .listen(onContextMenuClickEvent, ({ payload }) => {
         const { key } = payload as any;
-        if (key === "reoder") {
+        choosePolicy(key);
+  if (key === "reoder") {
           toolbarState.state = {
             ...toolbarState.state,
             isReorderDisabled: !toolbarState.isReorderDisabled,
@@ -102,6 +104,7 @@
     return {
       identifier,
       items: [
+        policyMenu(onContextMenuClickEvent),
         {
           type: "Submenu",
           icon: "CgExtensionAdd",

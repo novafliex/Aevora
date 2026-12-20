@@ -673,7 +673,10 @@ impl Settings {
             let main = s.spawn(|| -> Result<Self> {
                 let file = File::open(path)?;
                 file.lock_shared()?;
-                Ok(serde_json::from_reader(&file)?)
+                match serde_json::from_reader(&file) {
+                    Ok(data) => Ok(data),
+                    Err(_) => Ok(serde_json::from_reader(File::open(fallback_path(path))?)?),
+                }
             });
 
             let shortcuts = s.spawn(|| -> Result<Option<SluShortcutsSettings>> {
@@ -682,7 +685,11 @@ impl Settings {
                 }
                 let file = File::open(&shortcuts_path)?;
                 file.lock_shared()?;
-                Ok(Some(serde_json::from_reader(&file)?))
+                let data = match serde_json::from_reader(&file) {
+                    Ok(data) => data,
+                    Err(_) => serde_json::from_reader(File::open(fallback_path(&shortcuts_path))?)?,
+                };
+                Ok(Some(data))
             });
 
             let by_app = s.spawn(|| -> Result<Option<AppsConfigurationList>> {
@@ -691,7 +698,11 @@ impl Settings {
                 }
                 let file = File::open(&by_app_path)?;
                 file.lock_shared()?;
-                Ok(Some(serde_yaml::from_reader(&file)?))
+                let data = match serde_yaml::from_reader(&file) {
+                    Ok(data) => data,
+                    Err(_) => serde_yaml::from_reader(File::open(fallback_path(&by_app_path))?)?,
+                };
+                Ok(Some(data))
             });
 
             (main.join(), shortcuts.join(), by_app.join())
@@ -711,36 +722,19 @@ impl Settings {
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
+        static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
         let path = path.as_ref();
-
-        {
-            // Create a copy without splitted fields
-            let mut settings_copy = serde_json::to_value(self)?;
-            let obj = settings_copy.as_object_mut().unwrap();
-            obj.remove("shortcuts");
-            obj.remove("byApp");
-
-            let mut file = File::create(path)?;
-            file.lock()?;
-            serde_json::to_writer_pretty(&file, &settings_copy)?;
-            file.flush()?;
-        }
-
-        // Save shortcuts to sibling file
+        let mut main = serde_json::to_value(self)?;
+        let obj = main.as_object_mut().unwrap();
+        obj.remove("shortcuts");
+        obj.remove("byApp");
         if let (Some(parent), Some(stem)) = (path.parent(), path.file_stem()) {
-            let shortcuts_path = parent.join(format!("{}_shortcuts.json", stem.to_string_lossy()));
-            let mut shortcuts_file = File::create(&shortcuts_path)?;
-            shortcuts_file.lock()?;
-            serde_json::to_writer_pretty(&shortcuts_file, &self.shortcuts)?;
-            shortcuts_file.flush()?;
-
-            let by_app_path = parent.join(format!("{}_by_app.yml", stem.to_string_lossy()));
-            let mut by_app_file = File::create(&by_app_path)?;
-            by_app_file.lock()?;
-            serde_yaml::to_writer(&by_app_file, &self.by_app)?;
-            by_app_file.flush()?;
+            let stem = stem.to_string_lossy();
+            replace_setting(&parent.join(format!("{stem}_shortcuts.json")), &serde_json::to_vec_pretty(&self.shortcuts)?)?;
+            replace_setting(&parent.join(format!("{stem}_by_app.yml")), serde_yaml::to_string(&self.by_app)?.as_bytes())?;
         }
-
+        replace_setting(path, &serde_json::to_vec_pretty(&main)?)?;
         Ok(())
     }
 
@@ -780,8 +774,8 @@ pub struct PerformanceModeSettings {
 impl Default for PerformanceModeSettings {
     fn default() -> Self {
         Self {
-            default: PerformanceMode::Disabled,
-            on_battery: PerformanceMode::Minimal,
+            default: PerformanceMode::Minimal,
+            on_battery: PerformanceMode::Extreme,
             on_energy_saver: PerformanceMode::Extreme,
         }
     }
@@ -850,4 +844,33 @@ mod tests {
             WegTemporalItemsVisibility::All
         );
     }
+}
+
+fn fallback_path(path: &Path) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".last-good");
+    name.into()
+}
+
+fn replace_setting(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        let tmp = path.with_extension(format!("{}.{}.tmp",std::process::id(),path.extension().unwrap_or_default().to_string_lossy()));
+        let mut file = File::create(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(tmp,path)
+    }
+    if let Ok(existing) = std::fs::read(path) {
+        if existing == bytes { return Ok(()); }
+        let valid = if path.extension().is_some_and(|e| e=="yml") {
+            serde_yaml::from_slice::<AppsConfigurationList>(&existing).is_ok()
+        } else if path.file_stem().unwrap_or_default().to_string_lossy().ends_with("_shortcuts") {
+            serde_json::from_slice::<SluShortcutsSettings>(&existing).is_ok()
+        } else {
+            serde_json::from_slice::<Settings>(&existing).is_ok()
+        };
+        if valid { replace(&fallback_path(path), &existing)?; }
+    }
+    replace(path,bytes)
 }

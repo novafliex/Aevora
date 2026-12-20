@@ -167,13 +167,16 @@ impl AppPreviewsManager {
     }
 
     fn capture(&self, hwnd: WindowHandle) -> Result<()> {
+        if !crate::platform::session::is_interactive() || crate::platform::session::is_locked() {
+            return Ok(());
+        }
         let Some(image) = self.platform.capture(hwnd)? else {
             return Ok(());
         };
         log::trace!("captured window ({hwnd:x})");
 
         let image = shrink_capture(image);
-        let colors = sample_edge_colors(&image);
+
         let hash = image_hash(&image);
 
         let unchanged = self
@@ -183,7 +186,11 @@ impl AppPreviewsManager {
             })
             .unwrap_or(false);
 
-        if !unchanged {
+        if unchanged {
+            return Ok(());
+        }
+        let colors = sample_edge_colors(&image);
+        {
             let preview = encode_preview(image, hash)?;
             self.previews
                 .get(&hwnd, |entry| entry.preview = Some(preview));

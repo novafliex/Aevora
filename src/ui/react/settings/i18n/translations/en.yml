@@ -159,13 +159,13 @@ general:
   language: Language
   monday: Monday
   performance_mode:
-    label: Optimizations
+    label: Performance
     on_battery: On battery
     on_energy_saver: On energy saver
     options:
-      disabled: Disabled
-      extreme: Extreme
-      minimal: Minimal
+      disabled: High quality
+      extreme: Maximum savings
+      minimal: Smart balance
     plugged: Plugged or charging
   polling_interval: System polling interval
   polling_interval_description: >-

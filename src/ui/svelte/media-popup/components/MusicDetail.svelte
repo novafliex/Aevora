@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { activity } from "libs/ui/music/activity.svelte";
+  const screen = activity();
+  const tr=(zh:string,en:string)=>navigator.language.startsWith("zh")?zh:en;
   import { onMount, untrack } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { emit, listen } from "@tauri-apps/api/event";
@@ -17,7 +20,7 @@
   let stamp=$state(Date.now());
   let now=$state(Date.now());
   $effect(()=>{pos=Number(selected?.timeline.position || 0)/1e6;stamp=Date.now();now=stamp});
-  $effect(()=>{if(!selected?.playing)return;const timer=setInterval(()=>{if(!document.hidden)now=Date.now()},250);return ()=>clearInterval(timer)});
+  $effect(()=>{if(!screen.active||!selected?.playing)return;const timer=setInterval(()=>{if(!document.hidden)now=Date.now()},250);return ()=>clearInterval(timer)});
   const current=$derived(Math.min(Number(selected?.timeline.end||0)/1e6,pos+(selected?.playing?now-stamp:0)));
   const lines=$derived.by(()=>{revision;return loadLyrics(selected)});
   const requestKey=$derived(selected?trackKey(selected):"");
@@ -29,7 +32,7 @@
     async function request(retry:boolean){
       const text=await getQqLyrics(player!);
       if(canceled||!selected||trackKey(selected)!==key)return;
-      if(text){storeLyrics(player!,text);revision++;message="QQ Music local lyrics";}
+      if(text){storeLyrics(player!,text);revision++;message=tr("QQ 音乐本地歌词","QQ Music local lyrics");}
       else if(retry)timer=setTimeout(()=>request(false),4500);
     }
     request(true);
@@ -49,7 +52,7 @@
       void emit(lyricImportEvent, {key:id,text});
       revision++;
       patch({mode:"lyrics"});
-      message=imported.length+" timed lyric lines imported";
+      message=imported.length+tr(" 行歌词已导入"," timed lyric lines imported");
     }catch(error){message=String(error)}
     input.value="";
   }
@@ -65,7 +68,7 @@
 {#if selected}
 <section class="music-detail">
   <div class="detail-main">
-    <button class="detail-cover" onclick={()=>activatePlayer(selected!).catch(e=>message=String(e))} title="Open current music player">
+    <button class="detail-cover" onclick={()=>activatePlayer(selected!).catch(e=>message=String(e))} title={tr("打开当前播放器","Open current player")}>
       {#if selected.thumbnail}<img src={convertFileSrc(selected.thumbnail)} alt="Album cover"/>{:else}<FileIcon class="cover" umid={selected.umid}/>{/if}
       <strong>{selected.title}</strong><small>{selected.author}</small>
     </button>
@@ -75,23 +78,25 @@
         <strong>{lines[index]?.text || "…"}</strong>
         <small>{lines[index+1]?.text || ""}</small>
       {:else}
-        <strong>{selected.title}</strong><small>Import a synchronized LRC file for this recording.</small>
+        <strong>{selected.title}</strong><small>{tr("暂无同步歌词，可导入 LRC。","Import a synchronized LRC file for this recording.")}</small>
       {/if}
       <MediaProgress session={selected}/>
       <MediaTransport session={selected}/>
     </div>
   </div>
   <div class="detail-settings">
-    <label>Source <select value={prefs.manualId||""} onchange={e=>patch({manualId:e.currentTarget.value||null,lockedId:null})}><option value="">Auto</option>{#each globalState.sessions as s}<option value={s.umid}>{s.owner.name}</option>{/each}</select></label>
-    <label>Mode <select value={prefs.mode} onchange={e=>patch({mode:e.currentTarget.value as DisplayMode})}><option value="song">Song information</option><option value="lyrics">Lyrics</option><option value="auto">Auto</option></select></label>
-    <label>Lyrics offset (ms) <input type="number" min="-10000" max="10000" step="250" value={prefs.offset} onchange={e=>patch({offset:Math.max(-10000,Math.min(10000,Number(e.currentTarget.value)||0))})}/></label>
-    <label class="import">Import LRC <input type="file" accept=".lrc,text/plain" onchange={importLrc}/></label>
+    <button class="setting" onclick={()=>patch({lockedId:prefs.lockedId?null:selected!.umid})}>{prefs.lockedId?tr("解除锁定","Unlock"):tr("锁定播放器","Lock player")}</button>
+    <button class="setting" onclick={()=>patch({defaultId:selected!.umid,manualId:null,lockedId:null})}>{prefs.defaultId===selected.umid?"✓ ":""}{tr("设为默认播放器","Set default")}</button>
+    <label>{tr("媒体来源","Source")} <select value={prefs.manualId||""} onchange={e=>patch({manualId:e.currentTarget.value||null,lockedId:null})}><option value="">{tr("自动","Auto")}</option>{#each globalState.sessions as s}<option value={s.umid}>{s.owner.name}</option>{/each}</select></label>
+    <label>{tr("显示模式","Mode")}<select value={prefs.mode} onchange={e=>patch({mode:e.currentTarget.value as DisplayMode})}><option value="song">{tr("歌曲信息","Song information")}</option><option value="lyrics">{tr("滚动歌词","Lyrics")}</option><option value="auto">{tr("自动","Auto")}</option></select></label>
+    <label>{tr("歌词偏移 (毫秒)","Lyrics offset (ms)")}<input type="number" min="-10000" max="10000" step="250" value={prefs.offset} onchange={e=>patch({offset:Math.max(-10000,Math.min(10000,Number(e.currentTarget.value)||0))})}/></label>
+    <label class="import">{tr("导入 LRC","Import LRC")}<input type="file" accept=".lrc,text/plain" onchange={importLrc}/></label>
   </div>
   {#if message}<small role="status">{message}</small>{/if}
 </section>
 {/if}
 <style>
-.music-detail{box-sizing:border-box;width:100%;min-width:0;padding:14px;border-radius:20px;color:#f5f5f6;background:#202126;border:1px solid #ffffff24;display:grid;gap:14px}
+.music-detail{box-sizing:border-box;width:100%;min-width:0;padding:14px;border-radius:20px;color:#f5f5f6;background:#202126da;border:1px solid #ffffff24;display:grid;gap:14px}
 .detail-main{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px}
 .detail-cover{display:grid;gap:6px;text-align:left;background:none;border:0;color:inherit;min-width:0;cursor:pointer}
 .detail-cover img,.detail-cover :global(.cover){width:104px;height:104px;object-fit:cover;border-radius:12px}
@@ -99,5 +104,6 @@
 .detail-lyrics{display:grid;gap:6px;align-items:center;min-width:0}.detail-lyrics strong{font-size:14px;overflow:hidden;text-overflow:ellipsis}.detail-lyrics small{color:#bbb;min-height:16px;font-size:12px}
 .detail-lyrics :global(.media-session-progress){display:flex;align-items:center;gap:5px;font-size:10px;min-width:0}.detail-lyrics :global(.media-session-progress-bar){flex:1;min-width:0}
 .detail-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:11px}.detail-settings label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.setting{background:#ffffff0e;color:inherit;border:1px solid #ffffff22;border-radius:8px;padding:6px;font-size:12px;cursor:pointer}.setting:hover{background:#ffffff1e}
 .detail-settings select,.detail-settings input{background:#303139;border:1px solid #ffffff20;color:#fff;border-radius:7px;padding:5px;width:100%;min-width:0;max-width:100%;font:inherit}
 </style>

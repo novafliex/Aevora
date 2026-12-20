@@ -19,7 +19,8 @@ export function loadPrefs(): MusicPrefs {
   catch { return { ...defaults }; }
 }
 export function savePrefs(prefs: MusicPrefs) {
-  localStorage.setItem(preferenceKey, JSON.stringify(prefs));
+  const next=JSON.stringify(prefs);
+  if(localStorage.getItem(preferenceKey)!==next)localStorage.setItem(preferenceKey,next);
 }
 export const normalized = (value = "") => value.trim().toLowerCase().replaceAll("\\", "/");
 export const basename = (value = "") => normalized(value).split("/").at(-1) || "";
