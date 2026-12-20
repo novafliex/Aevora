@@ -1,9 +1,11 @@
+﻿
+
 <script lang="ts">
   import { activity } from "libs/ui/music/activity.svelte";
   const screen = activity();
-  const tr=(zh:string,en:string)=>navigator.language.startsWith("zh")?zh:en;
+  const tr = (zh: string, en: string) => navigator.language.startsWith("zh") ? zh : en;
   import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
-  import type { ContextMenuItem, ContextMenuCallbackPayload, MediaPlayer, WidgetId } from "@seelen-ui/lib/types";
+  import { Alignment, type ContextMenuItem, type ContextMenuCallbackPayload, type MediaPlayer, type WidgetId } from "@seelen-ui/lib/types";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { emit, listen } from "@tauri-apps/api/event";
   import { untrack, onMount } from "svelte";
@@ -13,13 +15,13 @@
   import { getQqLyrics } from "libs/ui/music/local-source";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import { players } from "../../state/getters.svelte";
-  import { settingsState } from "../../state/settings.svelte";
-  import { triggerWidget } from "../../pluginEval.svelte";
-  import type { MediaWegItem } from "../../types";
   import { dockStateActions } from "../../state/items.svelte";
+  import { dockShouldBeHidden } from "../../state/hidden.svelte";
+  import { triggerWidget } from "../../pluginEval.svelte";
+  import { musicMenuItems } from "../../appManagement/menuGeometry";
+  import type { MediaWegItem } from "../../types";
 
   let { item }: { item: MediaWegItem } = $props();
-  import { dockShouldBeHidden } from "../../state/hidden.svelte";
   let prefs = $state(loadPrefs());
   let session = $state<MediaPlayer | null>(null);
   let stale = $state(false);
@@ -30,149 +32,100 @@
   let error = $state("");
   let lyricRevision = $state(0);
   let grace: ReturnType<typeof setTimeout> | undefined;
-
   const callbackEvent = "fliex::music-menu::" + untrack(() => item.id);
-
-  function updatePrefs(changes: Partial<typeof prefs>) {
-    prefs = { ...prefs, ...changes };
-    savePrefs(prefs);
-    void emit(preferenceEvent, { ...prefs });
-  }
+  function updatePrefs(changes: Partial<typeof prefs>) { prefs = { ...prefs, ...changes }; savePrefs(prefs); void emit(preferenceEvent, { ...prefs }); }
   function displayDetails() { triggerWidget("@seelen/media-popup" as WidgetId, item.id); }
   async function openPlayer() {
     if (!session) return;
     try { await activatePlayer(session); error = ""; }
-    catch(e) { error = String(e); displayDetails(); }
+    catch (e) { error = String(e); displayDetails(); }
   }
-
   $effect(() => {
-    const available = players.value;
-    const policy = prefs;
-    const previous = untrack(() => session);
-    const next = chooseSource(available, policy, previous);
-    const missing = previous && !available.some(s => sameSource(s.umid,previous.umid));
-    const protectedSource = previous && [policy.lockedId,policy.manualId,policy.defaultId].some(id=>sameSource(id,previous.umid));
-    const explicit = policy.lockedId || policy.manualId;
-    if (missing && protectedSource && (!explicit || sameSource(explicit,previous.umid))) {
+    const available = players.value, previous = untrack(() => session);
+    const next = chooseSource(available, prefs, previous);
+    const missing = previous && !available.some(s => sameSource(s.umid, previous.umid));
+    const protectedSource = previous && [prefs.lockedId, prefs.manualId, prefs.defaultId].some(id => sameSource(id, previous.umid));
+    const explicit = prefs.lockedId || prefs.manualId;
+    if (missing && protectedSource && (!explicit || sameSource(explicit, previous.umid))) {
       stale = true;
-      grace ??= setTimeout(() => {
-        grace = undefined;
-        session = chooseSource(players.value,prefs,null);
-        stale = false;
-      }, 12000);
-    } else {
-      clearTimeout(grace);
-      grace = undefined;
-      session = next;
-      stale = false;
-    }
-
+      grace ??= setTimeout(() => { grace = undefined; session = chooseSource(players.value, prefs, null); stale = false; }, 12000);
+    } else { clearTimeout(grace); grace = undefined; session = next; stale = false; }
   });
-
   $effect(() => {
     const player = session;
     if (!player) return;
     basePosition = Number(player.timeline.position) / 1e6;
-    timestamp = Date.now();
-    wallTime = timestamp;
-    seekPosition = null;
+    timestamp = Date.now(); wallTime = timestamp; seekPosition = null;
   });
   $effect(() => {
     if (!session?.playing || stale || !screen.active || dockShouldBeHidden.value) return;
-    const lines = prefs.mode==="song" ? [] : lyrics;
+    const lines = prefs.mode === "song" ? [] : lyrics;
     const start = timestamp - basePosition - prefs.offset;
-    let timer:ReturnType<typeof setTimeout>;
-    function tick(){
-      wallTime=Date.now();
-      const at=wallTime-start;
-      const next=lines[linesAt(lines,at)+1]?.at;
-      timer=setTimeout(tick,Math.max(16,Math.min(500,next===undefined?500:next-at)));
-    }
-    tick();
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout>;
+    function tick() { wallTime = Date.now(); const at = wallTime - start; const next = lines[linesAt(lines, at) + 1]?.at; timer = setTimeout(tick, Math.max(16, Math.min(500, next === undefined ? 500 : next - at))); }
+    tick(); return () => clearTimeout(timer);
   });
   const duration = $derived(Math.max(0, Number(session?.timeline.end || 0) / 1e6));
-  const position = $derived(seekPosition ?? Math.max(0,Math.min(duration,basePosition+(session?.playing&&!stale?wallTime-timestamp:0))));
-  const lyrics = $derived.by(()=>{ lyricRevision; return loadLyrics(session); });
-  const lyricRequestKey = $derived(session && prefs.mode !== "song" ? trackKey(session) : "");
-  $effect(()=>{
-    const key=lyricRequestKey;
-    const player=untrack(()=>session);
-    if(!key || !player || loadLyrics(player).length)return;
-    let canceled=false;
-    let timer:ReturnType<typeof setTimeout>|undefined;
-    async function request(retry: boolean){
-      const text=await getQqLyrics(player!);
-      if(canceled||!session||trackKey(session)!==key)return;
-      if(text){storeLyrics(player!,text);lyricRevision++;}
-      else if(retry)timer=setTimeout(()=>request(false),4500);
-    }
-    request(true);
-    return ()=>{canceled=true;clearTimeout(timer);};
+  const position = $derived(seekPosition ?? Math.max(0, Math.min(duration, basePosition + (session?.playing && !stale ? wallTime - timestamp : 0))));
+  $effect(() => {
+    if (!session?.playing) return;
+    const refresh = () => { if (!session?.playing) return; timestamp = Date.now(); wallTime = timestamp; };
+    const onVisibility = () => { if (!document.hidden) refresh(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    const unsubscribe = listen<boolean>("fliex-suspended", ({ payload }) => { if (!payload) refresh(); });
+    return () => { document.removeEventListener("visibilitychange", onVisibility); void unsubscribe.then(fn => fn()); };
   });
-  const lyricIndex = $derived(linesAt(lyrics,position+prefs.offset));
-  const showLyrics = $derived(prefs.mode!=="song" && lyrics.length>0 && lyricIndex>=0);
+  const lyrics = $derived.by(() => { lyricRevision; return loadLyrics(session); });
+  const lyricRequestKey = $derived(session && prefs.mode !== "song" ? trackKey(session) : "");
+  $effect(() => {
+    const key = lyricRequestKey, player = untrack(() => session);
+    if (!key || !player || loadLyrics(player).length) return;
+    let canceled = false, timer: ReturnType<typeof setTimeout> | undefined;
+    async function request(retry: boolean) {
+      const text = await getQqLyrics(player!);
+      if (canceled || !session || trackKey(session) !== key) return;
+      if (text) { storeLyrics(player!, text); lyricRevision++; } else if (retry) timer = setTimeout(() => request(false), 4500);
+    }
+    void request(true); return () => { canceled = true; clearTimeout(timer); };
+  });
+  const lyricIndex = $derived(linesAt(lyrics, position + prefs.offset));
+  const showLyrics = $derived(prefs.mode !== "song" && lyrics.length > 0 && lyricIndex >= 0);
   const title = $derived(showLyrics ? lyrics[lyricIndex]?.text || session?.title : session?.title);
   const subtitle = $derived(showLyrics ? session?.title : session?.author);
   const cover = $derived(session?.thumbnail ? convertFileSrc(session.thumbnail) : null);
-
-  function beginSeek(e: Event) {
-
-    seekPosition = Number((e.currentTarget as HTMLInputElement).value);
-  }
+  function beginSeek(e: Event) { seekPosition = Number((e.currentTarget as HTMLInputElement).value); }
   async function endSeek(e: Event) {
     const target = session;
-
-    if(!target || stale || !target.availableControls.seek) return;
+    if (!target || stale || !target.availableControls.seek) return;
     const requested = Number((e.currentTarget as HTMLInputElement).value);
     seekPosition = requested;
-    try{await invoke(SeelenCommand.MediaSeek,{id:target.umid,position:Math.round(requested*1e6)});}
-    catch(e){error=String(e);seekPosition=null;}
+    try { await invoke(SeelenCommand.MediaSeek, { id: target.umid, position: Math.round(requested * 1e6) }); } catch (e) { error = String(e); seekPosition = null; }
   }
-
-  function menuItem(key: string,label: string,checked?: boolean,value?: string): ContextMenuItem {
-    return { type:"Item",key,label,callbackEvent,checked,value };
-  }
+  function menuItem(key: string, label: string, icon: string, checked?: boolean): ContextMenuItem { return { type: "Item", key, label, icon, checked, callbackEvent }; }
   function onContextMenu(e: MouseEvent) {
-    e.preventDefault();e.stopPropagation();
-    const items: ContextMenuItem[] = [
-      menuItem("open",tr("打开当前播放器","Open current player")),
-      menuItem("song",tr("歌曲信息","Song information"),prefs.mode==="song"),
-      menuItem("lyrics",tr("滚动歌词","Scrolling lyrics"),prefs.mode!=="song"),
-      menuItem("details",tr("播放器设置","Player settings")),
-      menuItem("hide",tr("隐藏播放器","Hide player"))
-    ];
-    invoke(SeelenCommand.TriggerContextMenu,{menu:{identifier:crypto.randomUUID(),items,alignX:settingsState.popupAlignX,alignY:settingsState.popupAlignY},forwardTo:null});
+    e.preventDefault(); e.stopPropagation();
+    void invoke(SeelenCommand.TriggerContextMenu, { menu: {
+      identifier: crypto.randomUUID(),
+      items: musicMenuItems(prefs, callbackEvent, navigator.language.startsWith("zh"), menuItem),
+      alignX: Alignment.Start, alignY: Alignment.End,
+      meta: { popup: [] },
+    }, forwardTo: null });
   }
-
   onMount(() => {
-    const onStorage = (e: StorageEvent) => {
-      if(e.key===preferenceKey)prefs=loadPrefs();
-      if(e.key?.startsWith("fliex.music.lyrics."))lyricRevision++;
-    };
-    window.addEventListener("storage",onStorage);
-    const preferenceListener = listen<MusicPrefs>(preferenceEvent, ({ payload }) => {
-      prefs = payload;
-      savePrefs(prefs);
-    });
+    const onStorage = (e: StorageEvent) => { if (e.key === preferenceKey) prefs = loadPrefs(); if (e.key?.startsWith("fliex.music.lyrics.")) lyricRevision++; };
+    window.addEventListener("storage", onStorage);
+    const preferenceListener = listen<MusicPrefs>(preferenceEvent, ({ payload }) => { prefs = payload; savePrefs(prefs); });
     const preferenceRequestListener = listen(preferenceRequestEvent, () => emit(preferenceEvent, { ...prefs }));
-    const lyricListener = listen<{key: string; text: string}>(lyricImportEvent, ({ payload }) => {
-      if (session && trackKey(session) === payload.key) {
-        storeLyrics(session, payload.text);
-        lyricRevision++;
-      }
+    const lyricListener = listen<{ key: string; text: string }>(lyricImportEvent, ({ payload }) => { if (session && trackKey(session) === payload.key) { storeLyrics(session, payload.text); lyricRevision++; } });
+    const listener = Widget.self.webview.listen<ContextMenuCallbackPayload>(callbackEvent, ({ payload }) => {
+      if (["song", "lyrics", "auto"].includes(payload.key)) updatePrefs({ mode: payload.key as DisplayMode });
+      else if (payload.key === "source") updatePrefs({ manualId: String(payload.value), lockedId: null });
+      else if (payload.key === "lock") updatePrefs({ lockedId: prefs.lockedId ? null : session?.umid || null });
+      else if (payload.key === "default" && session) updatePrefs({ defaultId: session.umid, manualId: null });
+      else if (payload.key === "automatic") updatePrefs({ manualId: null, lockedId: null });
+      else if (payload.key === "open") openPlayer(); else if (payload.key === "details") displayDetails(); else if (payload.key === "hide") dockStateActions.remove(item.id);
     });
-    const listener = Widget.self.webview.listen<ContextMenuCallbackPayload>(callbackEvent,({payload})=>{
-      if(["song","lyrics","auto"].includes(payload.key))updatePrefs({mode:payload.key as DisplayMode});
-      else if(payload.key==="source")updatePrefs({manualId:String(payload.value),lockedId:null});
-      else if(payload.key==="lock")updatePrefs({lockedId:prefs.lockedId?null:session?.umid||null});
-      else if(payload.key==="default"&&session)updatePrefs({defaultId:session.umid,manualId:null});
-      else if(payload.key==="automatic")updatePrefs({manualId:null,lockedId:null});
-      else if(payload.key==="open")openPlayer();
-      else if(payload.key==="details")displayDetails();
-      else if(payload.key==="hide")dockStateActions.remove(item.id);
-    });
-    return ()=>{window.removeEventListener("storage",onStorage);listener.then(unlisten=>unlisten());preferenceListener.then(unlisten=>unlisten());preferenceRequestListener.then(unlisten=>unlisten());lyricListener.then(unlisten=>unlisten());clearTimeout(grace);};
+    return () => { window.removeEventListener("storage", onStorage); for (const p of [listener, preferenceListener, preferenceRequestListener, lyricListener]) void p.then(fn => fn()); clearTimeout(grace); };
   });
 </script>
 
@@ -180,7 +133,7 @@
   {#if session}
     <div class="music-info">
       <button class="album" title={error || tr("打开","Open ")+session.owner.name} onclick={openPlayer}>
-      {#if cover}<img class="music-cover" src={cover} alt="" />{:else}<FileIcon class="music-cover" umid={session.umid}/>{/if}
+        {#if cover}<img class="music-cover" src={cover} alt="" />{:else}<FileIcon class="music-cover" umid={session.umid}/>{/if}
       </button>
       <button class="music-copy" title={tr("切换歌曲信息与滚动歌词","Toggle lyrics")} onclick={()=>updatePrefs({mode:prefs.mode==="song"?"lyrics":"song"})}>
         <div class="music-title" title={title}>{title}</div>
@@ -191,9 +144,10 @@
     <div class="music-controls" class:stale>
       {#if stale}<button disabled>◀</button><button disabled>Ⅱ</button><button disabled>▶</button>{:else}<MediaTransport {session}/>{/if}
     </div>
-    <button class="music-details" type="button" aria-label={tr("播放器设置","Player settings")} title={tr("播放器设置","Player settings")} onclick={displayDetails}><Icon iconName="IoPulse"/></button>
+    <button class="music-details" type="button" aria-label={tr("播放器设置","Player settings")} title={tr("播放器设置","Playback settings")} onclick={(e) => { e.stopPropagation(); displayDetails(); }}><Icon iconName="IoPulse"/></button>
   {/if}
 </div>
+
 <style>
   .music-capsule {position:relative;display:flex;align-items:center;gap:12px;width:396px;min-width:396px;height:100%;padding:0 4px 0 13px;border-left:1px solid #ffffff3b;border-radius:0!important;}
   .music-empty {display:none!important}
@@ -211,8 +165,9 @@
   .music-progress:disabled {opacity:.55;cursor:default}
   .music-controls {display:flex;justify-content:center;flex:none}
   .music-controls.stale {pointer-events:none;opacity:.4}
-  .music-controls :global(button),.music-details {width:34px;height:34px;border-radius:9px;background:#ffffff0b;color:inherit;border:0;display:grid;place-items:center}
+  .music-controls :global(button),.music-details {width:34px;height:34px;border-radius:9px;background:#ffffff0b;color:inherit;border:none;display:grid;place-items:center}
   .music-controls :global(button:disabled) {opacity:.35}
   .music-controls :global(button:hover:not(:disabled)),.music-details:hover {background:#ffffff20}
   .music-details {flex:none;font-size:18px;cursor:pointer}
 </style>
+

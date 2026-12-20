@@ -1,40 +1,31 @@
-import { Widget } from "@seelen-ui/lib";
+﻿import { Widget } from "@seelen-ui/lib";
 import type { ContextMenu } from "@seelen-ui/lib/types";
 import { emitTo } from "@tauri-apps/api/event";
-
-const CLOSE_CONTEXT_MENU_CHAIN_EVENT = "close-context-menu-chain";
-
+const CLOSE = "close-context-menu-chain";
 let data = $state<ContextMenu | null>(null);
 let owner = $state<string | null>(null);
 let forwardTo = $state<string | null>(null);
-
+let hasFocused = $state(false);
 Widget.self.onTrigger(({ customArgs }) => {
-  data = (customArgs?.menu as any) || null;
-  owner = (customArgs?.owner as any) || null;
-  forwardTo = (customArgs?.forwardTo as any) || null;
+  data = (customArgs?.menu as ContextMenu | undefined) ?? null;
+  owner = (customArgs?.owner as string | undefined) ?? null;
+  forwardTo = (customArgs?.forwardTo as string | undefined) ?? null;
+  hasFocused = false;
 });
-
-/** Closes this menu and, if this menu was opened as a submenu, cascades the close up to its parents. */
+export function clearContextMenu(): void { data = null; owner = null; forwardTo = null; hasFocused = false; }
 export function closeContextMenuChain(): void {
+  const parent = forwardTo || owner;
+  clearContextMenu();
   Widget.self.hide();
-  if (owner) {
-    emitTo(owner, CLOSE_CONTEXT_MENU_CHAIN_EVENT);
-  }
+  if (parent && parent !== owner) void emitTo(parent, CLOSE);
 }
-Widget.self.webview.listen(CLOSE_CONTEXT_MENU_CHAIN_EVENT, closeContextMenuChain);
-
+Widget.self.webview.listen(CLOSE, closeContextMenuChain);
 class State {
-  get data() {
-    return data;
-  }
-
-  get owner() {
-    return owner;
-  }
-
-  get forwardTo() {
-    return forwardTo;
-  }
+  get data() { return data; }
+  get owner() { return owner; }
+  get forwardTo() { return forwardTo; }
+  get hasFocused() { return hasFocused; }
+  focusItem() { hasFocused = true; }
+  clear() { clearContextMenu(); }
 }
-
 export const state = new State();

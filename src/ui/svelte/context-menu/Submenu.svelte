@@ -1,35 +1,37 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
-  import { Alignment, type ContextMenuItem } from "@seelen-ui/lib/types";
-  import { Icon } from "libs/ui/svelte/components/Icon";
-  import { state } from "./state.svelte";
+  import type { Alignment, ContextMenuItem } from "@seelen-ui/lib/types";
+  import { Icon } from "libs/ui/svelte/components/Icon/index.ts";
+  import { state as gState } from "./state.svelte";
 
-  interface SubmenuProps {
-    item: Extract<ContextMenuItem, { type: "Submenu" }>;
-  }
+  let { item }: { item: Extract<ContextMenuItem, { type: "Submenu" }> } = $props();
+  let focused = $state(false);
 
-  let { item }: SubmenuProps = $props();
+  function open(event: MouseEvent) {
+    if (!item.items.length) return;
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
 
-  function handleClick() {
-    invoke(SeelenCommand.TriggerContextMenu, {
+    void invoke(SeelenCommand.TriggerContextMenu, {
       menu: {
         identifier: item.identifier,
         items: item.items,
-        alignX: Alignment.Start,
-        alignY: state.data?.alignY,
-        meta: state.data?.meta,
+        alignX: "Start" as Alignment,
+        alignY: (rect.top + 260 > window.innerHeight ? "End" : "Start") as Alignment,
+        meta: gState.data?.meta,
       },
-      forwardTo: state.forwardTo || state.owner,
+      forwardTo: gState.forwardTo || gState.owner,
     });
   }
 </script>
-
-<button class="menu-item" data-skin="transparent" onclick={handleClick}>
+<button type="button" role="menuitem" aria-haspopup="menu" class="menu-item" data-skin="transparent"  data-menu-row onfocus={() => { focused = true; gState.focusItem(); }} onblur={() => { focused = false; }} onclick={open}>
   {#if item.icon?.startsWith("http://asset.localhost")}
     <img class="menu-item-img-icon" src={item.icon} alt="" />
-  {:else}
+  {:else if item.icon}
     <Icon iconName={item.icon as any} />
   {/if}
   <span class="menu-item-label">{item.label}</span>
-  <Icon class="menu-item-chevron" iconName="IoChevronForward" />
+  <Icon class="menu-item-chevron" iconName={item.icon ? "IoChevronForward" : "IoChevronDown"} />
 </button>
+
+
+
