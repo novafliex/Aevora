@@ -29,7 +29,8 @@ use super::domain::{
 type Platform = windows::WindowsAppPreviews;
 
 /// Captures of the same window are debounced by this interval.
-const CAPTURE_DEBOUNCE: Duration = Duration::from_millis(200);
+const CAPTURE_DEBOUNCE: Duration = Duration::from_millis(350);
+const BACKGROUND_CAPTURE_INTERVAL: Duration = Duration::from_secs(15);
 /// A restored window takes a moment to draw its content.
 const RESTORED_CAPTURE_DELAY: Duration = Duration::from_millis(300);
 /// Snapshot fallbacks (windows DWM could not compose live) are refreshed at most this often:
@@ -132,6 +133,7 @@ impl AppPreviewsManager {
                 colors: None,
                 capture,
                 requested: None,
+                last_background_capture: None,
             },
         );
         self.request_capture(hwnd);
@@ -139,7 +141,14 @@ impl AppPreviewsManager {
 
     /// Only the registered (interactable) windows are captured.
     fn request_capture(&self, hwnd: WindowHandle) {
-        self.previews.get(&hwnd, |entry| entry.capture.call(()));
+        self.previews.get(&hwnd, |entry| {
+            // PrintWindow is synchronous and may ask the application's UI thread to paint.
+            // Cap automatic calls independently from user-visible fallback requests.
+            if entry.last_background_capture.is_none_or(|last| last.elapsed() >= BACKGROUND_CAPTURE_INTERVAL) {
+                entry.last_background_capture = Some(Instant::now());
+                entry.capture.call(());
+            }
+        });
     }
 
     fn queue_capture(&self, hwnd: WindowHandle) {
@@ -248,6 +257,7 @@ struct PreviewEntry {
     colors: Option<UserAppWindowColors>,
     capture: Debounce<()>,
     requested: Option<Instant>,
+    last_background_capture: Option<Instant>,
 }
 
 /// Identities of the tracked app windows by handle, taken while they were alive: a preview can

@@ -42,7 +42,7 @@ pub trait AppPreviewsSystem: Sized + Send + Sync {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreviewsSysEvent {
-    /// The title or placement changed, so probably its content too.
+    /// The placement changed, so the cached thumbnail may need refreshing.
     WindowChanged { hwnd: WindowHandle },
     /// The window was restored, its content is drawn a bit later.
     WindowRestored { hwnd: WindowHandle },
@@ -58,8 +58,8 @@ pub enum PreviewsEvent {
 /// Scales down big captures, as they are only shown as thumbnails.
 pub fn shrink_capture(image: RgbaImage) -> RgbaImage {
     let (w, h) = image.dimensions();
-    if w > 1024 || h > 1024 {
-        image::imageops::thumbnail(&image, w / 2, h / 2)
+    if w > 640 || h > 640 {
+        image::imageops::thumbnail(&image, 640, 640)
     } else {
         image
     }
