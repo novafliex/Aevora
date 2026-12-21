@@ -11,7 +11,7 @@ startup entries/hooks/services, and is never copied into `runtime/`.
 | --- | --- | --- |
 | `native-clock` | P0 glass clock card | Win32 layered window + Direct2D `ID2D1HwndRenderTarget` + DirectWrite; minute-aligned timer (optional `--seconds`); Per-Monitor V2 DPI |
 | `native-tooltip` | P1 tooltip / simple menu surface | Win32 layered window + Direct2D/DirectWrite; event-driven `RegisterHotKey` (Ctrl+Alt+T); D2D/DirectWrite resources are created lazily on first visible paint |
-| `native-dock` | P2 minimal native Dock | Win32 layered window + Direct2D/DirectWrite; 12 shell icons via `SHGetFileInfoW`/`DrawIconEx`; running indicator dots via Toolhelp snapshot; hover scale 1.2×; wheel scroll with whole-icon snap; click opens the item through `ShellExecuteW` (`--no-launch` disables launching) |
+| `native-dock` | P2 minimal native Dock | Win32 layered window + Direct2D/DirectWrite; 12 illustrative shell icons via `SHGetFileInfoW`/`DrawIconEx` (sample paths only, not real activation acceptance); running indicator dots via Toolhelp snapshot; hover scale 1.2×; wheel scroll with whole-icon snap; click opens the item through `ShellExecuteW` **only when `--allow-launch` is passed** (default disabled) |
 | `native-shared-host` | Phase 5 feasibility probe (single shared host) | One process, one D2D factory, one DirectWrite factory, one HWND render target shared by the P0 clock card, P1 tooltip card and P2 dock row; used to measure fixed-cost amortization (45.77 MB vs 113.59 MB for three standalone processes) |
 
 Shared code lives in `src/lib.rs` (D2D/DWrite setup, layered-window transparency,
@@ -40,7 +40,9 @@ cargo test --offline --release -j 1
 .\target\release\native-clock.exe --x 150 --y 980 --exit-after 60
 .\target\release\native-tooltip.exe --x 900 --y 900 --exit-after 60
 .\target\release\native-tooltip.exe --hidden --no-hotkey --exit-after 30
-.\target\release\native-dock.exe --no-launch --exit-after 60
+.\target\release\native-dock.exe --exit-after 60   # launch is disabled by default; uses illustrative sample paths
+# Only for an explicit activation trial with verified paths / test probes:
+# .\target\release\native-dock.exe --allow-launch --exit-after 30
 .\target\release\native-shared-host.exe --exit-after 60
 
 # Deterministic off-screen renders (no desktop interaction needed)

@@ -58,6 +58,11 @@ thread_local! {
 }
 
 fn item_specs() -> Vec<(String, String, String)> {
+    // Illustrative sample paths for standalone visual/resource measurement only.
+    // They are not a real activation/launch acceptance dataset (applications may live on
+    // other drives or be installed elsewhere). Launching is disabled by default; a real
+    // activation trial must read real paths from the stable Dock state.yml or use an
+    // explicit test probe without modifying user configuration.
     let up = std::env::var("APPDATA").unwrap_or_default();
     let pinned = format!("{up}\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar");
     let start = format!("{up}\\Microsoft\\Windows\\Start Menu\\Programs");
@@ -396,7 +401,10 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { x: None, y: None, alpha: 238, exit_after: None, launch: true, snapshot: arg_value("--snapshot") };
+    // Launching external apps is disabled by default: item_specs() contains illustrative
+    // sample paths for visual/resource measurements, not real activation acceptance.
+    // Pass --allow-launch only for an explicit test with verified paths or test probes.
+    let mut a = Args { x: None, y: None, alpha: 238, exit_after: None, launch: false, snapshot: arg_value("--snapshot") };
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < raw.len() {
@@ -404,6 +412,7 @@ fn parse_args() -> Args {
             "--x" => { if let Some(v) = raw.get(i + 1).and_then(|v| v.parse().ok()) { a.x = Some(v); i += 1; } }
             "--y" => { if let Some(v) = raw.get(i + 1).and_then(|v| v.parse().ok()) { a.y = Some(v); i += 1; } }
             "--alpha" => { if let Some(v) = raw.get(i + 1).and_then(|v| v.parse::<u8>().ok()) { a.alpha = v.clamp(64, 255); i += 1; } }
+            "--allow-launch" => a.launch = true,
             "--no-launch" => a.launch = false,
             "--exit-after" => { if let Some(v) = raw.get(i + 1).and_then(|v| v.parse().ok()) { a.exit_after = Some(v); i += 1; } }
             "--snapshot" => { i += 1; }
