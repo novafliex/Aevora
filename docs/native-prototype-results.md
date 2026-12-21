@@ -2,7 +2,7 @@
 
 - 日期：2026-12-21（约 13:40–14:10）
 - 分支：`aevora/v3-lightweight`（本文件与 `source/prototypes/aevora-native-lab/` 为本次新增；未改动正式 `runtime/`、`release/`、用户配置、`state.yml`、`settings.json`）
-- 对应分工：本会话负责 P0/P1/P2 原生原型与 `docs/native-prototype-results.md`；`source/prototypes/file-shelf-lab/` 与 `docs/file-shelf-prototype-results.md` 由 P3 独立负责，本会话未触碰。
+- 对应分工：本会话负责 P0/P1/P2 原生原型、共享宿主可行性探针与 `docs/native-prototype-results.md`；`source/prototypes/file-shelf-lab/` 与 `docs/file-shelf-prototype-results.md` 由 P3 独立负责，本会话未触碰；P3 结果已按独立报告纳入本文 §3.2。
 - 说明：本文件只记录**实际编译、运行、截图/离屏渲染与采样**得到的数据；桌面在采样后半段处于 Windows 锁屏状态（非本任务触发，也未尝试解锁），因此交互类项目与资源采样分开标注，不把代码检查当实机交互验收。
 
 ---
@@ -15,6 +15,7 @@
 | `…/src/bin/native-clock.rs` | P0 原生玻璃时钟原型（Win32 + Direct2D HwndRenderTarget + DirectWrite） |
 | `…/src/bin/native-tooltip.rs` | P1 原生 Tooltip/简单菜单表面（按需注册热键、隐藏不初始化 D2D/DWrite） |
 | `…/src/bin/native-dock.rs` | P2 最小原生 Dock（真实 shell 图标、运行指示点、悬停放大、滚轮整图标吸附、点击 `ShellExecuteW`） |
+| `…/src/bin/native-shared-host.rs` | Phase 5 前置可行性探针：单进程/单 D2D 工厂/单 DirectWrite 工厂/单 HWND render target 同时绘制 P0 时钟 + P1 Tooltip + P2 Dock，用于验证 35–40 MB 固定成本能否被多个原生组件分摊 |
 | `…/scripts/sample-native.ps1` | 只读采样：原型进程树 + Aevora 进程树，同口径 CPU/私有内存/工作集/线程/句柄/GPU/IO |
 | `…/scripts/capture-window.ps1` | `PrintWindow` 窗口截图脚本（对分层 D2D 窗口返回黑色，因此以 `--snapshot` 离屏渲染为准） |
 | `…/README.md` | 构建、运行、离屏渲染与采样说明 |
@@ -30,6 +31,7 @@
   - `backup/v3/native-clock-snapshot.png`（540×225，150% DPI 实际像素）
   - `backup/v3/native-tooltip-snapshot.png`（510×90）
   - `backup/v3/native-dock-snapshot.png`（786×96）
+  - `backup/v3/native-shared-host-snapshot.png`（1122×405，同一窗口内同时绘制时钟 + Tooltip + Dock）
 - 实机可见截图（锁屏前）：`backup/v3/native-clock-visible.png`（与桌面原时钟重叠，仅作“确实在桌面分层显示”的补充证据；干净画面对照以离屏快照为准）。
 
 ---
@@ -42,13 +44,15 @@
 | P1 原生 Tooltip | 分层点击穿透窗；D2D/DirectWrite 圆角卡片、强调色图标块、标题/副标题；`RegisterHotKey(Ctrl+Alt+T)` 切换显示；**隐藏时不创建 D2D/DirectWrite 资源**（首次可见绘制才 `ensure_resources`），隐藏时释放 render target；`--hidden`、`--snapshot` | 可见态 61.4s 采样、隐藏态 32.1s 采样（下表）；离屏快照 | 热键切换未实机按键验证（锁屏期间输入不到该桌面）；未接入真实 tooltip 触发/位置跟随；未做亚克力模糊（仅色键 + 全局 alpha 分层） |
 | P2 最小原生 Dock | 分层交互窗（无 `TRANSPARENT`）；12 个应用项（5 个真实固定项 + 7 个系统应用，路径只读）；`SHGetFileInfoW` + `DrawIconEx` 提取图标并上传 D2D 位图；Toolhelp 进程快照判断运行状态绘制指示点；悬停放大 1.2×（不改布局）；滚轮按整图标 slot 吸附（含单元测试）；最多同时显示 10 项、超出滚轮滚动；点击 `ShellExecuteW` 打开（`--no-launch` 可禁用）；`--snapshot` | 61.9s 真实采样（下表）；D2D 离屏快照确认 10 图标 + 2 隐藏可滚、图标/角标/指示点渲染；`wheel_scroll` 单元测试通过 | 未实现箭头、缩略图预览、分隔线、媒体/歌词、拖拽排序、动画档位、右键菜单、多窗口堆叠；图标为 32px shell 图标放大（略软，生产需 `IShellItemImageFactory` 高分辨率）；悬停/点击/滚轮未在锁屏后实机操作验证（`--no-launch` 测试未启动外部应用）；无自动重建图标缓存 |
 
+| 共享宿主探针（Phase 5 前置） | 单进程/单窗口/共享 D2D 工厂、DirectWrite 格式与图标缓存，同时绘制 P0 时钟 + P1 Tooltip + P2 Dock；`--snapshot` | 62.33s 真实采样（45.77 MB 私有，见 §3）；离屏快照确认三组件同窗绘制 | 仅单窗口合成，未做多分层窗口/多 render target、交互、隐藏回收、多显示器；不代表正式宿主最终内存 |
+
 ---
 
 ## 3. 实测资源数据（真实采样）
 
 - 采样脚本：`source/prototypes/aevora-native-lab/scripts/sample-native.ps1`（同 `sample.ps1` 口径：`Win32_Process` 内核+用户态时间、`PrivatePageCount`、`WorkingSetSize`、线程、句柄、`GPU Engine` 计数器、读写字节差；CPU 为整机归一化 `delta/1e5/dt/逻辑核数`；未做任何工作集裁剪）。
 - 测试机：2560×1440 @150% DPI，CPU 逻辑核数 22；Aevora 正式实例（`D:\Software\Aevora\runtime\seelen-ui.exe` PID 35984）保持运行。
-- 采样时段：约 13:47–14:08；P0 采样时桌面未锁屏；P1/P2 采样时 Windows 已进入锁屏界面（外部触发，本任务未尝试解锁）。原型进程在锁屏下仍正常存活、消息循环/定时器可用，资源数据为进程真实值，但**不代表已做交互操作时的 CPU/延迟**。
+- 采样时段：约 13:47–14:21；P0 采样时桌面未锁屏；P1/P2/共享宿主采样时 Windows 已进入锁屏界面（外部触发，本任务未尝试解锁）。原型进程在锁屏下仍正常存活、消息循环/定时器可用，资源数据为进程真实值，但**不代表已做交互操作时的 CPU/延迟**。
 
 | 原型 / 状态 | 采样时长（样本数） | Private Bytes（私有无工作集裁剪） | Working Set | 线程数 | 句柄数 | CPU（整机%） | GPU | 读写 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -56,22 +60,37 @@
 | P1 Tooltip 可见（60s） | 61.42s（8） | min 35.03 / median 35.20 / max 35.28 MB | 47.47 MB（median） | 5–8（median 6） | 197–198 | 0% | 0% | 0 KB/s |
 | P1 Tooltip 隐藏（30s，无 D2D 初始化） | 32.07s（5） | **1.28 MB（稳定）** | **7.39 MB** | 4 | 87 | 0% | 0% | 0 KB/s |
 | P2 Dock 可见（60s，未交互） | 61.86s（10） | min 38.48 / median 38.63 / max 38.65 MB | 54.48 MB（median） | 7–9（median 8） | 242–243 | 0% | 0% | 0 KB/s |
+| **共享宿主探针**（P0+P1+P2 同进程、单 HWND） | 62.33s（9） | min 45.37 / median **45.77** / max 45.77 MB | 69.77–70.49 MB（约 70 MB） | 6 | 245 | 0% | 0% | 0 KB/s |
+| 三个独立进程合计（上表 P0+P1 可见+P2） | 3 个独立采样 | **113.59 MB**（39.76+35.20+38.63） | 153.65 MB | 20（6+6+8） | ~640（195+197+242） | 0% | 0% | 0 KB/s |
 
 - 原始 CSV：
   - `backup/v3/native-clock-60s.csv`
   - `backup/v3/native-tip-visible-60s.csv`
   - `backup/v3/native-tip-hidden-30s.csv`
   - `backup/v3/native-dock-visible-60s.csv`
+  - `backup/v3/native-shared-host-60s.csv`
 - 说明：一次早期 P1 隐藏采样（35.04 MB）发生在“隐藏窗仍收到首次 WM_PAINT 并初始化了 D2D/DWrite”的版本；修复为 `!visible` 直接返回后重测得到 1.28 MB，上表为修复后的真实数据，早期文件 `native-tip-hidden-60s.csv` 已被新数据取代。
+- **共享宿主实测结论**：把 P0+P1+P2 放进同一进程/同一 D2D 工厂/同一 DirectWrite 工厂/同一 HWND render target 后，私有内存中位 **45.77 MB**，仅比单个独立原型高约 6–10 MB；相比三个独立进程合计 113.59 MB 节省约 **60%**，线程 6（对比 20）、句柄 245（对比约 640）、工作集约 70 MB（对比 153.65 MB）。这直接支持“方案 B 使用单一共享 Native UI 宿主”的方向。限制：该探针是单窗口合成场景，未使用多个独立分层窗口/多个 render target，不含正式 Dock 的预览/媒体/交互与完整图标缓存；真实正式宿主仍需按多窗口/全局设备/生命周期实现后复测。
 
 ### 3.1 关键发现（用于 Phase 4 决策）
 
 1. **每个独立原生进程存在约 35–40 MB 的固定私有内存成本**：P0 时钟 39.8 MB、P1 可见 Tooltip 35.2 MB、P2 Dock 38.6 MB，与其界面复杂度几乎无关；GPU 利用率为 0、空闲 CPU 为 0。这部分来自 Direct2D/DirectWrite/DXGI 运行时与字体/资源缓存的私有提交，而不是卡片内容大小。
 2. **隐藏状态可以做到很低**：P1 未初始化 D2D/DWrite 时仅 1.28 MB 私有 / 7.39 MB 工作集 / 4 线程 / 87 句柄，证明“按需创建、隐藏释放”的路线有效。
-3. **不能为每个原生组件各起一个进程**：3 个独立原型合计约 113 MB 私有内存，已达到甚至超过 WebView2 单个 renderer 的边际成本（28.5–63.7 MB）。**方案 B 必须是一个共享的 Native UI 宿主进程**（P0+P1+P2 及后续组件共用 D2D/DWrite 设备与字体缓存），预期固定成本约 35–40 MB + 各组件小幅增量；该共享宿主增量目前是**推断，尚未构建验证**，应作为 Phase 5 首要原型。
-4. **对 150 MB 目标的意义**：按 `docs/performance-baseline.md`，当前 572 MB 中主进程 146 MB、WebView2 基础组（GPU 152 + Browser 43 + Utility 19 + Crashpad 3）约 218 MB、5 个常驻 renderer 216 MB。若 Phase 5 将全部常驻 widget 迁入单个原生宿主并在不打开设置时销毁 WebView2 组，理论估算可落到约 **180–220 MB**；本轮 P0–P2 实测支持“原生宿主自身约 40 MB 固定成本”这一输入，但仍不能证明正式版 ≤150 MB（主进程 146 MB 本身仍是最大项，需要 Core 侧继续瘦身/裁剪），需要 Phase 5 实测共享宿主与设置页释放后的真实总量。
+3. **共享宿主可显著摊薄固定成本（已实测）**：P0+P1+P2 在 `native-shared-host` 单进程/单 HWND/共享工厂与格式下私有内存中位 45.77 MB（WS 约 70 MB、6 线程、245 句柄），而三个独立进程合计 113.59 MB / WS 153.65 MB / 20 线程 / 约 640 句柄；**方案 B 采用单一共享 Native UI 宿主是正确方向**。限制：共享宿主是单窗口合成探针，未覆盖多分层窗口/多 render target/完整交互；正式 Phase 5 需实现多窗口共享设备版本并复测。
+4. **对 150 MB 目标的意义**：按 `docs/performance-baseline.md`，当前 572 MB 中主进程 146 MB、WebView2 基础组（GPU 152 + Browser 43 + Utility 19 + Crashpad 3）约 218 MB、5 个常驻 renderer 216 MB。若 Phase 5 将全部常驻 widget 迁入单个原生宿主并在不打开设置时销毁 WebView2 组，理论估算可落到约 **180–220 MB**；本轮实测支持“原生宿主自身约 40–46 MB 固定成本、多组件共享”的关键输入，但仍不能证明正式版 ≤150 MB（主进程 146 MB 本身仍是最大项，需要 Core 侧继续瘦身/裁剪），需要 Phase 5 实测共享宿主与设置页释放后的真实总量。
+5. **File Shelf（P3）边界**：裸 Win32/GDI/OLE 的 1.99 MiB 说明低频非渲染组件可以接近零成本，但其 Shell 目标直接 Drop 超时与外部目标未验证是真实兼容风险，不能与 P0–P2 合并宣称“全部原生拖放已验证”。
 
 ---
+
+## 3.2 P3 File Shelf 原生实验纳入 Phase 3 对比（来自 `docs/file-shelf-prototype-results.md`，本会话未改其路径）
+
+- 提交：`b597661`（原型代码）、`2d3d687`（Shell Drop 兼容性诊断）、`e0f2ada`（实测报告）；报告 `D:\Software\Aevora\docs\file-shelf-prototype-results.md`；原始 CSV `backup/v3/file-shelf-lab/file-shelf-5min.csv`。
+- 真实资源（独立 C++ Win32/GDI/OLE GUI 原型 PID 2144，3 项路径引用，45 轮 / 301.50s）：私有内存中位 **1.99 MiB**（1.99–2.18）、Working Set 中位 13.96 MiB、Private WS 中位 1.45 MiB、整机归一化 CPU 中位 **0%** / 最大 **0.0101%**、该 PID 无 GPU Engine 计数器、进程数 1、线程中位 1（1–7）、句柄中位 173（173–181）、读/写均为 0 KiB/s（中位）。
+- 功能验证边界：Unicode/目录/10 GiB 稀疏文件的 `CF_HDROP` 往返通过；**50 次 OLE 接口回调测试通过（不是 50 次鼠标拖放）**；MOVE 拒绝 / COPY 协商 / 取消通过；同窗口多文件真实鼠标 OLE 拖放（用户授权前台输入后）通过，源文件无损；**程序化真实 Windows Shell 文件夹直接 Drop 超时（>15s 未返回、未生成目标文件、源文件存在）**；真实外部 Explorer、浏览器、Office 鼠标拖放仍未验证；多组持久化、快捷键、摇晃呼出、组件库与 DIY 集成未实现。
+- 对 Phase 4 的输入：
+  1. P3 的 ~2 MiB 来自裸 Win32/GDI/OLE、无 D2D/DWrite、无常驻 WebView，**不能**用来推断带 D2D/DWrite 的原生 Dock/时钟宿主也是 2 MB；相反，P0–P2 与共享宿主实测（45.77 MB）说明渲染栈与进程模型决定固定成本，P3 说明“非渲染型原生组件 + 按需引用模型”可以把常驻成本压到很低。
+  2. 方案 B 的 Native UI 宿主应共享 D2D/DWrite/字体/图标缓存；File Shelf 这类低频/非渲染组件可在显示时才创建资源（参考 P1 隐藏态 1.28 MB）。
+  3. File Shelf 的 Shell Drop 兼容仍是实质风险：正式实现需在受控前台验收中验证 Explorer/浏览器/Office，必要时补充 Shell item array / `CFSTR_SHELLIDLIST` 数据对象；始终 COPY-only、禁止自动移动源文件；这些在用户确认后的 Phase 7 再做。
 
 ## 4. 方案 A（精简 Tauri/WebView2）评估与 Phase 0–2 收尾
 
@@ -114,7 +133,7 @@
 3. **Dock 功能有意最小化**：未实现箭头、预览缩略图、拖拽、媒体/歌词、动画档位、多窗口堆叠、右键菜单；12 项中的 7 项为系统应用示例，不代表正式 Dock 数据源；运行指示点仅按进程名匹配，未按窗口/AUMID 精细归并。
 4. **未做长测与异常场景**：无 5 分钟以上整机交互采样、无睡眠唤醒/Explorer 重启/多显示器/DPI 100·125·200%/全屏游戏/锁屏恢复暂停测试。
 5. **未部署**：本轮没有改动 `D:\Software\Aevora\runtime`、`release/`、计划任务、用户配置或 `state.yml`；原型进程测试结束已全部停止；未启动任何正式迁移或裁剪。
-6. **共享原生宿主尚未实现**：第 3.1 节的 180–220 MB 是基于单进程固定成本的估算，不是实测；需 Phase 5 先构建共享宿主原型验证。
+6. **共享原生宿主仅为单窗口可行性探针**：`native-shared-host` 在同一窗口合成绘制 P0+P1+P2，验证了共享工厂/格式/图标的成本摊薄，但尚未实现“多个独立分层窗口共享同一设备/资源”和隐藏回收/多显示器/交互；第 3.1 节的 180–220 MB 仍是估算，需 Phase 5 按正式宿主形态复测。P3 File Shelf 的外部 Shell 目标超时与 Explorer/浏览器/Office 拖放未验证也需在正式迁移前解决。
 7. **`sample-native.ps1` 口径限制**：`Get-CimInstance` 轮询实际步长约 6–7s（不是严格 5s）；CPU 为整机归一化，单核占满在 22 线程机上约为 4.5%（能显示 0.01% 量级）；不包含 GPU/磁盘以外的驱动私有内存；Aevora 列仅作同机背景，不用于与历史基线直接对比。
 8. **外部环境**：桌面当前被 Windows 锁屏；本轮未尝试解锁或绕过锁屏；其他协作会话/应用（Orca、ChatGPT 通知等）可能影响整机背景负载，但不计入原型进程私有内存/线程/句柄。
 
@@ -122,7 +141,8 @@
 
 ## 6. 下一步（交回主会话与用户）
 
-1. 先做 **单一共享原生宿主原型**（同一进程内同时绘制 P0 时钟 + P1 Tooltip + P2 Dock），测其私有内存/线程/句柄/空闲 CPU，验证“约 40 MB 固定 + 增量”的推断；这是 Phase 4 最关键缺数。
+1. **已实际完成首轮共享宿主验证**：`native-shared-host` 单进程/单窗口合成 P0+P1+P2 为 45.77 MB 私有内存（对比三个独立进程 113.59 MB），支持方案 B 共享宿主方向。下一步做“多分层窗口 + 共享 D2D 设备/字体/图标缓存 + 隐藏前释放”的正式形态探针，复测内存/线程/句柄/空闲 CPU。
 2. 与用户确认窗口后：低优先级构建 V3 `seelen-ui.exe` 并在隔离/受控条件下采样方案 A 的真实收益；同时实测设置页打开/关闭后 WebView2 进程组释放情况。
-3. Phase 4 定稿 `docs/architecture-comparison.md` 推荐路线并报用户确认；确认前不迁移任何正式组件、不裁剪上游模块、不动用户配置。
+3. Phase 4 定稿 `docs/architecture-comparison.md` 推荐路线并报用户确认；确认前不迁移任何正式组件、不裁剪上游模块、不动用户配置。推荐路线应明确：方案 B 混合原生（单一共享宿主）+ 保留方案 A 低风险优化作回退；方案 C 仅在 B 落地后仍不足且用户确认时评估；P3 的 Shell item-array 兼容与外部拖放验收纳入 Phase 7 前置。
 4. 交互补验（用户解锁桌面后）：P0 分钟刷新/秒模式、P1 `Ctrl+Alt+T` 切换与隐藏释放、P2 悬停放大/滚轮吸附/点击打开（先用 `--no-launch` 验证命中再单项验证启动）。
+5. P3 File Shelf：先在前台验证 Explorer、浏览器、Office 的真实拖放，再决定是否补充 `CFSTR_SHELLIDLIST`/Shell item array；保持 COPY-only 与源文件不动。
