@@ -33,6 +33,9 @@ async function handleBarMenuClick({ key, checked, value }: ContextMenuCallbackPa
     case "add-separator":
       dockStateActions.addSeparatorNear(value as { x: number; y: number });
       break;
+    case "show-media-module":
+      dockStateActions.addMediaModule();
+      break;
     case "toggle-media-module":
       if (checked) {
         dockStateActions.addMediaModule();
@@ -92,6 +95,7 @@ export function getSeelenWegMenu(
   _t = t;
   const { isReorderDisabled } = dockState;
   const language = locale.value;
+  const hasMedia = dockState.items.some((i) => i.type === "Media");
 
   function isPluginAdded(id: PluginId): boolean {
     return dockState.items.some((item) => item.type === "Plugin" && item.plugin === id);
@@ -104,7 +108,7 @@ export function getSeelenWegMenu(
       icon: "PiMusicNotesPlusFill",
       label: t("taskbar_menu.media"),
       callbackEvent: MENU_EVENT,
-      checked: dockState.items.some((i) => i.type === "Media"),
+      checked: hasMedia,
     },
     ...plugins.value.map((plugin) => ({
       type: "Item",
@@ -119,6 +123,13 @@ export function getSeelenWegMenu(
   return {
     identifier: MENU_ID,
     items: [
+      ...(!hasMedia ? [{
+        type: "Item" as const,
+        key: "show-media-module",
+        icon: "PiMusicNotesPlusFill",
+        label: language.startsWith("zh") ? "显示音乐播放器" : "Show music player",
+        callbackEvent: MENU_EVENT,
+      }] : []),
       {
         type: "Submenu",
         icon: "CgExtensionAdd",

@@ -16,12 +16,13 @@ export function closeContextMenuChain(): void {
   if (parent && parent !== owner) void emitTo(parent, CLOSE);
 }
 Widget.self.webview.listen(CLOSE, closeContextMenuChain);
+Widget.self.onVisibilityChange(visible => { if (!visible) clearContextMenu(); });
 class State {
   get data() { return data; }
   get owner() { return owner; }
   get forwardTo() { return forwardTo; }
   get hasFocused() { return hasFocused; }
   focusItem() { hasFocused = true; }
-  clear() { clearContextMenu(); }
+  clear() { clearContextMenu(); void Widget.self.hide(); }
 }
 export const state = new State();

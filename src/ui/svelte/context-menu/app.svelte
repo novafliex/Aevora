@@ -1,5 +1,4 @@
 ﻿<script lang="ts">
-  import { Widget } from "@seelen-ui/lib";
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { state } from "./state.svelte";
@@ -7,13 +6,7 @@
   import Submenu from "./Submenu.svelte";
   import { nextMenuIndex } from "../weg/appManagement/menuGeometry";
   let menu: HTMLElement;
-  function dismiss() { state.clear(); }
-  $effect(() => {
-    if (!state.data) return;
-    const current = Widget.getCurrent();
-    current.ready();
-    return () => { state.clear(); current.hide(); };
-  });
+
   function focusNext(event: KeyboardEvent) {
     if (!state.data || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); state.clear(); return; }
@@ -38,8 +31,6 @@
     window.addEventListener("pointerdown", onPointer, true);
     window.addEventListener("pointerup", onPointer, true);
     window.addEventListener("keydown", focusNext, true);
-    window.addEventListener("blur", cancel);
-    window.addEventListener("resize", cancel);
     window.addEventListener("wheel", cancel, { passive: true });
     window.addEventListener("contextmenu", cancel, true);
     const dismiss = listen<string>("fliex::menu-dismiss", ({ payload }) => { if (payload !== state.owner) state.clear(); });
@@ -47,8 +38,6 @@
       window.removeEventListener("pointerdown", onPointer, true);
       window.removeEventListener("pointerup", onPointer, true);
       window.removeEventListener("keydown", focusNext, true);
-      window.removeEventListener("blur", cancel);
-      window.removeEventListener("resize", cancel);
       window.removeEventListener("wheel", cancel);
       window.removeEventListener("contextmenu", cancel, true);
       void dismiss.then(fn => fn());
