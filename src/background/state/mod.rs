@@ -2,6 +2,7 @@
 //! watcher of the user resources folder.
 
 mod application;
+pub(crate) use application::aevora_paths;
 mod domain;
 
 use std::{path::PathBuf, sync::Once};
