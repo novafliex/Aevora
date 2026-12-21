@@ -123,6 +123,10 @@ test("hover, animation and stacking preferences validate, persist and default sa
   assert.equal(readPersistedBoolean("garbage", false), false);
   assert.equal(serializeBoolean(true), "true");
   assert.equal(serializeBoolean(false), "false");
+
+  // Icon size floor: 32 DIP even for a tiny preferred size.
+  const tiny = planDockCapacity({ screenWidth: 1707, percent: 80, itemCount: 20, maxVisible: 10, mediaVisible: true, margin: 16, padding: 7, preferredSize: 28, gap: 9 });
+  assert.equal(tiny.itemSize, 32);
 });
 
 test("saved width validation and snap never exceed legal boundaries", () => {

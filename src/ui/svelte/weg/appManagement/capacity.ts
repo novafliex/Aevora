@@ -102,8 +102,9 @@ export function planDockCapacity(input: CapacityInput) {
   const maximumWidth = Math.max(0, Math.floor(input.screenWidth * normalizeDockWidth(input.percent) / 100));
   const contentWidth = Math.max(0, maximumWidth - 2 * (input.margin + input.padding) - 2);
   const preferredSize = Math.max(1, Math.floor(input.preferredSize));
-  // Preserve a user-selected smaller icon size, but only shrink larger sizes by up to 20%.
-  const minimumSize = Math.min(preferredSize, Math.max(28, Math.ceil(preferredSize * 0.8)));
+  // Preserve a user-selected smaller icon size, but never go below the 32 DIP floor
+  // and only shrink larger sizes by up to 20%.
+  const minimumSize = Math.max(32, Math.min(preferredSize, Math.ceil(preferredSize * 0.8)));
   const mediaGap = input.mediaVisible && count ? gap : 0;
   const reserveForApp = count ? minimumSize + ARROW_WIDTH * 2 : 0;
   const mediaWidth = input.mediaVisible

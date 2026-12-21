@@ -28,6 +28,7 @@
   let measuring = false;
   let wheelScrolling = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let scrollFrame = 0;
 
   const mediaVisible = $derived(mediaItems.length > 0 && (mediaPresent ?? mediaExpected));
   const capacityCount = $derived(countCapacityItems(items));
@@ -70,8 +71,15 @@
   }
 
   function afterScroll() {
-    readScroll();
-    if (track) track.querySelectorAll(".capacity-clipped").forEach(item => item.classList.remove("capacity-clipped"));
+    // Coalesce scroll work to one layout read per animation frame; static content
+    // does not keep a rAF loop alive (the frame is scheduled only by scroll input).
+    if (!scrollFrame) {
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        readScroll();
+        if (track) track.querySelectorAll(".capacity-clipped").forEach(item => item.classList.remove("capacity-clipped"));
+      });
+    }
     clearTimeout(timer);
     timer = setTimeout(() => {
       wheelScrolling = false;
@@ -189,6 +197,8 @@
       mediaObserver.disconnect();
       viewport.removeEventListener("wheel", off);
       clearTimeout(timer);
+      if (scrollFrame) cancelAnimationFrame(scrollFrame);
+      scrollFrame = 0;
     };
   });
   $effect(() => {
