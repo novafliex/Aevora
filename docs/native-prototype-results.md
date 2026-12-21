@@ -109,10 +109,10 @@
 | 阶段 | 状态 | 证据 / 缺口 |
 | --- | --- | --- |
 | Phase 0 保护现有成果 | 基本完成 | 稳定分支 `aevora/brand@7d17138`、正式 `runtime/` 318 项校验与 `release/` 包仍在；正式实例 PID 35984 自 11:23 运行未重启；快照/文档已由前序提交写入。**缺口**：设置页逐页截图/交互录屏仍未补采（不在本轮碰正式桌面的范围内）；`runtime/` 仍为稳定版而非 V3 版 |
-| Phase 1 开源调研 | 基本完成 | `docs/opensource-architecture-research-v3.md` 已含 10 仓库核对；本原型仅用 windows-rs + Microsoft 官方 Win32/D2D/DWrite API，无第三方源码复制。**缺口**：Wisp/Vitrine/PixelPerch 关键源码片段精读待补（未在本轮完成） |
+| Phase 1 开源调研 | 基本完成 | `docs/opensource-architecture-research-v3.md` 已含 10 仓库核对；补充源码精读 `docs/native-runtime-source-review.md` 由提交 `6c4145d` 完成（Wisp/Vitrine/PixelPerch 固定 SHA，均 MIT；未构建/运行外部项目、未复制代码、不引用宣传性能数据），已纳入 `docs/architecture-comparison.md` §5 与 `docs/architecture-v3.md`。借鉴共享 D2D/DWrite 工厂、text layout/位图缓存（需有预算 LRU）、DWM 预览函数、版本化布局/原子保存、可见性门控；不采纳通用 WinEventHook/采集线程、第二 Dock/任务栏接管、QuickJS 默认常驻、壁纸/通知/更新服务与多 timer 架构。本会话原型仅用 windows-rs + Microsoft 官方 API，无第三方源码复制 |
 | Phase 2 资源审计与低风险优化 | 已完成审计，优化待实测 | 基线/进程地图/生命周期/WebView 参数/上游冗余审计文档均已在 `docs/`；V3 三个 Rust 提交已存在。**关键复核**：`backup/v3/cargo-check-v3.log` 旧日志只有 `Checking seelen-ui` 没有 `Finished`，无法证明 V3 Rust 代码通过 check；本轮已重新以低优先级执行 `cargo check --offline --locked -j 1 -p seelen-ui`，日志见 `backup/v3/cargo-check-verify.log`，结果见下节。 |
-| Phase 3 原型 | P0–P2 完成最小原型与实测；P3 由独立终端完成（`b597661`，本会话未改其路径） | 本文第 2–3 节；P0/P1/P2 均为独立二进制、未接入正式版 |
-| Phase 4 架构决策 | 仍未开始，等待数据汇总与用户确认 | 本轮数据支持“方案 B + 单一共享原生宿主”方向，但 150 MB 未证明；禁止未确认迁移/裁剪 |
+| Phase 3 原型 | P0–P2 与共享宿主首轮探针完成并实测；P3 由独立终端完成（`b597661`/`2d3d687`/`e0f2ada`，本会话未改其路径） | 本文第 2–3 节与 §3.2；P0/P1/P2/共享宿主均为独立二进制/未接入正式版；P3 报告 `docs/file-shelf-prototype-results.md` |
+| Phase 4 架构决策 | 讨论稿已完成，待用户确认 | `docs/architecture-comparison.md` 已纳入 P0–P3/共享宿主实测与 P1 源码精读、风险与发布前置；本轮数据支持方案 B 单一共享宿主方向，但 150 MB 未证明；禁止未确认迁移/裁剪 |
 
 ### 4.3 V3 Rust `cargo check` 复核结果
 
