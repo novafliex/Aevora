@@ -48,10 +48,9 @@
     const monitor = systemState.currentMonitor;
     const showPinned = pinnedVisibility === WegPinnedItemsVisibility.Always || monitor.isPrimary;
 
-    if (item.type !== "AppOrFile") {
-      return showPinned;
-    }
     const media = chooseSource(players.value, musicPrefs);
+    if (item.type === "Media") return true;
+    if (item.type !== "AppOrFile") return showPinned;
     if (dockState.items.some(entry => entry.type === "Media") && basename(media?.umid) === "qqmusic.exe" &&
       [item.umid, item.path, item.relaunch?.command].some(path => basename(path ?? "") === "qqmusic.exe")) return false;
     if (item.pinned && showPinned) {

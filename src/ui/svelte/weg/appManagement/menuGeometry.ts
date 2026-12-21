@@ -40,3 +40,11 @@ export function nextMenuIndex(current: number, direction: 1 | -1, enabled: numbe
   return enabled[(at + direction + enabled.length) % enabled.length]!;
 }
 
+/** Radio-like context actions fire once and dismiss the whole submenu chain. */
+export function isExclusiveContextAction(key: string, callbackEvent: string): boolean {
+  return key.startsWith("policy-")
+    || key.startsWith("dock-width-")
+    || key.startsWith("dock-max-visible-")
+    || callbackEvent.startsWith("fliex::music-menu::");
+}
+

@@ -10,7 +10,7 @@ import type {
 import { getResourceText } from "libs/ui/react/utils/index.ts";
 import { locale } from "./i18n/index.ts";
 import { dockCapacity } from "./state/capacity.svelte.ts";
-import { WIDTH_OPTIONS } from "./appManagement/capacity.ts";
+import { MAX_VISIBLE_OPTIONS, WIDTH_OPTIONS } from "./appManagement/capacity.ts";
 import { dockState, dockStateActions } from "./state/items.svelte.ts";
 import { isHorizontalDock } from "./state/settings.svelte.ts";
 import { plugins } from "./state/getters.svelte.ts";
@@ -18,6 +18,7 @@ import { plugins } from "./state/getters.svelte.ts";
 const MENU_ID = crypto.randomUUID();
 const PLUGINS_SUBMENU_ID = crypto.randomUUID();
 const WIDTH_SUBMENU_ID = crypto.randomUUID();
+const MAX_VISIBLE_SUBMENU_ID = crypto.randomUUID();
 
 const MENU_EVENT = "weg::bar_menu_click";
 const PLUGINS_SUBMENU_EVENT = "weg::toggle_plugin";
@@ -27,6 +28,10 @@ let _t: (key: string) => string = (key) => key;
 async function handleBarMenuClick({ key, checked, value }: ContextMenuCallbackPayload) {
   if (key.startsWith("dock-width-")) {
     dockCapacity.setPercent(Number(key.slice("dock-width-".length)));
+    return;
+  }
+  if (key.startsWith("dock-max-visible-")) {
+    dockCapacity.setMaxVisible(Number(key.slice("dock-max-visible-".length)));
     return;
   }
   switch (key) {
@@ -127,7 +132,7 @@ export function getSeelenWegMenu(
         type: "Item" as const,
         key: "show-media-module",
         icon: "PiMusicNotesPlusFill",
-        label: language.startsWith("zh") ? "显示音乐播放器" : "Show music player",
+        label: t("taskbar_menu.show_media"),
         callbackEvent: MENU_EVENT,
       }] : []),
       {
@@ -137,14 +142,24 @@ export function getSeelenWegMenu(
         identifier: PLUGINS_SUBMENU_ID,
         items: pluginList,
       },
-      {
-        type: "Submenu", icon: "IoResizeOutline", identifier: WIDTH_SUBMENU_ID,
-        label: t("taskbar_menu.maximum_width"),
-        items: WIDTH_OPTIONS.map(percent => ({
-          type: "Item", key: "dock-width-" + percent, label: percent + "%",
-          checked: dockCapacity.percent === percent, callbackEvent: MENU_EVENT,
-        })),
-      },
+      ...(isHorizontalDock() ? [
+        {
+          type: "Submenu" as const, icon: "IoResizeOutline", identifier: WIDTH_SUBMENU_ID,
+          label: t("taskbar_menu.maximum_width"),
+          items: WIDTH_OPTIONS.map(percent => ({
+            type: "Item" as const, key: "dock-width-" + percent, label: percent + "%",
+            checked: dockCapacity.percent === percent, callbackEvent: MENU_EVENT,
+          })),
+        },
+        {
+          type: "Submenu" as const, icon: "TbApps", identifier: MAX_VISIBLE_SUBMENU_ID,
+          label: t("taskbar_menu.maximum_visible"),
+          items: MAX_VISIBLE_OPTIONS.map(limit => ({
+            type: "Item" as const, key: "dock-max-visible-" + limit, label: String(limit),
+            checked: dockCapacity.maxVisible === limit, callbackEvent: MENU_EVENT,
+          })),
+        },
+      ] : []),
       { type: "Separator" },
       {
         type: "Item",

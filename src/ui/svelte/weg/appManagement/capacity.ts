@@ -1,13 +1,33 @@
 /** All dimensions are CSS pixels, independent of monitor DPI. */
 export const DEFAULT_DOCK_WIDTH_PERCENT = 80;
 export const WIDTH_OPTIONS = [50, 60, 70, 80, 90, 100] as const;
+export const DEFAULT_MAX_VISIBLE_APPS = 10;
+export const MAX_VISIBLE_OPTIONS = [8, 10, 12, 14, 16, 20] as const;
 export const ARROW_WIDTH = 24;
 export const STANDARD_MEDIA_WIDTH = 426;
+export const DOCK_WIDTH_STORAGE_KEY = "aevora.dock.maximum-width-percent.v1";
+export const DOCK_MAX_VISIBLE_STORAGE_KEY = "aevora.dock.max-visible-apps.v1";
 
 export function normalizeDockWidth(value: unknown): number {
   const percent = Number(value);
   return Number.isFinite(percent) && percent >= 50 && percent <= 100
     ? Math.round(percent) : DEFAULT_DOCK_WIDTH_PERCENT;
+}
+
+export function normalizeMaxVisibleApps(value: unknown): number {
+  const count = Number(value);
+  return (MAX_VISIBLE_OPTIONS as readonly number[]).includes(count)
+    ? count
+    : DEFAULT_MAX_VISIBLE_APPS;
+}
+
+/** Read a persisted max-visible value; missing or invalid values use the default. */
+export function readPersistedMaxVisible(raw: string | null): number {
+  return raw === null || raw === "" ? DEFAULT_MAX_VISIBLE_APPS : normalizeMaxVisibleApps(raw);
+}
+
+export function serializeMaxVisible(value: number): string {
+  return String(normalizeMaxVisibleApps(value));
 }
 
 interface CapacityInput {
@@ -19,6 +39,8 @@ interface CapacityInput {
   gap: number;
   itemCount: number;
   mediaVisible: boolean;
+  /** Maximum number of simultaneously visible application icons. */
+  maxVisible?: number;
 }
 
 export function planDockCapacity(input: CapacityInput) {
@@ -35,15 +57,28 @@ export function planDockCapacity(input: CapacityInput) {
     ? Math.min(STANDARD_MEDIA_WIDTH, Math.max(0, contentWidth - reserveForApp - mediaGap))
     : 0;
   const available = Math.max(0, contentWidth - mediaWidth - mediaGap);
-  if (!count) return { maximumWidth, contentWidth, mediaWidth, mediaGap, itemSize: preferredSize, viewportWidth: 0, overflowing: false, slots: 0 };
-  const fitSize = Math.floor((available - (count - 1) * gap) / count);
+  if (!count) return { maximumWidth, contentWidth, mediaWidth, mediaGap, itemSize: preferredSize, viewportWidth: 0, overflowing: false, slots: 0, maxVisible: normalizeMaxVisibleApps(input.maxVisible ?? DEFAULT_MAX_VISIBLE_APPS) };
+  const requestedMaxVisible = Number(input.maxVisible);
+  const maxVisible = Number.isFinite(requestedMaxVisible) && requestedMaxVisible >= 1
+    ? Math.round(requestedMaxVisible)
+    : DEFAULT_MAX_VISIBLE_APPS;
+  // Size icons for the number of icons that can be visible, not for hidden apps
+  // waiting behind the arrows; adding hidden apps must not shrink visible icons.
+  const visibleTarget = Math.max(1, Math.min(count, maxVisible));
+  const fitSize = Math.floor((available - (visibleTarget - 1) * gap) / visibleTarget);
   const itemSize = Math.max(minimumSize, Math.min(preferredSize, fitSize));
   const naturalWidth = count * itemSize + (count - 1) * gap;
-  const overflowing = naturalWidth > available;
+  const overflowing = naturalWidth > available || count > maxVisible;
   const viewportAvailable = Math.max(0, available - (overflowing ? ARROW_WIDTH * 2 : 0));
-  const slots = Math.max(0, Math.min(count, Math.floor((viewportAvailable + gap) / (itemSize + gap))));
+  const widthSlots = Math.max(0, Math.min(count, Math.floor((viewportAvailable + gap) / (itemSize + gap))));
+  const slots = Math.max(0, Math.min(widthSlots, maxVisible));
   const viewportWidth = slots ? slots * itemSize + (slots - 1) * gap : 0;
-  return { maximumWidth, contentWidth, mediaWidth, mediaGap, itemSize, viewportWidth, overflowing, slots };
+  return { maximumWidth, contentWidth, mediaWidth, mediaGap, itemSize, viewportWidth, overflowing, slots, maxVisible };
+}
+
+/** Separators do not consume application slots counted by the capacity rail. */
+export function countCapacityItems(items: readonly { type: string }[]): number {
+  return items.filter((item) => item.type !== "Separator").length;
 }
 
 /** Snap to the nearest start of a complete icon, respecting the final scroll boundary. */

@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeDockWidth, planDockCapacity, snapScrollOffset, ARROW_WIDTH } from "./capacity.ts";
+import { normalizeDockWidth, planDockCapacity, snapScrollOffset, ARROW_WIDTH, DEFAULT_MAX_VISIBLE_APPS, MAX_VISIBLE_OPTIONS, countCapacityItems, normalizeMaxVisibleApps, readPersistedMaxVisible, serializeMaxVisible } from "./capacity.ts";
 import { reconcileDockItems } from "./lifecycle.ts";
 import { isSameAppItem, isWindowOfItem } from "./appIdentity.ts";
 import type { UserAppWindow, WegItem } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
-const planFor = (itemCount: number, screenWidth = 1707, percent = 80, mediaVisible = true) =>
-  planDockCapacity({ screenWidth, percent, itemCount, mediaVisible, margin: 16, padding: 7, preferredSize: 43, gap: 9 });
+const planFor = (itemCount: number, screenWidth = 1707, percent = 80, mediaVisible = true, maxVisible = DEFAULT_MAX_VISIBLE_APPS) =>
+  planDockCapacity({ screenWidth, percent, itemCount, maxVisible, mediaVisible, margin: 16, padding: 7, preferredSize: 43, gap: 9 });
 
 test("5/10/20/30 icons use growth, bounded shrink and whole-slot overflow", () => {
   const plans = [5,10,20,30].map(count => planFor(count));
@@ -33,7 +33,71 @@ test("compact media on a smaller monitor preserves app space and width setting",
   assert.equal(p.maximumWidth, 464);
   assert.ok(p.viewportWidth + p.mediaWidth + p.mediaGap + ARROW_WIDTH*2 <= p.contentWidth);
   assert.equal(planFor(30, 1707, 60).maximumWidth, 1024);
-  assert.ok(planFor(30, 1707, 80, false).slots > planFor(30).slots);
+  assert.ok(planFor(30, 1707, 80, false, 30).slots > planFor(30, 1707, 80, true, 30).slots);
+});
+
+test("default max visible is 10: 10 fits, 11th starts scrolling", () => {
+  const ten = planFor(10);
+  assert.equal(ten.overflowing, false);
+  assert.equal(ten.slots, 10);
+  assert.equal(ten.viewportWidth, 10 * ten.itemSize + 9 * 9);
+  const eleven = planFor(11);
+  assert.equal(eleven.overflowing, true);
+  assert.equal(eleven.slots, 10);
+  assert.equal(eleven.viewportWidth, ten.viewportWidth);
+  assert.ok(even(eleven));
+  // Hidden apps beyond the limit must not shrink the visible icons.
+  for (const count of [11, 18, 20, 30]) {
+    const plan = planFor(count);
+    assert.equal(plan.itemSize, ten.itemSize);
+    assert.equal(plan.viewportWidth, ten.viewportWidth);
+    assert.equal(plan.slots, 10);
+  }
+  assert.equal(countCapacityItems([{ type: "AppOrFile" }, { type: "Separator" }, { type: "Plugin" }, { type: "Separator" }]), 2);
+});
+
+function even(p: ReturnType<typeof planFor>) {
+  return p.viewportWidth + p.mediaWidth + p.mediaGap + ARROW_WIDTH * 2 <= p.contentWidth;
+}
+
+test("configured max visible limits 8/10/12/14/16/20, independent of width and media", () => {
+  for (const limit of MAX_VISIBLE_OPTIONS) {
+    const fits = planFor(limit, 2560, 80, true, limit);
+    assert.equal(fits.overflowing, false);
+    assert.equal(fits.slots, limit);
+    const overflow = planFor(limit + 1, 2560, 80, true, limit);
+    assert.equal(overflow.overflowing, true);
+    assert.equal(overflow.slots, limit);
+    assert.ok(even(overflow));
+    const noMedia = planFor(limit + 1, 2560, 80, false, limit);
+    assert.equal(noMedia.overflowing, true);
+    assert.equal(noMedia.slots, limit);
+  }
+});
+
+test("narrow screen scrolls before reaching the configured max visible", () => {
+  const narrow = planFor(10, 580, 80, true, 10);
+  assert.equal(narrow.overflowing, true);
+  assert.ok(narrow.slots >= 1 && narrow.slots < 10);
+  assert.ok(even(narrow));
+  const noMedia = planFor(10, 580, 80, false, 10);
+  assert.equal(noMedia.overflowing, true);
+  assert.ok(noMedia.slots >= narrow.slots);
+  assert.ok(noMedia.slots < 10);
+  assert.equal(planFor(0, 580, 80, true, 10).overflowing, false);
+});
+
+test("max visible configuration persists, validates and defaults safely", () => {
+  assert.equal(DEFAULT_MAX_VISIBLE_APPS, 10);
+  assert.deepEqual([...MAX_VISIBLE_OPTIONS], [8, 10, 12, 14, 16, 20]);
+  assert.equal(readPersistedMaxVisible(null), 10);
+  assert.equal(readPersistedMaxVisible(""), 10);
+  assert.equal(readPersistedMaxVisible("garbage"), 10);
+  assert.equal(normalizeMaxVisibleApps(11), 10);
+  for (const limit of MAX_VISIBLE_OPTIONS) {
+    assert.equal(readPersistedMaxVisible(serializeMaxVisible(limit)), limit);
+  }
+  assert.equal(serializeMaxVisible(999), "10");
 });
 
 test("saved width validation and snap never exceed legal boundaries", () => {

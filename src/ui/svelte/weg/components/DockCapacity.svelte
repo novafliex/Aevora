@@ -6,7 +6,7 @@
   import { settingsState } from "../state/settings.svelte.ts";
   import { dismissPreviewWidget } from "../previewWidget.ts";
   import { dockIsDragging } from "../state/hidden.svelte.ts";
-  import { ARROW_WIDTH, planDockCapacity } from "../appManagement/capacity.ts";
+  import { ARROW_WIDTH, countCapacityItems, planDockCapacity } from "../appManagement/capacity.ts";
   import DraggableItem from "./DraggableItem.svelte";
   import WegItemSwitch from "./WegItemSwitch.svelte";
 
@@ -29,8 +29,10 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const mediaVisible = $derived(mediaItems.length > 0 && (mediaPresent ?? mediaExpected));
+  const capacityCount = $derived(countCapacityItems(items));
   const plan = $derived(planDockCapacity({
-    screenWidth: width, percent: dockCapacity.percent, itemCount: items.length,
+    screenWidth: width, percent: dockCapacity.percent, itemCount: capacityCount,
+    maxVisible: dockCapacity.maxVisible,
     margin: settingsState.value.margin, padding: settingsState.value.padding,
     gap: settingsState.value.spaceBetweenItems, preferredSize: settingsState.value.size,
     mediaVisible,
@@ -55,6 +57,7 @@
       if (mediaSlot?.isConnected) mediaPresent = !!mediaSlot.querySelector(".music-capsule:not(.music-empty)");
       readScroll();
       markPartialItems();
+      alignAfterLayout();
     });
   }
 
@@ -64,7 +67,6 @@
     clearTimeout(timer);
     timer = setTimeout(() => {
       wheelScrolling = false;
-      if (viewport) delete viewport.dataset.scrolling;
       if (!viewport || dockIsDragging.value) return;
       snap();
     }, 140);
@@ -73,8 +75,26 @@
   function offsets(): number[] {
     if (!track || !viewport) return [0];
     const origin = track.getBoundingClientRect().left;
-    return [...new Set([0, ...Array.from(track.children, child =>
+    const items = Array.from(track.children).filter(child => child.querySelector(".weg-item"));
+    return [...new Set([0, ...items.map(child =>
       Math.max(0, Math.min(maxScroll, Math.round(child.getBoundingClientRect().left - origin)))), maxScroll])].sort((a,b) => a-b);
+  }
+
+  function nearestOffset(current: number): number {
+    return offsets().reduce((best, value) => Math.abs(value-current) < Math.abs(best-current) ? value : best, 0);
+  }
+
+  // Layout changes (items added/removed, width or max-visible changed) can leave
+  // the rail between slots; align it immediately without animation so whole icons
+  // remain visible and no clipped icons stay hidden at the edges.
+  function alignAfterLayout() {
+    if (!viewport || dockIsDragging.value || wheelScrolling) return;
+    const current = viewport.scrollLeft;
+    if (current <= 1) return;
+    const target = nearestOffset(current);
+    if (Math.abs(target - current) > 1) {
+      viewport.scrollTo({ left: target, behavior: "instant" });
+    }
   }
 
   function markPartialItems() {
@@ -88,19 +108,21 @@
 
   function snap() {
     if (!viewport) return;
-    const current = viewport.scrollLeft;
-    const target = offsets().reduce((best, value) => Math.abs(value-current) < Math.abs(best-current) ? value : best, 0);
+    const target = nearestOffset(viewport.scrollLeft);
     markPartialItems();
     if (Math.abs(target - viewport.scrollLeft) > 1) viewport.scrollTo({ left: target, behavior: reduceMotion.matches ? "instant" : "smooth" });
   }
 
   function scrollToStep(direction: number) {
     if (!viewport) return;
-    dismissPreviewWidget();
     const current = viewport.scrollLeft;
     const positions = offsets();
     const target = direction > 0 ? (positions.find(x=>x > current+1) ?? maxScroll) : (positions.findLast(x=>x < current-1) ?? 0);
+    if (Math.abs(target - current) <= 1) return;
+    dismissPreviewWidget();
+    wheelScrolling = true;
     viewport.scrollTo({ left: target, behavior: reduceMotion.matches ? "instant" : "smooth" });
+    afterScroll();
   }
 
   function onWheel(e: WheelEvent) {
@@ -112,7 +134,6 @@
     if (!wheelScrolling) dismissPreviewWidget();
     wheelScrolling = true;
     // Disable CSS snapping during a continuous trackpad gesture. Snap once at rest.
-    viewport.dataset.scrolling = "true";
     const pixels = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? delta * 16
       : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? delta * viewport.clientWidth : delta;
     viewport.scrollBy({ left: pixels, behavior: "instant" });
@@ -153,7 +174,7 @@
           oncontextmenu={(e) => e.stopPropagation()}>‹</button>
       {/if}
       <div class="dock-app-viewport" bind:this={viewport} style:width="{viewportWidth}px"
-        data-scrolling={wheelScrolling} onscroll={afterScroll} role="group" aria-label={$t("weg.applications")}>
+        data-scrolling={wheelScrolling ? "true" : undefined} onscroll={afterScroll} role="group" aria-label={$t("weg.applications")}>
         <div class="dock-app-track" bind:this={track}>
           {#each items as item (item.id)}
             <DraggableItem {item} index={itemIndexById.get(item.id) ?? 0}>
@@ -189,17 +210,21 @@
     width:max-content; display:flex; align-items:center; gap:var(--config-space-between-items);
   }
   .dock-app-track :global(.weg-item-drag-container) {
-    flex:none; min-width:var(--config-item-size); scroll-snap-align:start;
+    flex:none;
+  }
+  .dock-app-track :global(.weg-item-drag-container:has(> .weg-item-overlay)) {
+    min-width:var(--config-item-size); scroll-snap-align:start;
   }
   .dock-app-track :global(.capacity-clipped) { visibility:hidden; pointer-events:none; }
   .dock-app-track :global(.weg-separator) { width:1px; }
   .capacity-arrow {
     width:var(--dock-arrow-width); height:32px; flex:none; padding:0;
-    border:0; border-radius:9px; background:transparent; color:var(--fliex-dock-foreground,#fff);
+    border:0; border-radius:9px; background:transparent;
+    color:var(--fliex-dock-foreground, var(--slu-std-fg-color, #fff));
     font:400 25px/1 "Segoe UI",sans-serif; cursor:pointer;
     display:grid; place-items:center;
   }
-  .capacity-arrow:hover { background:#ffffff15; }
+  .capacity-arrow:hover { background:var(--slu-std-ui-hover-overlay, rgba(255,255,255,.09)); }
   .capacity-arrow.unavailable { visibility:hidden; pointer-events:none; }
   .dock-capacity-media { flex:none; display:flex; align-items:center; }
   .dock-capacity-media:not(:has(.music-capsule:not(.music-empty))) { display:none; }

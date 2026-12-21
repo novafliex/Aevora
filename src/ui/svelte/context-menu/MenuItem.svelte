@@ -2,6 +2,7 @@
   import type { ContextMenuCallbackPayload, ContextMenuItem } from "@seelen-ui/lib/types";
   import { Icon } from "libs/ui/svelte/components/Icon/index.ts";
   import { emitTo } from "@tauri-apps/api/event";
+  import { isExclusiveContextAction } from "../weg/appManagement/menuGeometry";
   import { closeContextMenuChain, state as gState } from "./state.svelte";
   let { item }: { item: Extract<ContextMenuItem, { type: "Item" }> } = $props();
   let checked = $state(false);
@@ -17,7 +18,7 @@
   }
   function select() {
     if (!emit()) return;
-    if (item.key.startsWith("policy-") || item.callbackEvent.startsWith("fliex::music-menu::")) { closeContextMenuChain(); return; }
+    if (isExclusiveContextAction(item.key, item.callbackEvent)) { closeContextMenuChain(); return; }
     if (item.checked != null) checked = !checked; else closeContextMenuChain();
   }
   function secondary() {

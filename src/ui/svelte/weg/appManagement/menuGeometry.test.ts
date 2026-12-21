@@ -1,6 +1,6 @@
 ﻿import assert from "node:assert";
 import { test } from "node:test";
-import { constrainToWorkArea, musicMenuItems, nextMenuIndex, placePopup } from "./menuGeometry.ts";
+import { constrainToWorkArea, isExclusiveContextAction, musicMenuItems, nextMenuIndex, placePopup } from "./menuGeometry.ts";
 
 test("popup is centered and stays above a bottom Dock with an 8 DIP gap", () => {
   const screen = { left: 0, top: 0, width: 2560, height: 1440 };
@@ -33,6 +33,12 @@ test("keyboard navigation skips disabled items and wraps", () => {
   assert.equal(nextMenuIndex(0, -1, enabled), 4);
   assert.equal(nextMenuIndex(-1, 1, enabled), 0);
   assert.equal(nextMenuIndex(9, -1, enabled), 4);
+});
+test("dock width and max-visible choices are exclusive menu actions", () => {
+  assert.equal(isExclusiveContextAction("dock-width-90", "weg::bar_menu_click"), true);
+  assert.equal(isExclusiveContextAction("dock-max-visible-12", "weg::bar_menu_click"), true);
+  assert.equal(isExclusiveContextAction("toggle-media-module", "weg::bar_menu_click"), false);
+  assert.equal(isExclusiveContextAction("reorder", "weg::bar_menu_click"), false);
 });
 
 
