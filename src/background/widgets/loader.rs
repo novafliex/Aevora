@@ -282,7 +282,7 @@ impl WidgetPod {
         webview::set_idle_memory_target(&webview, initial_low);
         self.memory_visibility_subscription = Some(HookManager::subscribe(move |(event, origin)| {
             if origin.handle() != hwnd
-                || !matches!(event, WindowEvent::Shown | WindowEvent::Hidden | WindowEvent::Foregrounded)
+                || !matches!(event, WindowEvent::Shown | WindowEvent::Hidden)
             {
                 return;
             }
@@ -328,6 +328,15 @@ impl WidgetPod {
                 // `notify_waiters` only wakes futures that already exist: create it before the
                 // ping so a fast pong is not lost.
                 let pong = live.notified();
+                // Hidden WebViews do not need a liveness round-trip every 5 s; that ping kept
+                // idle WebView2 renderers and their timers awake. Check visibility first.
+                let visible = app
+                    .get_webview_window(&label.raw)
+                    .and_then(|window| window.is_visible().ok())
+                    .unwrap_or(false);
+                if !visible {
+                    continue;
+                }
                 let _ = app.emit_to(&label.raw, "internal::liveness-ping", ());
 
                 tokio::select! {

@@ -130,6 +130,13 @@
         invalidate();
         return;
       }
+      // Performance mode uses static snapshots: no fade/live frames to drive. Release at
+      // once instead of scheduling another hide frame.
+      if (!previewState.liveEnabled) {
+        release();
+        liveWindows = [];
+        return;
+      }
       schedule();
       releaseTimer = setTimeout(() => {
         if (!widget.visible) release();

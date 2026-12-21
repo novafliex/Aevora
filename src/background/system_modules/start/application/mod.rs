@@ -62,11 +62,24 @@ impl StartMenuManager {
         self.platform.init(Self::on_platform_event)
     }
 
-    /// Loads the start menu items. Should be awaited during the app startup.
+    /// Loads the start menu items. Called once from [`Self::ensure_initialized`].
+    fn load_all_items(&self) {
+        crate::measure!("StartMenu Shortcuts", self.load_shortcuts());
+        crate::measure!("StartMenu Packaged", self.load_packaged().log_error());
+    }
+
+    /// Loads shortcuts and packaged apps once, on first use (startup call or first Dock
+    /// identity/lookup request), so the backend never scans the Start Menu twice.
+    pub fn ensure_initialized() {
+        static INITIALIZED: LazyLock<()> = LazyLock::new(|| {
+            Self::instance().load_all_items();
+        });
+        LazyLock::force(&INITIALIZED);
+    }
+
+    /// Explicit initialization kept for callers that still want eager loading.
     pub fn initialize() -> Result<()> {
-        let manager = Self::instance();
-        crate::measure!("StartMenu Shortcuts", manager.load_shortcuts());
-        crate::measure!("StartMenu Packaged", manager.load_packaged()?);
+        Self::ensure_initialized();
         Ok(())
     }
 
@@ -109,10 +122,12 @@ impl StartMenuManager {
     /// if an earlier one has the same umid or is a shortcut launching the same
     /// target/arguments/working dir. This way user items win over the system ones.
     pub async fn native_layout(&self) -> Result<StartMenuLayout> {
+        Self::ensure_initialized();
         self.platform.native_layout().await
     }
 
     pub fn get_all(&self) -> Vec<Arc<StartMenuItem>> {
+        Self::ensure_initialized();
         let mut seen_umids = HashSet::new();
         let mut seen_identities = HashSet::new();
 
@@ -155,16 +170,19 @@ impl StartMenuManager {
 
     /// Only shortcuts have a target, packaged apps don't.
     pub fn get_by_target(&self, target: &Path) -> Option<Arc<StartMenuItem>> {
+        Self::ensure_initialized();
         self.find_shortcut(|item| item.target.as_ref().is_some_and(|t| t == target))
     }
 
     pub fn has_shortcut_with_umid(&self, umid: &str) -> bool {
+        Self::ensure_initialized();
         let matches = |entry: &ShortcutEntry| entry.item.umid.as_deref() == Some(umid);
         self.user_menu.any(matches) || self.system_menu.any(matches)
     }
 
     /// https://learn.microsoft.com/en-us/windows/win32/properties/props-system-appusermodel-relaunchiconresource
     pub fn get_by_file_umid(&self, umid: &str) -> Option<Arc<StartMenuItem>> {
+        Self::ensure_initialized();
         let matches = |item: &StartMenuItem| {
             if let Some(item_umid) = &item.umid {
                 return item_umid == umid;

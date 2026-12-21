@@ -112,7 +112,10 @@ impl AppPreviewsManager {
                 PreviewsSysEvent::WindowRestored { hwnd } => {
                     std::thread::spawn(move || {
                         std::thread::sleep(RESTORED_CAPTURE_DELAY);
-                        Self::instance().request_capture(hwnd);
+                        // The window may have been re-minimized/hidden during the delay.
+                        if crate::platform::window::Window::from(hwnd).is_visible() {
+                            Self::instance().request_capture(hwnd);
+                        }
                     });
                 }
             }
@@ -141,6 +144,13 @@ impl AppPreviewsManager {
 
     /// Only the registered (interactable) windows are captured.
     fn request_capture(&self, hwnd: WindowHandle) {
+        // Never force an application to paint for a hidden/minimized window. Snapshot
+        // previews are consumed by the visible rail/preview only; a restored window is
+        // requested again by PreviewsSysEvent::WindowRestored.
+        let window = crate::platform::window::Window::from(hwnd);
+        if !window.is_visible() {
+            return;
+        }
         self.previews.get(&hwnd, |entry| {
             // PrintWindow is synchronous and may ask the application's UI thread to paint.
             // Cap automatic calls independently from user-visible fallback requests.
@@ -176,7 +186,6 @@ impl AppPreviewsManager {
     }
 
     fn capture(&self, hwnd: WindowHandle) -> Result<()> {
-        if !crate::platform::session::is_interactive() || crate::platform::session::is_locked() { return Ok(()); }
         if !crate::platform::session::is_interactive() || crate::platform::session::is_locked() {
             return Ok(());
         }

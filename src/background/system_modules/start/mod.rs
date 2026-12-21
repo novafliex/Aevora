@@ -30,10 +30,12 @@ fn get_manager() -> &'static StartMenuManager {
 
 impl crate::tauri_handlers::Handlers {
     pub fn get_start_menu_items() -> Vec<Arc<StartMenuItem>> {
+        StartMenuManager::ensure_initialized();
         get_manager().get_all()
     }
 
     pub async fn get_native_start_menu() -> Result<StartMenuLayout> {
+        StartMenuManager::ensure_initialized();
         get_manager().native_layout().await
     }
 }

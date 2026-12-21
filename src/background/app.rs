@@ -13,7 +13,7 @@ use crate::{
     session::reemit_session,
     state::{AppSettings, FULL_STATE, initialize_user_resources_watcher},
     system_modules::{
-        clipboard::init_clipboard_manager, start::StartMenuManager, user::reemit_user,
+        clipboard::init_clipboard_manager, user::reemit_user,
     },
     utils::discord::{start_discord_rpc, update_discord_rpc},
     widgets::{
@@ -67,7 +67,8 @@ impl SeelenUI {
         });
 
         crate::measure!("RESOURCES", RESOURCES.initialize().await);
-        crate::measure!("START_MENU", StartMenuManager::initialize().log_error());
+        // Start Menu items are loaded lazily on first lookup (Dock header/apps menu),
+        // so startup does not block on scanning every shortcut and MSIX package.
         crate::measure!("APP SETTINGS", FULL_STATE.load());
 
         if !webview_check.await.unwrap_or(false) {
