@@ -301,8 +301,10 @@ impl WebviewArgs {
         "--disable-crash-reporter",
         "--disable-background-networking",
         "--disable-component-update",
-        "--disable-background-timer-throttling",
-        "--disable-backgrounding-occluded-windows",
+        // Background/occluded widgets must be throttled by Chromium; every widget stays visible
+        // enough for Dock/media when it matters, and the old flags kept hidden WebViews awake.
+        // "--disable-background-timer-throttling",
+        // "--disable-backgrounding-occluded-windows",
         // prevents the browser from lowering the CPU priority of invisible windows, oposite of what we want
         // "--disable-renderer-backgrounding"
         "--disable-sync",
@@ -335,9 +337,9 @@ impl WebviewArgs {
     ];
 
     const UNSTABLE_OPTIMIZATIONS: &[&str] = &[
-        // this reduces ram usage but if a widget crashes it will crash
-        // all widgets with the same loader, so it's not worth it
-        "--process-per-site",
+        // This reduces ram usage but if a widget crashes it will crash all widgets with the
+        // same loader, so it is intentionally not passed to Chromium anymore. The setting is
+        // kept for API/config compatibility only; crash isolation is mandatory.
     ];
 
     pub fn create(with_gpu: bool, unstable_optimizations: bool) -> Self {
@@ -349,9 +351,8 @@ impl WebviewArgs {
             args.extend(Self::PERFORMANCE_ARGS.iter().map(|s| s.to_string()));
         };
 
-        if unstable_optimizations {
-            args.extend(Self::UNSTABLE_OPTIMIZATIONS.iter().map(|s| s.to_string()));
-        }
+        let _ = unstable_optimizations;
+        args.extend(Self::UNSTABLE_OPTIMIZATIONS.iter().map(|s| s.to_string()));
 
         Self {
             args,
@@ -361,12 +362,10 @@ impl WebviewArgs {
     }
 
     pub fn data_directory(&self) -> PathBuf {
-        let foldername = match (self.with_gpu, self.unstable) {
-            (true, true) => "gpu-unstable",
-            (true, false) => "gpu",
-            (false, true) => "no-gpu-unstable",
-            (false, false) => "no-gpu",
-        };
+        // Environment/profile is chosen by GPU compatibility only. The old "*-unstable"
+        // profiles created a second WebView2 browser group for no benefit and are merged into
+        // the stable gpu / no-gpu environments.
+        let foldername = if self.with_gpu { "gpu" } else { "no-gpu" };
 
         crate::state::aevora_paths::cache_override(&SEELEN_COMMON.app_cache_dir()).join(foldername)
     }
@@ -375,5 +374,48 @@ impl WebviewArgs {
 impl std::fmt::Display for WebviewArgs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.args.join(" "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gpu_and_no_gpu_share_stable_profiles_only() {
+        let gpu = WebviewArgs::create(true, false);
+        let gpu_unstable = WebviewArgs::create(true, true);
+        let no_gpu = WebviewArgs::create(false, false);
+        let no_gpu_unstable = WebviewArgs::create(false, true);
+
+        assert!(gpu.data_directory().ends_with("gpu"));
+        assert!(gpu_unstable.data_directory().ends_with("gpu"));
+        assert!(no_gpu.data_directory().ends_with("no-gpu"));
+        assert!(no_gpu_unstable.data_directory().ends_with("no-gpu"));
+    }
+
+    #[test]
+    fn unstable_optimizations_never_inject_process_per_site() {
+        for (with_gpu, unstable) in [(true, true), (false, true), (true, false), (false, false)] {
+            let rendered = WebviewArgs::create(with_gpu, unstable).to_string();
+            assert!(!rendered.contains("--process-per-site"));
+        }
+    }
+
+    #[test]
+    fn hidden_widgets_keep_chromium_background_throttling() {
+        let rendered = WebviewArgs::create(true, false).to_string();
+        assert!(!rendered.contains("--disable-background-timer-throttling"));
+        assert!(!rendered.contains("--disable-backgrounding-occluded-windows"));
+    }
+
+    #[test]
+    fn gpu_and_performance_flags_remain_compatible_with_their_profiles() {
+        let gpu = WebviewArgs::create(true, false).to_string();
+        let performance = WebviewArgs::create(false, false).to_string();
+        assert!(gpu.contains("--enable-gpu"));
+        assert!(!gpu.contains("--disable-gpu "));
+        assert!(performance.contains("--disable-gpu"));
+        assert!(performance.contains("--in-process-gpu"));
     }
 }
