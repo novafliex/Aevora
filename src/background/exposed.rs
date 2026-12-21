@@ -64,7 +64,8 @@ impl crate::tauri_handlers::Handlers {
     }
 
     pub fn has_fixed_runtime() -> bool {
-        crate::platform::info::has_fixed_runtime()
+        // Aevora local builds are updated only by rebuilding/redeploying.
+        cfg!(feature = "fliex-local") || crate::platform::info::has_fixed_runtime()
     }
 
     pub fn is_appx_package() -> bool {

@@ -20,11 +20,11 @@ impl ServiceSubcommands {
 
 pub fn get_cli() -> Command {
     Command::new(SERVICE_DISPLAY_NAME)
-        .author("eythaann")
-        .about("Seelen Command Line Interface.")
-        .long_about("Seelen Command Line Interface.")
+        .author("Fliex and Seelen UI contributors")
+        .about("Aevora Service Command Line Interface.")
+        .long_about("Aevora Service Command Line Interface (derived from Seelen UI).")
         .before_help("")
-        .after_help("To read more about Seelen visit https://github.com/eythaann/seelen-ui.git")
+        .after_help("Aevora is an independent derivative of Seelen UI. Upstream: https://github.com/eythaann/Seelen-UI")
         .subcommands([
             Command::new(ServiceSubcommands::INSTALL)
                 .about("Installs or repairs the service (elevation required)."),

@@ -54,7 +54,7 @@ impl AppManager {
     }
 
     pub fn kill_app_instances(&self) -> Result<()> {
-        log::info!("Killing all Seelen UI processes in current session");
+        log::info!("Killing all Aevora processes in current session");
         self.platform.kill_app_instances()
     }
 
@@ -68,7 +68,7 @@ impl AppManager {
         self.power.resume();
     }
 
-    /// Starts monitoring the Seelen UI app for the current session and restarts it automatically
+    /// Starts monitoring the Aevora app for the current session and restarts it automatically
     /// when it crashes or fails to start.
     ///
     /// `app_just_launched` should be `true` when the caller already launched the app so that the
@@ -120,7 +120,7 @@ impl AppManager {
 
             if AppIpc::can_stablish_connection() {
                 if !app_was_connected {
-                    log::info!("Seelen UI reconnected successfully, resetting crash counter.");
+                    log::info!("Aevora reconnected successfully, resetting crash counter.");
                     crash_count = 0;
                 }
                 app_was_connected = true;
@@ -148,10 +148,10 @@ impl AppManager {
             }
             app_was_connected = false;
             crash_count += 1;
-            log::warn!("Seelen UI is not running (failure #{crash_count}/{MAX_CRASHES}).");
+            log::warn!("Aevora is not running (failure #{crash_count}/{MAX_CRASHES}).");
 
             if crash_count > MAX_CRASHES {
-                log::error!("Seelen UI failed {crash_count} times in a row, stopping service.");
+                log::error!("Aevora failed {crash_count} times in a row, stopping service.");
                 break;
             }
 
@@ -159,7 +159,7 @@ impl AppManager {
 
             // Linear back-off: 500 ms, 1000 ms, 1500 ms, …
             let backoff = Duration::from_millis(500 * crash_count as u64);
-            log::info!("Restarting Seelen UI in {}ms…", backoff.as_millis());
+            log::info!("Restarting Aevora in {}ms…", backoff.as_millis());
             std::thread::sleep(backoff);
             if !self.power.still_awake(awake) {
                 continue;
@@ -167,13 +167,13 @@ impl AppManager {
             // A rejected launch gets no grace: the next check counts it as a failure.
             grace_until = self
                 .launch_app()
-                .inspect_err(|err| log::error!("Failed to launch Seelen UI: {err:?}"))
+                .inspect_err(|err| log::error!("Failed to launch Aevora: {err:?}"))
                 .ok()
                 .map(|_| Instant::now() + STARTUP_TIMEOUT);
             grace_ends_on_connect = grace_until.is_some();
         }
 
-        log::error!("Seelen UI monitoring stopped after repeated failures.");
+        log::error!("Aevora monitoring stopped after repeated failures.");
         exit(1);
     }
 }

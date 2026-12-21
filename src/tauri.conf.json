@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Seelen UI",
+  "productName": "Aevora",
   "identifier": "com.seelen.seelen-ui",
   "version": "../package.json",
   "app": {
@@ -33,13 +33,12 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
-    "publisher": "Seelen",
+    "publisher": "Fliex",
     "category": "Utility",
-    "copyright": "Copyright © 2024",
-    "shortDescription": "Seelen UI",
-    "longDescription": "Seelen UI Fully Customizable Desktop Environment for Windows",
+    "copyright": "Copyright © 2024 eythaann and Seelen UI contributors. Aevora modifications © 2026 Fliex.",
+    "shortDescription": "Aevora — Redefine Your Desktop.",
+    "longDescription": "Aevora is an independently maintained derivative of Seelen UI, developed and maintained by Fliex. It introduces redesigned interfaces, enhanced desktop interactions, developer workspaces, and AI-oriented productivity features.",
     "licenseFile": "../LICENSE",
-    "homepage": "https://github.com/eythaann/Seelen-UI",
     "resources": {
       "static": "static"
     },
@@ -59,7 +58,7 @@
         "template": "templates/installer.nsi",
         "installerHooks": "templates/installer-hooks.nsh",
         "installMode": "perMachine",
-        "startMenuFolder": "Seelen",
+        "startMenuFolder": "Aevora",
         "displayLanguageSelector": true,
         "languages": [
           "arabic",
@@ -90,8 +89,8 @@
         "ext": [
           ".slu"
         ],
-        "name": "seelen-ui.file",
-        "description": "Seelen UI File",
+        "name": "aevora.file",
+        "description": "Aevora File",
         "mimeType": "text/plain",
         "role": "Viewer"
       }

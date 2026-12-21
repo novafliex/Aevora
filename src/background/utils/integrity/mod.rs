@@ -39,7 +39,7 @@ pub fn print_initial_information() {
     let sys_locale = seelen_core::state::Settings::get_system_locale();
 
     log::info!(
-        "───────────────────── Starting Seelen UI v{version}{local}{debug} ─────────────────────"
+        "───────────────────── Starting Aevora v{version}{local}{debug} ─────────────────────"
     );
 
     log::info!("Arguments        : {:?}", std::env::args().collect_vec());

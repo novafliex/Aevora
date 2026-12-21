@@ -204,7 +204,7 @@ fn app_callback(_: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
         },
         tauri::RunEvent::Exit => {
             crate::system_modules::app_previews::clear_native_previews();
-            log::info!("───────────────────── Exiting Seelen UI ─────────────────────");
+            log::info!("───────────────────── Exiting Aevora ─────────────────────");
         }
         _ => {}
     }

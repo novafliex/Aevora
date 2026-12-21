@@ -70,6 +70,10 @@ async fn send_event(install_id: Uuid) {
 ///
 /// Errors obtaining the install ID are logged but do not affect the rest of the app.
 pub fn start_telemetry() {
+    // Aevora local derivative: never report usage to upstream Seelen UI endpoints.
+    if cfg!(feature = "fliex-local") {
+        return;
+    }
     let install_id = match crate::platform::install_id::get_or_create() {
         Ok(id) => id,
         Err(err) => {

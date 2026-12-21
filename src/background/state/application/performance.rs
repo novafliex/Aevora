@@ -75,7 +75,7 @@ impl Optimizations {
         let current_u8: u8 = current.into();
 
         if current_u8 != stored {
-            log::trace!("Seelen UI performance mode changed to {current:?}");
+            log::trace!("Aevora performance mode changed to {current:?}");
             PERFORMANCE_MODE.inner.store(current_u8, Ordering::SeqCst);
             StateManager::send(StateEvent::PerformanceModeChanged { mode: current });
         }

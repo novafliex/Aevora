@@ -41,12 +41,18 @@ impl SeelenCommon {
         let resolver = get_app_handle().path();
 
         let resource_dir = resolver.resource_dir().expect("Failed to get resource dir");
-        let data_dir = resolver.app_data_dir().expect("Failed to get app data dir");
-        let cache_dir = resolver.app_cache_dir().expect("Failed to get cache dir");
-        let temp_dir = resolver
-            .temp_dir()
-            .expect("Failed to get temp dir")
-            .join("com.seelen.seelen-ui");
+        let data_dir = crate::state::aevora_paths::data_override(
+            &resolver.app_data_dir().expect("Failed to get app data dir"),
+        );
+        let cache_dir = crate::state::aevora_paths::cache_override(
+            &resolver.app_cache_dir().expect("Failed to get cache dir"),
+        );
+        let temp_dir = crate::state::aevora_paths::temp_override(
+            &resolver
+                .temp_dir()
+                .expect("Failed to get temp dir")
+                .join("com.seelen.seelen-ui"),
+        );
 
         let system_dir = paths::os_root_dir().expect("Failed to get system dir");
 

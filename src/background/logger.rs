@@ -27,11 +27,11 @@ impl SeelenLogger {
         let logs_folder = paths::local_data_dir()?.join("com.seelen.seelen-ui/logs");
         std::fs::create_dir_all(&logs_folder)?;
 
-        let log_path = logs_folder.join("Seelen UI.log");
+        let log_path = logs_folder.join("Aevora.log");
         if log_path.exists() {
             let metadata = std::fs::metadata(&log_path)?;
             if metadata.len() > Self::MAX_LOG_SIZE {
-                let bak_path = logs_folder.join("Seelen UI.log.bak");
+                let bak_path = logs_folder.join("Aevora.log.bak");
                 std::fs::rename(&log_path, &bak_path)?;
             }
         }

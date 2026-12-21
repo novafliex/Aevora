@@ -37,7 +37,7 @@ apps_configurations:
   export: Izvoz
   export_full: Izvoz postavki po nanosu
   extra_info: >-
-    Seelen UI Koristite samo jedan identifikator po aplikaciji (prvo pronađeno),
+    Aevora Koristite samo jedan identifikator po aplikaciji (prvo pronađeno),
     tako da je narudžba u tome kako je specifično, najnoviji dodani bit će
     prioritet, jer je u priopćenju tablica po zadanim postavkama sortirana iz
     posljednjeg.
@@ -82,7 +82,7 @@ devtools:
   enable: Omogućite alate za programere
   enable_description: >-
     Otključava napredne alate za inspekciju i otklanjanje grešaka u
-    unutrašnjosti Seelen UI. Nije predviđeno za redovnu upotrebu.
+    unutrašnjosti Aevora. Nije predviđeno za redovnu upotrebu.
   icons: Keširane ikone
   install_folder: Instalacijska mapa
   load: Opteretiti
@@ -120,7 +120,7 @@ devtools:
     widget_id: ID vidžeta
 discord_banner:
   message: >-
-    Povežite se s drugim Seelen UI korisnicima, dobijte pomoć, dijelite teme i
+    Povežite se s drugim Aevora korisnicima, dobijte pomoć, dijelite teme i
     budite u toku s najnovijim vijestima.
   title: Pridružite se našoj zajednici
 extras:
@@ -173,7 +173,7 @@ general:
     plugged: Uključen ili punjenje
   polling_interval: Sistemski interval anketiranja
   polling_interval_description: >-
-    Koliko često (u sekundama) Seelen UI provjerava sistemske resurse kao što su
+    Koliko često (u sekundama) Aevora provjerava sistemske resurse kao što su
     CPU, RAM, mreža i aktivnost diska. Manji broj znači češće ažuriranje, ali
     nešto veću upotrebu resursa.
   saturday: Subota
@@ -229,7 +229,7 @@ reset_configurations: Resetujte konfiguracije
 reset_to_default: Resetiranje na zadanu vrijednost
 resources:
   affected_widgets: Pogođeni vidžeti
-  app_outdated: Ovaj resurs zahtijeva noviju verziju Seelen Ui da radi pravilno.
+  app_outdated: Ovaj resurs zahtijeva noviju verziju Aevora Ui da radi pravilno.
   coming_soon: Uskoro
   corrupted_wallpaper: Ekstrahiranje sličice nije uspjelo - oštećen ili nepodržan video format
   delete: Izbriši resurs
@@ -241,7 +241,7 @@ resources:
   modified: Izmijenjeno
   open_folder: Otvorite mapu resursa
   outdated: >-
-    Ovaj je resurs dizajniran za stariju verziju Seelena UI-a i možda neće
+    Ovaj je resurs dizajniran za stariju verziju Aevora UI-a i možda neće
     raditi ispravno.
   see_on_website: Vidi na web stranici
   update_now: Ažuriraj
@@ -250,7 +250,7 @@ resources:
 review_request:
   not_now: Ne sada
   sure: Naravno!
-  title: Uživate u korisničkom sučelju Seelen?
+  title: Uživate u korisničkom sučelju Aevora?
 save: Sačuvati
 save_and_restart: Spremi i ponovno pokretanje
 search: Traži
@@ -259,7 +259,7 @@ security:
   perms:
     kill_processes: Prisilno zatvorite aplikacije
     manage_app_windows: Kontrolirajte prozore drugih aplikacija
-    modify_configuration: Izmijenite Seelen UI konfiguraciju
+    modify_configuration: Izmijenite Aevora konfiguraciju
     open_file: Otvorite fajlove
     run: Pokreni programe
 see_more: Pogledajte više
@@ -443,16 +443,16 @@ weg:
 welcome:
   give_a_review: Dajte recenziju
   message: >-
-    Seelen UI je besplatno desktop okruženje otvorenog koda za Windows. Ovdje
+    Aevora je besplatno desktop okruženje otvorenog koda za Windows. Ovdje
     imate potpunu kontrolu nad načinom na koji vaš desktop izgleda i kako se
     ponaša, što vam omogućava da prilagodite svaki detalj kako bi odgovarao
     vašem toku rada i stilu.
   ok: Počnimo!
   review: >-
-    Ako uživate u korišćenju Seelen korisničkog sučelja, razmislite o tome da
+    Ako uživate u korišćenju Aevora korisničkog sučelja, razmislite o tome da
     ostavite recenziju o trgovini - vaše povratne informacije pomažu da se
     projekt razvija i poboljšava.
-  title: Dobrodošli u Seelen UI!
+  title: Dobrodošli u Aevora!
 widget:
   add_workspace_override: Nadjačavanje na radnom prostoru
   default_instance: Zadana instanca

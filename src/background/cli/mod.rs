@@ -26,7 +26,7 @@ use crate::{
 ///
 /// Use `slu` instead.
 #[derive(Debug, clap::Parser)]
-#[command(version, name = "Seelen UI")]
+#[command(version, name = "Aevora")]
 struct MainCli {
     #[arg(long, default_value_t)]
     silent: bool,
@@ -58,7 +58,7 @@ pub async fn handle_console_client() -> Result<()> {
     if let Some(uri) = cli.uri {
         AppIpc::send(AppMessage::OpenUri(uri))
             .await
-            .map_err(|_| "Can't establish connection, ensure Seelen UI is running.")?;
+            .map_err(|_| "Can't establish connection, ensure Aevora is running.")?;
         std::process::exit(0);
     }
 

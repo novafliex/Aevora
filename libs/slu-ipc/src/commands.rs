@@ -19,9 +19,9 @@ pub trait SluCliCommand {
 
 // ===== Top-level =====
 
-/// Seelen UI Command Line Interface
+/// Aevora Command Line Interface (derivative of Seelen UI)
 #[derive(Debug, clap::Parser)]
-#[command(version, name = "Seelen UI")]
+#[command(version, name = "Aevora")]
 pub struct AppCli {
     /// Prints some extra information on the console.
     #[arg(long, default_value_t)]
@@ -32,7 +32,7 @@ pub struct AppCli {
 
 #[derive(Debug, Serialize, Deserialize, clap::Subcommand)]
 pub enum AppCommand {
-    /// Opens the Seelen settings gui.
+    /// Opens the Aevora settings gui.
     Settings,
     VirtualDesk(VirtualDesktopCli),
     Debugger(DebuggerCli),
@@ -46,9 +46,9 @@ pub enum AppCommand {
     Wallpaper(WallpaperCli),
     /// Toggle the global shortcuts pause state
     ToggleShortcutsPause,
-    /// Gracefully closes Seelen UI.
+    /// Gracefully closes Aevora.
     Quit,
-    /// Restarts Seelen UI.
+    /// Restarts Aevora.
     Restart,
 }
 

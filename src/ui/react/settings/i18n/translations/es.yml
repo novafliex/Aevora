@@ -30,14 +30,14 @@ apps_configurations:
     Estas configuraciones no son editables y están diseñadas para ofrecerle la
     mejor experiencia sin necesidad de personalización. Configuran
     automáticamente las aplicaciones más comunes.
-  bundled_title: App Config incluido con Seelen
+  bundled_title: App Config incluido con Aevora
   confirm_delete: ¿Está seguro de que desea eliminar esta configuración?
   confirm_delete_title: Confirmar Borrar
   delete: Borrar
   export: Exportar
   export_full: Exportar ajustes por aplicación
   extra_info: >-
-    Seelen UI utiliza sólo un identificador por aplicación (primera coincidencia
+    Aevora utiliza sólo un identificador por aplicación (primera coincidencia
     encontrada) por lo que el orden en que se especifican es importante, el
     último añadido tendrá prioridad, como nota la tabla se ordena por defecto de
     más reciente a más antiguo.
@@ -82,7 +82,7 @@ devtools:
   enable: Activar las herramientas para desarrolladores
   enable_description: >-
     Desbloquea herramientas avanzadas para inspeccionar y depurar los
-    componentes internos de la interfaz de usuario de Seelen. No está destinado
+    componentes internos de la interfaz de usuario de Aevora. No está destinado
     a un uso regular.
   icons: Iconos en caché
   install_folder: Carpeta de instalación
@@ -121,7 +121,7 @@ devtools:
     widget_id: ID del widget
 discord_banner:
   message: >-
-    Conéctese con otros usuarios de Seelen UI, obtenga ayuda, comparta temas y
+    Conéctese con otros usuarios de Aevora, obtenga ayuda, comparta temas y
     manténgase actualizado con las últimas noticias.
   title: Únase a nuestra comunidad
 extras:
@@ -180,7 +180,7 @@ general:
     plugged: Enchufado o carga
   polling_interval: Intervalo de sondeo del sistema
   polling_interval_description: >-
-    Con qué frecuencia (en segundos) Seelen UI verifica los recursos del sistema
+    Con qué frecuencia (en segundos) Aevora verifica los recursos del sistema
     como la CPU, la RAM, la red y la actividad del disco. Un número menor
     significa actualizaciones más frecuentes, pero un uso de recursos
     ligeramente mayor.
@@ -238,7 +238,7 @@ reset_to_default: Restablecer valor por defecto
 resources:
   affected_widgets: Widgets afectados
   app_outdated: >-
-    Este recurso requiere una versión más reciente de Seelen UI para funcionar
+    Este recurso requiere una versión más reciente de Aevora para funcionar
     correctamente.
   coming_soon: Muy pronto
   corrupted_wallpaper: 'No se pudo extraer la miniatura: formato de video dañado o no compatible'
@@ -251,7 +251,7 @@ resources:
   modified: Modificado
   open_folder: Abrir carpeta de recursos
   outdated: >-
-    Este recurso fue diseñado para una versión anterior de Seelen UI y podría no
+    Este recurso fue diseñado para una versión anterior de Aevora y podría no
     funcionar correctamente.
   see_on_website: Ver en el sitio web
   update_now: Actualizar
@@ -260,7 +260,7 @@ resources:
 review_request:
   not_now: Ahora no
   sure: ¡Seguro!
-  title: ¿Disfrutas de la interfaz de usuario de Seelen?
+  title: ¿Disfrutas de la interfaz de usuario de Aevora?
 save: Guardar
 save_and_restart: Guardar y reiniciar
 search: Buscar
@@ -269,7 +269,7 @@ security:
   perms:
     kill_processes: Forzar el cierre de aplicaciones
     manage_app_windows: Controlar las ventanas de otras aplicaciones
-    modify_configuration: Modificar la configuración de la interfaz de usuario de Seelen
+    modify_configuration: Modificar la configuración de la interfaz de usuario de Aevora
     open_file: Abrir archivos
     run: Ejecutar programas
 see_more: Ver más
@@ -289,7 +289,7 @@ shortcuts:
   enable: Habilitar el sistema de accesos directos integrados
   enable_tooltip: >-
     Deshabilite si implementa su propio sistema de atajos utilizando el cliente
-    Seelen UI
+    Aevora
   labels:
     create_new_workspace: Crea un nuevo espacio de trabajo
     create_new_workspace_row: Crear nueva fila de espacio de trabajo
@@ -455,15 +455,15 @@ weg:
 welcome:
   give_a_review: Dar una reseña
   message: >-
-    Seelen UI es un entorno de escritorio gratuito y de código abierto para
+    Aevora es un entorno de escritorio gratuito y de código abierto para
     Windows. Aquí tienes control total sobre el aspecto y el comportamiento de
     tu escritorio, lo que te permite personalizar cada detalle para que coincida
     con tu flujo de trabajo y estilo.
   ok: ¡Empecemos!
   review: >-
-    Si le gusta usar Seelen UI, considere dejar una reseña en la tienda; sus
+    Si le gusta usar Aevora, considere dejar una reseña en la tienda; sus
     comentarios ayudan a que el proyecto crezca y mejore.
-  title: ¡Bienvenido a la interfaz de usuario de Seelen!
+  title: ¡Bienvenido a la interfaz de usuario de Aevora!
 widget:
   add_workspace_override: Anular en un espacio de trabajo
   default_instance: Instancia predeterminada

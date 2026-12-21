@@ -98,6 +98,9 @@ fn is_backup_sync_enabled() -> bool {
 
 /// Fire-and-forget upload triggered after every local settings save.
 pub fn on_settings_saved() {
+    if cfg!(feature = "fliex-local") {
+        return;
+    }
     crate::get_tokio_handle().spawn(async {
         if !is_backup_sync_enabled() {
             return;
@@ -119,6 +122,9 @@ pub fn on_settings_saved() {
 /// Called at startup and on session-change. Reconciles local settings with the
 /// cloud backup and either uploads or downloads depending on which is newer.
 pub async fn run_cloud_sync() {
+    if cfg!(feature = "fliex-local") {
+        return;
+    }
     if !is_backup_sync_enabled() {
         return;
     }

@@ -20,8 +20,8 @@
   />
 
   <Properties>
-    <DisplayName>Seelen UI</DisplayName>
-    <PublisherDisplayName>Seelen</PublisherDisplayName>
+    <DisplayName>Aevora</DisplayName>
+    <PublisherDisplayName>Fliex</PublisherDisplayName>
     <Description>Fully Customizable Desktop Enviroment for Windows.</Description>
     <Logo>static\icons\app\256x256.png</Logo>
 
@@ -67,20 +67,20 @@
       EntryPoint="Windows.FullTrustApplication"
     >
       <uap3:VisualElements
-        DisplayName="Seelen UI"
-        Description="Fully Customizable Desktop Enviroment for Windows."
+        DisplayName="Aevora"
+        Description="Aevora — Redefine Your Desktop. Independently maintained derivative of Seelen UI."
         Square150x150Logo="static\icons\app\128x128.png"
         Square44x44Logo="static\icons\app\48x48.png"
         BackgroundColor="transparent"
         AppListEntry="default"
-        VisualGroup="Seelen"
+        VisualGroup="Aevora"
       ></uap3:VisualElements>
 
       <Extensions>
         <uap:Extension Category="windows.fileTypeAssociation">
           <uap:FileTypeAssociation Name="seelen-ui.file">
             <uap:Logo>static\icons\app\128x128.png</uap:Logo>
-            <uap:DisplayName>Seelen UI</uap:DisplayName>
+            <uap:DisplayName>Aevora</uap:DisplayName>
             <uap:SupportedFileTypes>
               <uap:FileType>.slu</uap:FileType>
             </uap:SupportedFileTypes>
@@ -90,7 +90,7 @@
         <uap10:Extension Category="windows.protocol">
           <uap10:Protocol Name="seelen-ui.uri">
             <uap10:Logo>static\icons\app\128x128.png</uap10:Logo>
-            <uap10:DisplayName>Seelen UI</uap10:DisplayName>
+            <uap10:DisplayName>Aevora</uap10:DisplayName>
           </uap10:Protocol>
         </uap10:Extension>
       </Extensions>
@@ -102,13 +102,13 @@
       EntryPoint="Windows.FullTrustApplication"
     >
       <uap3:VisualElements
-        DisplayName="SLU Terminal Tools"
-        Description="Command-line client for Seelen UI"
+        DisplayName="Aevora Terminal Tools"
+        Description="Command-line client for Aevora"
         Square150x150Logo="static\icons\app\128x128.png"
         Square44x44Logo="static\icons\app\48x48.png"
         BackgroundColor="transparent"
         AppListEntry="default"
-        VisualGroup="Seelen"
+        VisualGroup="Aevora"
       ></uap3:VisualElements>
 
       <Extensions>
@@ -126,13 +126,13 @@
       EntryPoint="Windows.FullTrustApplication"
     >
       <uap3:VisualElements
-        DisplayName="SLU Service"
-        Description="Service Helper for Seelen UI"
+        DisplayName="Aevora Service"
+        Description="Service helper for Aevora"
         Square150x150Logo="static\icons\app\128x128.png"
         Square44x44Logo="static\icons\app\48x48.png"
         BackgroundColor="transparent"
         AppListEntry="default"
-        VisualGroup="Seelen"
+        VisualGroup="Aevora"
       ></uap3:VisualElements>
 
       <Extensions>

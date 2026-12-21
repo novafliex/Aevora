@@ -23,6 +23,10 @@ fn register_session_listener() {
 /// Called once at app startup. Registers the session-change hook and fires
 /// an initial reconciliation check.
 pub fn start_backup_sync() {
+    // Aevora local derivative: no cloud account or upstream backup synchronisation.
+    if cfg!(feature = "fliex-local") {
+        return;
+    }
     register_session_listener();
     crate::get_tokio_handle().spawn(async {
         run_cloud_sync().await;

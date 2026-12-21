@@ -1,14 +1,23 @@
-<svg width="100%" height="100%" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+<svg width="100%" height="100%" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Aevora">
   <defs>
-    <linearGradient id="bg-gradient" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" style="stop-color: #fa2317; stop-opacity: 1" />
-      <stop offset="50%" style="stop-color: #ac4ef4; stop-opacity: 1" />
-      <stop offset="100%" style="stop-color: #006cfa; stop-opacity: 1" />
+    <linearGradient id="aevora-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2B3245"/>
+      <stop offset="55%" stop-color="#1E2433"/>
+      <stop offset="100%" stop-color="#151923"/>
+    </linearGradient>
+    <radialGradient id="aevora-glow" cx="28%" cy="18%" r="70%">
+      <stop offset="0%" stop-color="#DCE6FF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#DCE6FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="aevora-leg-r" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F4F7FD"/>
+      <stop offset="100%" stop-color="#C7D5F5"/>
     </linearGradient>
   </defs>
-
-  <rect width="100%" height="100%" rx="16%" ry="16%" fill="url(#bg-gradient)" />
-
-  <line x1="50%" y1="0%" x2="50%" y2="100%" stroke="#fafafa" stroke-width="4%" stroke-dasharray="10.9% 3.95%" />
-  <line x1="50%" y1="50%" x2="100%" y2="50%" stroke="#fafafa" stroke-width="4%" stroke-dasharray="9.5% 4%" />
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#aevora-bg)"/>
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#aevora-glow)"/>
+  <rect x="15.25" y="15.25" width="225.5" height="225.5" rx="52.75" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2.5"/>
+  <path d="M78 188 L128 68" fill="none" stroke="#F1F5FD" stroke-width="22" stroke-linecap="round"/>
+  <path d="M128 68 L178 188" fill="none" stroke="url(#aevora-leg-r)" stroke-width="22" stroke-linecap="round"/>
+  <path d="M97 154 L159 154" fill="none" stroke="#9FB4E2" stroke-width="18" stroke-linecap="round"/>
 </svg>

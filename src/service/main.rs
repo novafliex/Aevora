@@ -25,7 +25,7 @@ use crate::{
     },
 };
 
-pub const SERVICE_DISPLAY_NAME: &str = "Seelen UI Service";
+pub const SERVICE_DISPLAY_NAME: &str = "Aevora Service";
 
 static ASYNC_RUNTIME_HANDLE: OnceLock<tokio::runtime::Handle> = OnceLock::new();
 
@@ -74,7 +74,7 @@ pub fn setup() -> Result<()> {
         // A rejected launch gets no startup grace, so the monitor retries it right away.
         AppManager::instance()
             .launch_app()
-            .inspect_err(|err| log::error!("Failed to launch Seelen UI: {err:?}"))
+            .inspect_err(|err| log::error!("Failed to launch Aevora: {err:?}"))
             .is_ok()
     } else {
         false
@@ -109,7 +109,7 @@ async fn main() {
     }
 
     if platform::is_already_running() {
-        println!("Seelen UI Service is already running");
+        println!("Aevora Service is already running");
         return;
     }
 
@@ -129,7 +129,7 @@ async fn main() {
     let debug = if is_development() { " (debug)" } else { "" };
     let local = if is_local_dev() { " (local)" } else { "" };
     log::info!("──────────────────────────────────────────────────-");
-    log::info!("Starting Seelen UI Service v{version}{local}{debug}");
+    log::info!("Starting Aevora Service v{version}{local}{debug}");
     log::info!("Arguments: {:?}", std::env::args().collect_vec());
 
     if let Err(err) = setup() {
@@ -144,6 +144,6 @@ async fn main() {
 
     // shutdown tasks:
     cleanup();
-    log::info!("Seelen UI Service exited with code {exit_code}");
+    log::info!("Aevora Service exited with code {exit_code}");
     std::process::exit(exit_code as i32);
 }

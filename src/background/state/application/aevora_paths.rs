@@ -1,4 +1,5 @@
-﻿use std::path::PathBuf;
+﻿use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 /// Aevora (2026-12-21): brand label for user-facing assets without changing
 /// upstream app identifiers, existing WebView profiles, or user data paths.
@@ -6,16 +7,32 @@ pub fn branded_label(upstream: &str) -> String {
     upstream.replace("Seelen UI", "Aevora")
 }
 
-/// Opt-in relocation of cache only; never moves or deletes an existing profile.
-/// An explicit absolute path avoids any conflict with the official application.
-pub fn cache_override(default_cache: &std::path::Path) -> PathBuf {
-    let Some(path) = std::env::var_os("AEVORA_CACHE_DIR") else { return default_cache.to_path_buf(); };
-    let candidate = PathBuf::from(path);
-    if candidate.is_absolute() && candidate != default_cache {
+fn absolute_override(value: Option<OsString>, default: &Path) -> PathBuf {
+    let Some(value) = value else { return default.to_path_buf() };
+    let candidate = PathBuf::from(value);
+    if candidate.is_absolute() && candidate != default {
         candidate
     } else {
-        default_cache.to_path_buf()
+        default.to_path_buf()
     }
+}
+
+/// Opt-in relocation of the local cache only; never moves or deletes an
+/// existing profile. An explicit absolute path avoids any conflict with the
+/// official application. Without the variable the upstream cache path is used.
+pub fn cache_override(default: &Path) -> PathBuf {
+    absolute_override(std::env::var_os("AEVORA_CACHE_DIR"), default)
+}
+
+/// Opt-in relocation of the config/data folder. The active profile is only
+/// moved by the explicit, backed-up migration script in tools/.
+pub fn data_override(default: &Path) -> PathBuf {
+    absolute_override(std::env::var_os("AEVORA_DATA_DIR"), default)
+}
+
+/// Opt-in relocation of temporary files.
+pub fn temp_override(default: &Path) -> PathBuf {
+    absolute_override(std::env::var_os("AEVORA_TEMP_DIR"), default)
 }
 
 #[cfg(test)]
@@ -24,12 +41,16 @@ mod tests {
     #[test]
     fn brand_is_not_internal_identifier() {
         assert_eq!(branded_label("Seelen UI"), "Aevora");
+        assert_eq!(branded_label("Seelen UI Service"), "Aevora Service");
         assert_eq!("com.seelen.seelen-ui", "com.seelen.seelen-ui");
     }
     #[test]
-    fn cache_override_rejects_relative_paths() {
-        let default = std::path::Path::new("existing");
-        let override_path = cache_override(default);
-        assert!(override_path.exists() || override_path.is_absolute());
+    fn overrides_require_absolute_and_distinct_paths() {
+        let default = Path::new(r"C:\Users\example\AppData\Local\com.seelen.seelen-ui");
+        assert_eq!(absolute_override(None, default), default);
+        assert_eq!(absolute_override(Some("relative".into()), default), default);
+        assert_eq!(absolute_override(Some(default.as_os_str().to_owned()), default), default);
+        let custom = Path::new(r"D:\Aevora\data");
+        assert_eq!(absolute_override(Some(custom.as_os_str().to_owned()), default), custom);
     }
 }

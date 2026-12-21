@@ -1,11 +1,10 @@
-import { RemoteResources } from "./MiniStore.tsx";
-import { NoticeSlider } from "./News.tsx";
+import { SessionView } from "../extras/session/infra.tsx";
+import cs from "./index.module.css";
 
 export function Home() {
   return (
-    <>
-      <NoticeSlider />
-      <RemoteResources />
-    </>
+    <div className={cs.home}>
+      <SessionView />
+    </div>
   );
 }
