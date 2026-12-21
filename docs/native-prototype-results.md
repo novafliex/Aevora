@@ -1,0 +1,128 @@
+# Aevora Native Lab — Phase 3 原生原型实测结果与方案 A / Phase 0–2 收尾
+
+- 日期：2026-12-21（约 13:40–14:10）
+- 分支：`aevora/v3-lightweight`（本文件与 `source/prototypes/aevora-native-lab/` 为本次新增；未改动正式 `runtime/`、`release/`、用户配置、`state.yml`、`settings.json`）
+- 对应分工：本会话负责 P0/P1/P2 原生原型与 `docs/native-prototype-results.md`；`source/prototypes/file-shelf-lab/` 与 `docs/file-shelf-prototype-results.md` 由 P3 独立负责，本会话未触碰。
+- 说明：本文件只记录**实际编译、运行、截图/离屏渲染与采样**得到的数据；桌面在采样后半段处于 Windows 锁屏状态（非本任务触发，也未尝试解锁），因此交互类项目与资源采样分开标注，不把代码检查当实机交互验收。
+
+---
+
+## 1. 新增交付物
+
+| 路径 | 内容 |
+| --- | --- |
+| `source/prototypes/aevora-native-lab/` | 独立 Cargo crate（`[workspace]` 独立，不加入主 workspace），共享 `src/lib.rs` + 三个二进制 |
+| `…/src/bin/native-clock.rs` | P0 原生玻璃时钟原型（Win32 + Direct2D HwndRenderTarget + DirectWrite） |
+| `…/src/bin/native-tooltip.rs` | P1 原生 Tooltip/简单菜单表面（按需注册热键、隐藏不初始化 D2D/DWrite） |
+| `…/src/bin/native-dock.rs` | P2 最小原生 Dock（真实 shell 图标、运行指示点、悬停放大、滚轮整图标吸附、点击 `ShellExecuteW`） |
+| `…/scripts/sample-native.ps1` | 只读采样：原型进程树 + Aevora 进程树，同口径 CPU/私有内存/工作集/线程/句柄/GPU/IO |
+| `…/scripts/capture-window.ps1` | `PrintWindow` 窗口截图脚本（对分层 D2D 窗口返回黑色，因此以 `--snapshot` 离屏渲染为准） |
+| `…/README.md` | 构建、运行、离屏渲染与采样说明 |
+| `docs/native-prototype-results.md` | 本文件 |
+
+### 构建与自检
+
+- 工具链：本地 `D:\Software\Aevora\toolchain\rust-toolchain`（rustc `1.97.0-nightly` / cargo `1.97.0-nightly`），`--offline`、`-j 1`、`BelowNormal` 优先级。
+- 依赖：仅本地缓存中的 `windows = 0.62.2` 与 `windows-numerics = 0.3.1`；未复制任何第三方项目源码。
+- `cargo build --offline --release -j 1`：三个二进制均编译成功（无警告）。
+- `cargo test --offline --release -j 1`：`wheel_scroll_snaps_to_whole_slots_and_clamps` 1 项通过（naive 整图标吸附/边界/无溢出钳制）。
+- 离屏渲染（`--snapshot <file.bmp>`，经 `ID2D1DCRenderTarget` + DIB 输出 32 位 BMP，再由 Pillow 转 PNG）：
+  - `backup/v3/native-clock-snapshot.png`（540×225，150% DPI 实际像素）
+  - `backup/v3/native-tooltip-snapshot.png`（510×90）
+  - `backup/v3/native-dock-snapshot.png`（786×96）
+- 实机可见截图（锁屏前）：`backup/v3/native-clock-visible.png`（与桌面原时钟重叠，仅作“确实在桌面分层显示”的补充证据；干净画面对照以离屏快照为准）。
+
+---
+
+## 2. P0/P1/P2 实现与验收状态
+
+| 项目 | 已实现（真实代码） | 已实际验证 | 未验证 / 限制 |
+| --- | --- | --- | --- |
+| P0 原生时钟 | 分层点击穿透置顶窗（`WS_EX_LAYERED|TOOLWINDOW|NOACTIVATE|TOPMOST|TRANSPARENT`）；D2D 圆角卡片 + 描边 + 红色强调竖线 + DirectWrite 时间/日期；分钟边界对齐 `SetTimer`，`--seconds` 秒模式；`WM_DPICHANGED` 重建；`--snapshot`；`--exit-after` | 60s 真实采样（下表）；150% DPI 离屏快照；桌面实机显示截图（锁屏前） | 未实现锁屏/全屏/被遮挡暂停（仅分钟对齐无每秒轮询）；未实现多显示器选择/WorkArea 定位；未做 Wisp 等源码精读对照；未测试 100/125/200% DPI 与睡眠唤醒 |
+| P1 原生 Tooltip | 分层点击穿透窗；D2D/DirectWrite 圆角卡片、强调色图标块、标题/副标题；`RegisterHotKey(Ctrl+Alt+T)` 切换显示；**隐藏时不创建 D2D/DirectWrite 资源**（首次可见绘制才 `ensure_resources`），隐藏时释放 render target；`--hidden`、`--snapshot` | 可见态 61.4s 采样、隐藏态 32.1s 采样（下表）；离屏快照 | 热键切换未实机按键验证（锁屏期间输入不到该桌面）；未接入真实 tooltip 触发/位置跟随；未做亚克力模糊（仅色键 + 全局 alpha 分层） |
+| P2 最小原生 Dock | 分层交互窗（无 `TRANSPARENT`）；12 个应用项（5 个真实固定项 + 7 个系统应用，路径只读）；`SHGetFileInfoW` + `DrawIconEx` 提取图标并上传 D2D 位图；Toolhelp 进程快照判断运行状态绘制指示点；悬停放大 1.2×（不改布局）；滚轮按整图标 slot 吸附（含单元测试）；最多同时显示 10 项、超出滚轮滚动；点击 `ShellExecuteW` 打开（`--no-launch` 可禁用）；`--snapshot` | 61.9s 真实采样（下表）；D2D 离屏快照确认 10 图标 + 2 隐藏可滚、图标/角标/指示点渲染；`wheel_scroll` 单元测试通过 | 未实现箭头、缩略图预览、分隔线、媒体/歌词、拖拽排序、动画档位、右键菜单、多窗口堆叠；图标为 32px shell 图标放大（略软，生产需 `IShellItemImageFactory` 高分辨率）；悬停/点击/滚轮未在锁屏后实机操作验证（`--no-launch` 测试未启动外部应用）；无自动重建图标缓存 |
+
+---
+
+## 3. 实测资源数据（真实采样）
+
+- 采样脚本：`source/prototypes/aevora-native-lab/scripts/sample-native.ps1`（同 `sample.ps1` 口径：`Win32_Process` 内核+用户态时间、`PrivatePageCount`、`WorkingSetSize`、线程、句柄、`GPU Engine` 计数器、读写字节差；CPU 为整机归一化 `delta/1e5/dt/逻辑核数`；未做任何工作集裁剪）。
+- 测试机：2560×1440 @150% DPI，CPU 逻辑核数 22；Aevora 正式实例（`D:\Software\Aevora\runtime\seelen-ui.exe` PID 35984）保持运行。
+- 采样时段：约 13:47–14:08；P0 采样时桌面未锁屏；P1/P2 采样时 Windows 已进入锁屏界面（外部触发，本任务未尝试解锁）。原型进程在锁屏下仍正常存活、消息循环/定时器可用，资源数据为进程真实值，但**不代表已做交互操作时的 CPU/延迟**。
+
+| 原型 / 状态 | 采样时长（样本数） | Private Bytes（私有无工作集裁剪） | Working Set | 线程数 | 句柄数 | CPU（整机%） | GPU | 读写 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P0 时钟（可见，60s） | 61.83s（10） | min 39.33 / median 39.76 / max 39.78 MB | 51.70 MB（median） | 5–7（median 6） | 195–196 | max 0.0115%（60s 内仅分钟边界一次重绘，其余 0） | 0% | 0 KB/s |
+| P1 Tooltip 可见（60s） | 61.42s（8） | min 35.03 / median 35.20 / max 35.28 MB | 47.47 MB（median） | 5–8（median 6） | 197–198 | 0% | 0% | 0 KB/s |
+| P1 Tooltip 隐藏（30s，无 D2D 初始化） | 32.07s（5） | **1.28 MB（稳定）** | **7.39 MB** | 4 | 87 | 0% | 0% | 0 KB/s |
+| P2 Dock 可见（60s，未交互） | 61.86s（10） | min 38.48 / median 38.63 / max 38.65 MB | 54.48 MB（median） | 7–9（median 8） | 242–243 | 0% | 0% | 0 KB/s |
+
+- 原始 CSV：
+  - `backup/v3/native-clock-60s.csv`
+  - `backup/v3/native-tip-visible-60s.csv`
+  - `backup/v3/native-tip-hidden-30s.csv`
+  - `backup/v3/native-dock-visible-60s.csv`
+- 说明：一次早期 P1 隐藏采样（35.04 MB）发生在“隐藏窗仍收到首次 WM_PAINT 并初始化了 D2D/DWrite”的版本；修复为 `!visible` 直接返回后重测得到 1.28 MB，上表为修复后的真实数据，早期文件 `native-tip-hidden-60s.csv` 已被新数据取代。
+
+### 3.1 关键发现（用于 Phase 4 决策）
+
+1. **每个独立原生进程存在约 35–40 MB 的固定私有内存成本**：P0 时钟 39.8 MB、P1 可见 Tooltip 35.2 MB、P2 Dock 38.6 MB，与其界面复杂度几乎无关；GPU 利用率为 0、空闲 CPU 为 0。这部分来自 Direct2D/DirectWrite/DXGI 运行时与字体/资源缓存的私有提交，而不是卡片内容大小。
+2. **隐藏状态可以做到很低**：P1 未初始化 D2D/DWrite 时仅 1.28 MB 私有 / 7.39 MB 工作集 / 4 线程 / 87 句柄，证明“按需创建、隐藏释放”的路线有效。
+3. **不能为每个原生组件各起一个进程**：3 个独立原型合计约 113 MB 私有内存，已达到甚至超过 WebView2 单个 renderer 的边际成本（28.5–63.7 MB）。**方案 B 必须是一个共享的 Native UI 宿主进程**（P0+P1+P2 及后续组件共用 D2D/DWrite 设备与字体缓存），预期固定成本约 35–40 MB + 各组件小幅增量；该共享宿主增量目前是**推断，尚未构建验证**，应作为 Phase 5 首要原型。
+4. **对 150 MB 目标的意义**：按 `docs/performance-baseline.md`，当前 572 MB 中主进程 146 MB、WebView2 基础组（GPU 152 + Browser 43 + Utility 19 + Crashpad 3）约 218 MB、5 个常驻 renderer 216 MB。若 Phase 5 将全部常驻 widget 迁入单个原生宿主并在不打开设置时销毁 WebView2 组，理论估算可落到约 **180–220 MB**；本轮 P0–P2 实测支持“原生宿主自身约 40 MB 固定成本”这一输入，但仍不能证明正式版 ≤150 MB（主进程 146 MB 本身仍是最大项，需要 Core 侧继续瘦身/裁剪），需要 Phase 5 实测共享宿主与设置页释放后的真实总量。
+
+---
+
+## 4. 方案 A（精简 Tauri/WebView2）评估与 Phase 0–2 收尾
+
+### 4.1 方案 A 现状
+
+- 已在 `aevora/v3-lightweight` 提交的低风险优化：
+  - `fa79512` 隐藏 widget 不每 5s liveness ping、光标无订阅者不广播、AppPreviews 隐藏/恢复不 `PrintWindow`、Start Menu 懒初始化、预览隐藏释放；
+  - `ad89d91` WebView2 数据目录按 GPU 收敛为两类、移除 `--process-per-site`、恢复后台 timer 节流与 occluded 后台化；
+  - `bcc0de8` 修复 `tauri::Manager` 导入（使前两项可通过编译检查）。
+- **未构建 V3 release、未部署正式 runtime**（遵守“Phase 4 决策后确认”与“暂不同时执行大型 Rust 构建”）；因此这些优化对真实内存/CPU 的降低幅度**尚无实测数字**，不得引用估算当结果。
+- 结构性判断（来自已有基线，仍成立）：即使去掉全部常驻 renderer，主进程 146 MB + 单个 WebView2 组基础设施约 218 MB = **363.8 MB**，已经高于第一阶段 250 MB 与正式版 150 MB 目标。因此**方案 A 单独无法达标**，其合理目标是在真实 V3 二进制上把空闲稳态从 572 MB 降到约 450–550 MB 并减少唤醒/启动耗时；达到 ≤150 MB 需要方案 B（或用户确认后的方案 C）。
+- 方案 A 后续落地前建议：在用户确认的窗口内构建 V3 `seelen-ui.exe`（低优先级），用隔离方式运行/采样（避免与正式实例双开同桌面），并测量设置页打开→关闭后 WebView2 进程组是否完全释放（目前未测）。
+
+### 4.2 Phase 0–2 收尾核对
+
+| 阶段 | 状态 | 证据 / 缺口 |
+| --- | --- | --- |
+| Phase 0 保护现有成果 | 基本完成 | 稳定分支 `aevora/brand@7d17138`、正式 `runtime/` 318 项校验与 `release/` 包仍在；正式实例 PID 35984 自 11:23 运行未重启；快照/文档已由前序提交写入。**缺口**：设置页逐页截图/交互录屏仍未补采（不在本轮碰正式桌面的范围内）；`runtime/` 仍为稳定版而非 V3 版 |
+| Phase 1 开源调研 | 基本完成 | `docs/opensource-architecture-research-v3.md` 已含 10 仓库核对；本原型仅用 windows-rs + Microsoft 官方 Win32/D2D/DWrite API，无第三方源码复制。**缺口**：Wisp/Vitrine/PixelPerch 关键源码片段精读待补（未在本轮完成） |
+| Phase 2 资源审计与低风险优化 | 已完成审计，优化待实测 | 基线/进程地图/生命周期/WebView 参数/上游冗余审计文档均已在 `docs/`；V3 三个 Rust 提交已存在。**关键复核**：`backup/v3/cargo-check-v3.log` 旧日志只有 `Checking seelen-ui` 没有 `Finished`，无法证明 V3 Rust 代码通过 check；本轮已重新以低优先级执行 `cargo check --offline --locked -j 1 -p seelen-ui`，日志见 `backup/v3/cargo-check-verify.log`，结果见下节。 |
+| Phase 3 原型 | P0–P2 完成最小原型与实测；P3 由独立终端完成（`b597661`，本会话未改其路径） | 本文第 2–3 节；P0/P1/P2 均为独立二进制、未接入正式版 |
+| Phase 4 架构决策 | 仍未开始，等待数据汇总与用户确认 | 本轮数据支持“方案 B + 单一共享原生宿主”方向，但 150 MB 未证明；禁止未确认迁移/裁剪 |
+
+### 4.3 V3 Rust `cargo check` 复核结果
+
+- 复核命令：`cargo check --offline --locked -j 1 -p seelen-ui`（`BelowNormal`、本地工具链；日志 `backup/v3/cargo-check-verify.log`）。
+- **首次复核发现并修复了一个真实编译错误**：`fa79512` 在 `src/background/system_modules/start/application/mod.rs` 的 `ensure_initialized()` 内嵌 `static INITIALIZED: LazyLock<()>` 闭包中使用了 `Self::instance()`，触发 `E0401: can't use Self from outer item`。这也解释了旧日志 `backup/v3/cargo-check-v3.log` 只有 `Checking seelen-ui` 而无 `Finished` 的原因。已改为 `StartMenuManager::instance().load_all_items()`。
+- 修复后复查：**EXIT=0，`Finished dev profile ... in 28.75s`，0 errors，3 warnings**：
+  - `src/background/state/application/aevora_paths.rs`：`branded_label` never used（稳定版既有品牌路径辅助函数，未接入）
+  - `src/background/system_modules/start/application/mod.rs`：`StartMenuManager::initialize` never used（保留的上游 eager 初始化兼容入口）
+  - `src/background/widgets/webview/mod.rs`：`WebviewArgs.unstable` never read（`ad89d91` 合并 WebView2 profile 后字段尚未清理；属警告，不阻塞）
+- 结论：Phase 2 的 V3 Rust 低风险改动现在通过类型检查；但**尚未构建 V3 release、未部署、未采样优化后内存/CPU**，方案 A 的真实收益仍待受控窗口实测。
+
+---
+
+## 5. 未验证项与边界声明
+
+1. **交互实机未验证**：采样后半段 Windows 锁屏，P1 热键切换、P2 悬停/滚轮/点击、P0 跨分钟实机刷新均未在真实输入下逐项操作；P2 滚轮吸附只有纯函数单测；P0 在锁屏前有桌面可见截图且启动后完成一次分钟刷新（采样 61.8s 内出现 0.0115% CPU 峰值）。这些项目不得写成“实机交互验收通过”。
+2. **视觉保真度是原型级**：使用 `WS_EX_LAYERED` 色键 + 全局 alpha，不是 DirectComposition 逐像素 alpha / Windows 11 Acrylic 材质；时钟/工具提示/ Dock 的圆角、字号、间距为近似值，未做与正式 `fliex-clock`/Dock 的像素级对比；P2 Dock 图标由 32px shell 图标放大，略软。
+3. **Dock 功能有意最小化**：未实现箭头、预览缩略图、拖拽、媒体/歌词、动画档位、多窗口堆叠、右键菜单；12 项中的 7 项为系统应用示例，不代表正式 Dock 数据源；运行指示点仅按进程名匹配，未按窗口/AUMID 精细归并。
+4. **未做长测与异常场景**：无 5 分钟以上整机交互采样、无睡眠唤醒/Explorer 重启/多显示器/DPI 100·125·200%/全屏游戏/锁屏恢复暂停测试。
+5. **未部署**：本轮没有改动 `D:\Software\Aevora\runtime`、`release/`、计划任务、用户配置或 `state.yml`；原型进程测试结束已全部停止；未启动任何正式迁移或裁剪。
+6. **共享原生宿主尚未实现**：第 3.1 节的 180–220 MB 是基于单进程固定成本的估算，不是实测；需 Phase 5 先构建共享宿主原型验证。
+7. **`sample-native.ps1` 口径限制**：`Get-CimInstance` 轮询实际步长约 6–7s（不是严格 5s）；CPU 为整机归一化，单核占满在 22 线程机上约为 4.5%（能显示 0.01% 量级）；不包含 GPU/磁盘以外的驱动私有内存；Aevora 列仅作同机背景，不用于与历史基线直接对比。
+8. **外部环境**：桌面当前被 Windows 锁屏；本轮未尝试解锁或绕过锁屏；其他协作会话/应用（Orca、ChatGPT 通知等）可能影响整机背景负载，但不计入原型进程私有内存/线程/句柄。
+
+---
+
+## 6. 下一步（交回主会话与用户）
+
+1. 先做 **单一共享原生宿主原型**（同一进程内同时绘制 P0 时钟 + P1 Tooltip + P2 Dock），测其私有内存/线程/句柄/空闲 CPU，验证“约 40 MB 固定 + 增量”的推断；这是 Phase 4 最关键缺数。
+2. 与用户确认窗口后：低优先级构建 V3 `seelen-ui.exe` 并在隔离/受控条件下采样方案 A 的真实收益；同时实测设置页打开/关闭后 WebView2 进程组释放情况。
+3. Phase 4 定稿 `docs/architecture-comparison.md` 推荐路线并报用户确认；确认前不迁移任何正式组件、不裁剪上游模块、不动用户配置。
+4. 交互补验（用户解锁桌面后）：P0 分钟刷新/秒模式、P1 `Ctrl+Alt+T` 切换与隐藏释放、P2 悬停放大/滚轮吸附/点击打开（先用 `--no-launch` 验证命中再单项验证启动）。
