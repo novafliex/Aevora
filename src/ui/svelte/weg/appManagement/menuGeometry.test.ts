@@ -37,6 +37,9 @@ test("keyboard navigation skips disabled items and wraps", () => {
 test("dock width and max-visible choices are exclusive menu actions", () => {
   assert.equal(isExclusiveContextAction("dock-width-90", "weg::bar_menu_click"), true);
   assert.equal(isExclusiveContextAction("dock-max-visible-12", "weg::bar_menu_click"), true);
+  assert.equal(isExclusiveContextAction("dock-animation-subtle", "weg::bar_menu_click"), true);
+  assert.equal(isExclusiveContextAction("dock-hover-scale-1.2", "weg::bar_menu_click"), true);
+  assert.equal(isExclusiveContextAction("dock-stack-windows", "weg::bar_menu_click"), true);
   assert.equal(isExclusiveContextAction("toggle-media-module", "weg::bar_menu_click"), false);
   assert.equal(isExclusiveContextAction("reorder", "weg::bar_menu_click"), false);
 });

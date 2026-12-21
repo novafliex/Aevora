@@ -11,9 +11,10 @@
     item: SwItem;
     index: number;
     children: Snippet;
+    stacked?: boolean;
   }
 
-  let { item, index, children }: Props = $props();
+  let { item, index, children, stacked = false }: Props = $props();
 
   const sortable = createSortable({
     get id() {
@@ -36,6 +37,7 @@
   style={sortable.isDragging ? "opacity: 0.3" : null}
   data-dragging={sortable.isDragging}
   data-item-id={item.id}
+  data-stack={stacked ? "true" : undefined}
   class="weg-item-drag-container"
   class:dragging={sortable.isDragging}
   transition:CssHandled|global={{

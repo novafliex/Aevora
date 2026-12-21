@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeDockWidth, planDockCapacity, snapScrollOffset, ARROW_WIDTH, DEFAULT_MAX_VISIBLE_APPS, MAX_VISIBLE_OPTIONS, countCapacityItems, normalizeMaxVisibleApps, readPersistedMaxVisible, serializeMaxVisible } from "./capacity.ts";
+import { normalizeDockWidth, planDockCapacity, snapScrollOffset, ARROW_WIDTH, DEFAULT_MAX_VISIBLE_APPS, MAX_VISIBLE_OPTIONS, countCapacityItems, normalizeMaxVisibleApps, readPersistedMaxVisible, serializeMaxVisible, normalizeHoverScale, readPersistedHoverScale, serializeHoverScale, normalizeAnimationMode, readPersistedAnimationMode, animationDurationMs, readPersistedBoolean, serializeBoolean } from "./capacity.ts";
 import { reconcileDockItems } from "./lifecycle.ts";
 import { isSameAppItem, isWindowOfItem } from "./appIdentity.ts";
 import type { UserAppWindow, WegItem } from "@seelen-ui/lib/types";
@@ -98,6 +98,31 @@ test("max visible configuration persists, validates and defaults safely", () => 
     assert.equal(readPersistedMaxVisible(serializeMaxVisible(limit)), limit);
   }
   assert.equal(serializeMaxVisible(999), "10");
+});
+
+test("hover, animation and stacking preferences validate, persist and default safely", () => {
+  assert.equal(readPersistedHoverScale(null), 1.2);
+  assert.equal(readPersistedHoverScale("1.2"), 1.2);
+  assert.equal(readPersistedHoverScale("1.1"), 1.1);
+  assert.equal(readPersistedHoverScale("1"), 1);
+  assert.equal(readPersistedHoverScale("2"), 1.2);
+  assert.equal(normalizeHoverScale(1.1), 1.1);
+  assert.equal(serializeHoverScale(1.3), "1.2");
+
+  assert.equal(readPersistedAnimationMode(null), "full");
+  assert.equal(readPersistedAnimationMode("off"), "off");
+  assert.equal(readPersistedAnimationMode("subtle"), "subtle");
+  assert.equal(readPersistedAnimationMode("bogus"), "full");
+  assert.equal(normalizeAnimationMode("full"), "full");
+  assert.equal(animationDurationMs("off"), 0);
+  assert.ok(animationDurationMs("subtle") > 0 && animationDurationMs("subtle") < animationDurationMs("full"));
+
+  assert.equal(readPersistedBoolean(null, false), false);
+  assert.equal(readPersistedBoolean("true", false), true);
+  assert.equal(readPersistedBoolean("false", true), false);
+  assert.equal(readPersistedBoolean("garbage", false), false);
+  assert.equal(serializeBoolean(true), "true");
+  assert.equal(serializeBoolean(false), "false");
 });
 
 test("saved width validation and snap never exceed legal boundaries", () => {

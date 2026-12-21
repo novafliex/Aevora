@@ -13,6 +13,7 @@
   import { systemState } from "../state/system.svelte.ts";
   import { isRunningInTray } from "../state/tray.svelte.ts";
   import { getWindowsForItem, windowsState } from "../state/windows.svelte.ts";
+  import { dockCapacity } from "../state/capacity.svelte.ts";
   import { dockShouldBeHidden, setDockIsDraggingItem } from "../state/hidden.svelte.ts";
   import { getSeelenWegMenu } from "../dockMenu.ts";
   import { createDragDropManager } from "libs/ui/dnd.ts";
@@ -73,6 +74,15 @@
     item.type !== "Media" && item.id !== HARDCODED_SEPARATOR_LEFT.id && item.id !== HARDCODED_SEPARATOR_RIGHT.id));
   const mediaItems = $derived(flatVisibleItems.filter(item => item.type === "Media"));
   const mediaExpected = $derived(!!chooseSource(players.value, musicPrefs));
+  const stackedIds = $derived.by(() => {
+    const ids = new Set<string>();
+    if (!dockCapacity.stackWindows) return ids;
+    for (const item of horizontallyScrollableItems) {
+      if (item.type !== "AppOrFile") continue;
+      if (getWindowsForItem(item, windowsState.dockWindows).length > 1) ids.add(item.id);
+    }
+    return ids;
+  });
   const isEmpty = $derived(
     [
       ...visibleGroupedItems.left,
@@ -133,7 +143,7 @@
       onDragEnd={handleDragEnd}
     >
       {#if isHorizontal && !isEmpty}
-        <DockCapacity items={horizontallyScrollableItems} {mediaItems} {itemIndexById} {mediaExpected} />
+        <DockCapacity items={horizontallyScrollableItems} {mediaItems} {itemIndexById} {mediaExpected} stackedIds={stackedIds} />
       {:else}
       <div class="weg-items">
         {#if isEmpty}

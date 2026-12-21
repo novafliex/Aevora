@@ -10,7 +10,7 @@ import type {
 import { getResourceText } from "libs/ui/react/utils/index.ts";
 import { locale } from "./i18n/index.ts";
 import { dockCapacity } from "./state/capacity.svelte.ts";
-import { MAX_VISIBLE_OPTIONS, WIDTH_OPTIONS } from "./appManagement/capacity.ts";
+import { ANIMATION_OPTIONS, HOVER_SCALE_OPTIONS, MAX_VISIBLE_OPTIONS, WIDTH_OPTIONS } from "./appManagement/capacity.ts";
 import { dockState, dockStateActions } from "./state/items.svelte.ts";
 import { isHorizontalDock } from "./state/settings.svelte.ts";
 import { plugins } from "./state/getters.svelte.ts";
@@ -19,6 +19,8 @@ const MENU_ID = crypto.randomUUID();
 const PLUGINS_SUBMENU_ID = crypto.randomUUID();
 const WIDTH_SUBMENU_ID = crypto.randomUUID();
 const MAX_VISIBLE_SUBMENU_ID = crypto.randomUUID();
+const ANIMATION_SUBMENU_ID = crypto.randomUUID();
+const HOVER_SCALE_SUBMENU_ID = crypto.randomUUID();
 
 const MENU_EVENT = "weg::bar_menu_click";
 const PLUGINS_SUBMENU_EVENT = "weg::toggle_plugin";
@@ -32,6 +34,18 @@ async function handleBarMenuClick({ key, checked, value }: ContextMenuCallbackPa
   }
   if (key.startsWith("dock-max-visible-")) {
     dockCapacity.setMaxVisible(Number(key.slice("dock-max-visible-".length)));
+    return;
+  }
+  if (key.startsWith("dock-animation-")) {
+    dockCapacity.setAnimationMode(key.slice("dock-animation-".length));
+    return;
+  }
+  if (key.startsWith("dock-hover-scale-")) {
+    dockCapacity.setHoverScale(Number(key.slice("dock-hover-scale-".length)));
+    return;
+  }
+  if (key === "dock-stack-windows") {
+    dockCapacity.setStackWindows(!dockCapacity.stackWindows);
     return;
   }
   switch (key) {
@@ -158,6 +172,29 @@ export function getSeelenWegMenu(
             type: "Item" as const, key: "dock-max-visible-" + limit, label: String(limit),
             checked: dockCapacity.maxVisible === limit, callbackEvent: MENU_EVENT,
           })),
+        },
+        {
+          type: "Submenu" as const, icon: "TbSparkles", identifier: ANIMATION_SUBMENU_ID,
+          label: t("taskbar_menu.animation"),
+          items: ANIMATION_OPTIONS.map(mode => ({
+            type: "Item" as const, key: "dock-animation-" + mode,
+            label: t("taskbar_menu.animation_" + mode),
+            checked: dockCapacity.animationMode === mode, callbackEvent: MENU_EVENT,
+          })),
+        },
+        {
+          type: "Submenu" as const, icon: "TbZoomIn", identifier: HOVER_SCALE_SUBMENU_ID,
+          label: t("taskbar_menu.hover_scale"),
+          items: HOVER_SCALE_OPTIONS.map(scale => ({
+            type: "Item" as const, key: "dock-hover-scale-" + scale,
+            label: scale.toFixed(1) + "×",
+            checked: dockCapacity.hoverScale === scale, callbackEvent: MENU_EVENT,
+          })),
+        },
+        {
+          type: "Item" as const, key: "dock-stack-windows", icon: "TbStack2",
+          label: t("taskbar_menu.stack_windows"),
+          checked: dockCapacity.stackWindows, callbackEvent: MENU_EVENT,
         },
       ] : []),
       { type: "Separator" },

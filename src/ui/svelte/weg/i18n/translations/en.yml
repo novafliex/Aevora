@@ -51,6 +51,12 @@ taskbar_menu:
   add_file: Pin Custom File
   add_separator: Add Separator
   media: Media Player
+  animation: Animation
+  animation_off: Off
+  animation_subtle: Subtle
+  animation_full: Full
+  hover_scale: Hover scale
+  stack_windows: Stack multi-window apps
   show_media: Show music player
   modules: Modules
   settings: Settings

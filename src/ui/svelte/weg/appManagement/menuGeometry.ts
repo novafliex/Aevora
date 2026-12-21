@@ -45,6 +45,9 @@ export function isExclusiveContextAction(key: string, callbackEvent: string): bo
   return key.startsWith("policy-")
     || key.startsWith("dock-width-")
     || key.startsWith("dock-max-visible-")
+    || key.startsWith("dock-animation-")
+    || key.startsWith("dock-hover-scale-")
+    || key === "dock-stack-windows"
     || callbackEvent.startsWith("fliex::music-menu::");
 }
 

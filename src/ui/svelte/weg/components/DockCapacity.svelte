@@ -6,15 +6,16 @@
   import { settingsState } from "../state/settings.svelte.ts";
   import { dismissPreviewWidget } from "../previewWidget.ts";
   import { dockIsDragging } from "../state/hidden.svelte.ts";
-  import { ARROW_WIDTH, countCapacityItems, planDockCapacity } from "../appManagement/capacity.ts";
+  import { ARROW_WIDTH, animationDurationMs, countCapacityItems, planDockCapacity } from "../appManagement/capacity.ts";
   import DraggableItem from "./DraggableItem.svelte";
   import WegItemSwitch from "./WegItemSwitch.svelte";
 
-  let { items, mediaItems, itemIndexById, mediaExpected }: {
+  let { items, mediaItems, itemIndexById, mediaExpected, stackedIds = new Set<string>() }: {
     items: SwItem[];
     mediaItems: SwItem[];
     itemIndexById: Map<string, number>;
     mediaExpected: boolean;
+    stackedIds?: Set<string>;
   } = $props();
 
   let width = $state(window.innerWidth);
@@ -42,6 +43,13 @@
   const leftAvailable = $derived(overflowing && scrollLeft > 1);
   const rightAvailable = $derived(overflowing && scrollLeft < maxScroll - 1);
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const animationDuration = $derived(animationDurationMs(dockCapacity.animationMode));
+  let knownIds: string[] | null = null;
+  let revealReadyAt = performance.now() + 800;
+
+  function instantScroll(): boolean {
+    return reduceMotion.matches || dockCapacity.animationMode === "off";
+  }
 
   function readScroll() {
     if (!viewport) return;
@@ -110,7 +118,7 @@
     if (!viewport) return;
     const target = nearestOffset(viewport.scrollLeft);
     markPartialItems();
-    if (Math.abs(target - viewport.scrollLeft) > 1) viewport.scrollTo({ left: target, behavior: reduceMotion.matches ? "instant" : "smooth" });
+    if (Math.abs(target - viewport.scrollLeft) > 1) viewport.scrollTo({ left: target, behavior: instantScroll() ? "instant" : "smooth" });
   }
 
   function scrollToStep(direction: number) {
@@ -121,7 +129,33 @@
     if (Math.abs(target - current) <= 1) return;
     dismissPreviewWidget();
     wheelScrolling = true;
-    viewport.scrollTo({ left: target, behavior: reduceMotion.matches ? "instant" : "smooth" });
+    viewport.scrollTo({ left: target, behavior: instantScroll() ? "instant" : "smooth" });
+    afterScroll();
+  }
+
+  // A newly added application should not appear off-screen in an overflowed rail.
+  // Only react after the initial layout settles and never interrupt drag/wheel input.
+  function revealItem(id: string) {
+    if (!viewport || !track || dockIsDragging.value || wheelScrolling) return;
+    const child = Array.from(track.children).find(
+      element => (element as HTMLElement).dataset.itemId === id,
+    ) as HTMLElement | undefined;
+    if (!child) return;
+    const origin = track.getBoundingClientRect().left;
+    const rect = child.getBoundingClientRect();
+    const itemLeft = Math.max(0, Math.round(rect.left - origin));
+    const itemRight = itemLeft + rect.width;
+    const viewLeft = viewport.scrollLeft;
+    const viewRight = viewLeft + viewport.clientWidth;
+    let target = viewLeft;
+    if (itemLeft < viewLeft) target = itemLeft;
+    else if (itemRight > viewRight) target = itemLeft;
+    if (Math.abs(target - viewLeft) <= 1) return;
+    const positions = offsets();
+    target = positions.reduce((best, value) => Math.abs(value - target) < Math.abs(best - target) ? value : best, 0);
+    if (Math.abs(target - viewLeft) <= 1) return;
+    wheelScrolling = true;
+    viewport.scrollTo({ left: target, behavior: instantScroll() ? "instant" : "smooth" });
     afterScroll();
   }
 
@@ -161,12 +195,24 @@
     viewportWidth; items.length; mediaItems.length; dockIsDragging.value;
     updateMetrics();
   });
+  $effect(() => {
+    const ids = items.map(item => item.id);
+    if (knownIds === null) {
+      knownIds = ids;
+      return;
+    }
+    const added = ids.find(id => !knownIds!.includes(id));
+    knownIds = ids;
+    if (!added || performance.now() < revealReadyAt) return;
+    void tick().then(() => revealItem(added));
+  });
 </script>
 
 <svelte:window bind:innerWidth={width} />
-<div class="dock-capacity" style:--dock-capacity-gap="{plan.mediaGap}px"
-  style:--dock-media-width="{plan.mediaWidth}px"
-  style:--dock-arrow-width="{ARROW_WIDTH}px" data-overflow={overflowing}>
+<div class="dock-capacity"
+  data-animations={dockCapacity.animationMode}
+  style="--dock-capacity-gap:{plan.mediaGap}px;--dock-media-width:{plan.mediaWidth}px;--dock-arrow-width:{ARROW_WIDTH}px;--dock-hover-scale:{dockCapacity.hoverScale};--dock-animation-duration:{animationDuration}ms"
+  data-overflow={overflowing}>
     <div class="dock-apps" class:empty={items.length === 0} style:--config-item-size="{plan.itemSize}px">
       {#if overflowing}
         <button class="capacity-arrow" class:unavailable={!leftAvailable} disabled={!leftAvailable}
@@ -177,7 +223,7 @@
         data-scrolling={wheelScrolling ? "true" : undefined} onscroll={afterScroll} role="group" aria-label={$t("weg.applications")}>
         <div class="dock-app-track" bind:this={track}>
           {#each items as item (item.id)}
-            <DraggableItem {item} index={itemIndexById.get(item.id) ?? 0}>
+            <DraggableItem {item} index={itemIndexById.get(item.id) ?? 0} stacked={stackedIds.has(item.id)}>
               <WegItemSwitch {item} />
             </DraggableItem>
           {/each}
@@ -225,6 +271,31 @@
     display:grid; place-items:center;
   }
   .capacity-arrow:hover { background:var(--slu-std-ui-hover-overlay, rgba(255,255,255,.09)); }
+  :global(.dock-app-track .weg-item-overlay) {
+    transition: transform var(--dock-animation-duration, 180ms) cubic-bezier(.2,.8,.2,1);
+    transform-origin: center center;
+  }
+  :global(.dock-app-track .weg-item-drag-container:not(.dragging):hover .weg-item-overlay) {
+    transform: scale(var(--dock-hover-scale, 1.2));
+    z-index: 2;
+  }
+  :global(.dock-capacity[data-animations="off"] .weg-item-overlay) {
+    transition: none !important;
+    transform: none !important;
+  }
+  :global(.dock-app-track .weg-item-drag-container[data-stack="true"]:not(.dragging) .weg-item-overlay) {
+    isolation: isolate;
+  }
+  :global(.dock-app-track .weg-item-drag-container[data-stack="true"]:not(.dragging) .weg-item-overlay::before) {
+    content: "";
+    position: absolute;
+    inset: 4px -4px -4px 4px;
+    border-radius: var(--item-border-radius, 12px);
+    background: var(--slu-std-bg-light-color, rgba(255,255,255,.12));
+    opacity: .55;
+    z-index: -1;
+    pointer-events: none;
+  }
   .capacity-arrow.unavailable { visibility:hidden; pointer-events:none; }
   .dock-capacity-media { flex:none; display:flex; align-items:center; }
   .dock-capacity-media:not(:has(.music-capsule:not(.music-empty))) { display:none; }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
   import type { Rect as PreviewRect } from "@seelen-ui/lib/types";
-  import { Icon } from "libs/ui/svelte/components/Icon/index.ts";
+  import { FileIcon, Icon } from "libs/ui/svelte/components/Icon/index.ts";
   import { onMount } from "svelte";
   import { t } from "./i18n/index.ts";
   import { previewState } from "./state.svelte.ts";
@@ -205,8 +205,12 @@
             <img class="weg-item-preview-image" src="data:image/webp;base64,{preview.data}" alt={win.title} />
           {:else}
             <div class="weg-preview-placeholder">
-              <Icon iconName="MdOutlinePreview" />
-              <span>{$t(previewChecked ? "preview.unavailable" : "preview.loading")}</span>
+              <FileIcon
+                class="weg-preview-fallback-icon"
+                path={(win as any).process?.path?.toString?.() ?? ""}
+                umid={win.umid}
+              />
+              <span>{win.title || $t(previewChecked ? "preview.unavailable" : "preview.loading")}</span>
             </div>
           {/if}
         </button>
@@ -215,3 +219,11 @@
   </div>
   <MediaControls windows={previewState.currentInteractables} />
 </div>
+
+<style>
+  :global(.weg-preview-fallback-icon) {
+    width: 48px;
+    height: 48px;
+    opacity: .85;
+  }
+</style>

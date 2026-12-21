@@ -5,8 +5,16 @@ export const DEFAULT_MAX_VISIBLE_APPS = 10;
 export const MAX_VISIBLE_OPTIONS = [8, 10, 12, 14, 16, 20] as const;
 export const ARROW_WIDTH = 24;
 export const STANDARD_MEDIA_WIDTH = 426;
+export const HOVER_SCALE_OPTIONS = [1, 1.1, 1.2] as const;
+export const DEFAULT_HOVER_SCALE = 1.2;
+export const ANIMATION_OPTIONS = ["off", "subtle", "full"] as const;
+export type DockAnimationMode = (typeof ANIMATION_OPTIONS)[number];
+export const DEFAULT_ANIMATION_MODE: DockAnimationMode = "full";
 export const DOCK_WIDTH_STORAGE_KEY = "aevora.dock.maximum-width-percent.v1";
 export const DOCK_MAX_VISIBLE_STORAGE_KEY = "aevora.dock.max-visible-apps.v1";
+export const DOCK_HOVER_SCALE_STORAGE_KEY = "aevora.dock.hover-scale.v1";
+export const DOCK_ANIMATION_STORAGE_KEY = "aevora.dock.animation.v1";
+export const DOCK_STACK_WINDOWS_STORAGE_KEY = "aevora.dock.stack-windows.v1";
 
 export function normalizeDockWidth(value: unknown): number {
   const percent = Number(value);
@@ -28,6 +36,51 @@ export function readPersistedMaxVisible(raw: string | null): number {
 
 export function serializeMaxVisible(value: number): string {
   return String(normalizeMaxVisibleApps(value));
+}
+
+export function normalizeHoverScale(value: unknown): number {
+  const scale = Number(value);
+  return (HOVER_SCALE_OPTIONS as readonly number[]).includes(scale)
+    ? scale
+    : DEFAULT_HOVER_SCALE;
+}
+
+export function readPersistedHoverScale(raw: string | null): number {
+  return raw === null || raw === "" ? DEFAULT_HOVER_SCALE : normalizeHoverScale(raw);
+}
+
+export function serializeHoverScale(value: number): string {
+  return String(normalizeHoverScale(value));
+}
+
+export function normalizeAnimationMode(value: unknown): DockAnimationMode {
+  const mode = String(value ?? "");
+  return (ANIMATION_OPTIONS as readonly string[]).includes(mode)
+    ? mode as DockAnimationMode
+    : DEFAULT_ANIMATION_MODE;
+}
+
+export function readPersistedAnimationMode(raw: string | null): DockAnimationMode {
+  return raw === null || raw === "" ? DEFAULT_ANIMATION_MODE : normalizeAnimationMode(raw);
+}
+
+export function animationDurationMs(mode: DockAnimationMode): number {
+  switch (mode) {
+    case "off":
+      return 0;
+    case "subtle":
+      return 120;
+    default:
+      return 180;
+  }
+}
+
+export function readPersistedBoolean(raw: string | null, fallback = false): boolean {
+  return raw === "true" ? true : raw === "false" ? false : fallback;
+}
+
+export function serializeBoolean(value: boolean): string {
+  return value ? "true" : "false";
 }
 
 interface CapacityInput {

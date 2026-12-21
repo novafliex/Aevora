@@ -43,6 +43,12 @@ taskbar_menu:
   add_file: 固定自定义文件
   add_separator: 添加分隔符
   media: 媒体播放器
+  animation: 动画强度
+  animation_off: 关闭
+  animation_subtle: 轻量
+  animation_full: 标准
+  hover_scale: 悬停放大
+  stack_windows: 多窗口应用堆叠显示
   show_media: 显示音乐播放器
   modules: 模块
   settings: 设置

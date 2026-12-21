@@ -76,8 +76,6 @@ Widget.self.webview.listen(onAppMenuClick, ({ payload }) => {
     navigator.clipboard.writeText(JSON.stringify(windows.map((w) => w.id.split("_")[0])));
   } else if (key === "close") {
     windows.forEach((w) => invoke(SeelenCommand.WegCloseApp, { id: w.id }));
-  } else if (key === "kill") {
-    windows.forEach((w) => invoke(SeelenCommand.WegKillApp, { id: w.id }));
   } else if (key === "edit_app_icon") {
     const entry = iconPackManager.value.getIconEntry({ path: item.path, umid: item.umid });
     invoke(SeelenCommand.TriggerWidget, {
@@ -247,18 +245,6 @@ function buildUserApplicationContextMenu({ t, item, windows, alignX, alignY }: M
         icon: "AiOutlineCopy",
         label: t("app_menu.copy_handles"),
         callbackEvent: onAppMenuClick,
-      });
-    }
-
-    const settings = fullSettings.value.byWidget["@seelen/weg"];
-    if (settings.showEndTask) {
-      items.push({
-        type: "Item",
-        key: "kill",
-        icon: "MdOutlineDangerous",
-        label: windows.length > 1 ? t("app_menu.kill_multiple") : t("app_menu.kill"),
-        callbackEvent: onAppMenuClick,
-        danger: true,
       });
     }
   }
