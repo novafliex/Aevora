@@ -35,7 +35,8 @@ Microsoft 官方 API：[CF_HDROP](https://learn.microsoft.com/en-us/windows/win3
 | 10 GiB 稀疏测试文件 | 逻辑长度前后均 10737418240 bytes，小文件 SHA256 不变，测试目录存在，未读取大文件内容。测试记录 file-shelf-interface-test.json。 |
 | 文件属性刷新 | 最终自测试确认三项路径可读属性，目录类型正确。 |
 | 真实外部 Windows Shell 文件夹目标（程序化） | **未通过**。实际绑定系统 folder IDropTarget，DragEnter 和 DragOver 可完成，但直接 Drop 调用超过 15 秒未返回，未生成目标文件，源文件存在。诊断进程已停止，复现脚本 test-shell-target.ps1。不能把 CF_HDROP 往返当成 Explorer 兼容完成。 |
-| 实际鼠标拖动、浏览器/Office | **未完成**。后台 UI 工具无法发送真实拖放，需要前台鼠标授权；已询问用户，未在未获得许可时强行占用鼠标。生产阶段须通过真实 DoDragDrop 消息循环逐项测试，并评估 Shell item array 数据对象作为兼容补充。 |
+| 实际鼠标拖动 | **同窗口多文件真实 OLE 拖放通过**。用户明确授权前台鼠标后，操作 Drag all → 独立原型接收区，UI 返回 Copy drop accepted，2 个引用保留（interactive-copy-accepted.png），实际 Check paths 按钮也通过。单行拖放第二次操作因 Windows 拒绝窗口激活而未发送输入。 |
+| 外部 Explorer、浏览器、Office 鼠标拖放 | 仍未完成。此次工具只提供同窗口坐标拖放，且 Windows 已拒绝进一步激活。后续须逐项验证实际外部目标，必要时评估 Shell item array 数据对象作为兼容补充。 |
 | 多组持久化、快捷键、摇晃呼出、组件库、DIY | 未接入正式产品，待 Phase 4 决策后按 Phase 5–7 实施。 |
 
 本次测试文件位于独立 backup/v3/file-shelf-lab 下，未使用用户项目文件。原生窗口关闭后没有专属常驻进程。
@@ -65,3 +66,4 @@ Microsoft 官方 API：[CF_HDROP](https://learn.microsoft.com/en-us/windows/win3
 保留现有正式桌面，V3 优先发展混合原生架构方案 B 的独立实验。在共享 Rust 核心里使用事件驱动 widget 生命周期、原生绘图和原生 OLE 能力，复杂设置继续按需 WebView。当前实验实证裸原生 File Shelf 开销很低，尚不能证明完整兼容性或正式渲染可替换。尤其应先补齐真实外部目标拖放验证，必要时使用 Shell item-array / CFSTR_SHELLIDLIST 增强兼容，保持默认复制效果，始终避免自动搬移原文件。
 
 P0/P1/P2、方案 A 的同口径对照、长时间/全功能视觉回归和最终架构决策由 Orca 协作继续。正式渲染替换、重要模块裁剪及配置迁移依任务文档需要用户确认。
+
