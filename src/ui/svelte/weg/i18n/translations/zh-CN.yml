@@ -38,6 +38,7 @@ show_desktop:
 start:
   label: 开始菜单
 taskbar_menu:
+  maximum_width: Dock 最大宽度
   add_file: 固定自定义文件
   add_separator: 添加分隔符
   media: 媒体播放器
@@ -49,4 +50,7 @@ trash_bin:
   item_count: '{{0}} 项'
   label: 回收站
 weg:
+  scroll_left: 向左滚动应用
+  scroll_right: 向右滚动应用
+  applications: Dock 应用
   empty: 暂无内容显示

@@ -9,12 +9,15 @@ import type {
 } from "@seelen-ui/lib/types";
 import { getResourceText } from "libs/ui/react/utils/index.ts";
 import { locale } from "./i18n/index.ts";
+import { dockCapacity } from "./state/capacity.svelte.ts";
+import { WIDTH_OPTIONS } from "./appManagement/capacity.ts";
 import { dockState, dockStateActions } from "./state/items.svelte.ts";
 import { isHorizontalDock } from "./state/settings.svelte.ts";
 import { plugins } from "./state/getters.svelte.ts";
 
 const MENU_ID = crypto.randomUUID();
 const PLUGINS_SUBMENU_ID = crypto.randomUUID();
+const WIDTH_SUBMENU_ID = crypto.randomUUID();
 
 const MENU_EVENT = "weg::bar_menu_click";
 const PLUGINS_SUBMENU_EVENT = "weg::toggle_plugin";
@@ -22,6 +25,10 @@ const PLUGINS_SUBMENU_EVENT = "weg::toggle_plugin";
 let _t: (key: string) => string = (key) => key;
 
 async function handleBarMenuClick({ key, checked, value }: ContextMenuCallbackPayload) {
+  if (key.startsWith("dock-width-")) {
+    dockCapacity.setPercent(Number(key.slice("dock-width-".length)));
+    return;
+  }
   switch (key) {
     case "add-separator":
       dockStateActions.addSeparatorNear(value as { x: number; y: number });
@@ -118,6 +125,14 @@ export function getSeelenWegMenu(
         label: t("taskbar_menu.modules"),
         identifier: PLUGINS_SUBMENU_ID,
         items: pluginList,
+      },
+      {
+        type: "Submenu", icon: "IoResizeOutline", identifier: WIDTH_SUBMENU_ID,
+        label: t("taskbar_menu.maximum_width"),
+        items: WIDTH_OPTIONS.map(percent => ({
+          type: "Item", key: "dock-width-" + percent, label: percent + "%",
+          checked: dockCapacity.percent === percent, callbackEvent: MENU_EVENT,
+        })),
       },
       { type: "Separator" },
       {

@@ -35,7 +35,7 @@ fn item_executables(item: &WegItemData) -> HashSet<String> {
         paths.insert(normalized_path(&relaunch.command));
     }
     for entry in StartMenuManager::instance().get_all() {
-        if (item.umid.is_some() && item.umid == entry.umid) || normalized_path(&entry.path.to_string_lossy()) == item_path {
+        if (item.umid.as_ref().zip(entry.umid.as_ref()).is_some_and(|(a,b)| a.eq_ignore_ascii_case(b))) || normalized_path(&entry.path.to_string_lossy()) == item_path {
             if let Some(target) = &entry.target {
                 paths.insert(normalized_path(&target.to_string_lossy()));
             }
@@ -53,7 +53,7 @@ fn get_windows_for_item<'a>(
         .iter()
         .filter(|w| {
             if item.umid.is_some() && w.umid.is_some() {
-                return item.umid == w.umid;
+                return item.umid.as_ref().zip(w.umid.as_ref()).is_some_and(|(a,b)| a.eq_ignore_ascii_case(b));
             }
             if item.umid.is_none() && w.umid.is_some() && w.relaunch.is_some() { return false; }
 

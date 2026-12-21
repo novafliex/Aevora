@@ -189,3 +189,9 @@ body {
     pointer-events: none;
   }
 }
+
+/* The V2 horizontal rail owns scrolling. The capsule and music controls stay in place. */
+.taskbar.horizontal .weg-items-container.capacity-layout {
+  max-width:calc(100vw - 2 * var(--config-margin));
+  overflow:hidden;
+}

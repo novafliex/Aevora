@@ -1,0 +1,226 @@
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  import { t } from "../i18n/index.ts";
+  import type { SwItem } from "../types.ts";
+  import { dockCapacity } from "../state/capacity.svelte.ts";
+  import { settingsState } from "../state/settings.svelte.ts";
+  import { dismissPreviewWidget } from "../previewWidget.ts";
+  import { dockIsDragging } from "../state/hidden.svelte.ts";
+  import { ARROW_WIDTH, planDockCapacity } from "../appManagement/capacity.ts";
+  import DraggableItem from "./DraggableItem.svelte";
+  import WegItemSwitch from "./WegItemSwitch.svelte";
+
+  let { items, mediaItems, itemIndexById, mediaExpected }: {
+    items: SwItem[];
+    mediaItems: SwItem[];
+    itemIndexById: Map<string, number>;
+    mediaExpected: boolean;
+  } = $props();
+
+  let width = $state(window.innerWidth);
+  let viewport: HTMLDivElement;
+  let track: HTMLDivElement;
+  let mediaSlot: HTMLDivElement;
+  let mediaPresent = $state<boolean | null>(null);
+  let scrollLeft = $state(0);
+  let maxScroll = $state(0);
+  let measuring = false;
+  let wheelScrolling = $state(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const mediaVisible = $derived(mediaItems.length > 0 && (mediaPresent ?? mediaExpected));
+  const plan = $derived(planDockCapacity({
+    screenWidth: width, percent: dockCapacity.percent, itemCount: items.length,
+    margin: settingsState.value.margin, padding: settingsState.value.padding,
+    gap: settingsState.value.spaceBetweenItems, preferredSize: settingsState.value.size,
+    mediaVisible,
+  }));
+  const overflowing = $derived(plan.overflowing || maxScroll > 1);
+  const viewportWidth = $derived(overflowing ? Math.min(plan.viewportWidth, Math.max(0, plan.contentWidth - plan.mediaWidth - plan.mediaGap - 2 * ARROW_WIDTH)) : plan.viewportWidth);
+  const leftAvailable = $derived(overflowing && scrollLeft > 1);
+  const rightAvailable = $derived(overflowing && scrollLeft < maxScroll - 1);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function readScroll() {
+    if (!viewport) return;
+    scrollLeft = viewport.scrollLeft;
+    maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+  }
+
+  function updateMetrics() {
+    if (measuring) return;
+    measuring = true;
+    void tick().then(() => {
+      measuring = false;
+      if (mediaSlot?.isConnected) mediaPresent = !!mediaSlot.querySelector(".music-capsule:not(.music-empty)");
+      readScroll();
+      markPartialItems();
+    });
+  }
+
+  function afterScroll() {
+    readScroll();
+    if (track) track.querySelectorAll(".capacity-clipped").forEach(item => item.classList.remove("capacity-clipped"));
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      wheelScrolling = false;
+      if (viewport) delete viewport.dataset.scrolling;
+      if (!viewport || dockIsDragging.value) return;
+      snap();
+    }, 140);
+  }
+
+  function offsets(): number[] {
+    if (!track || !viewport) return [0];
+    const origin = track.getBoundingClientRect().left;
+    return [...new Set([0, ...Array.from(track.children, child =>
+      Math.max(0, Math.min(maxScroll, Math.round(child.getBoundingClientRect().left - origin)))), maxScroll])].sort((a,b) => a-b);
+  }
+
+  function markPartialItems() {
+    if (!viewport || !track || dockIsDragging.value) return;
+    const box = viewport.getBoundingClientRect();
+    for (const item of Array.from(track.children) as HTMLElement[]) {
+      const rect = item.getBoundingClientRect();
+      item.classList.toggle("capacity-clipped", rect.left < box.left - 1 || (rect.right > box.right + 1 && rect.width <= box.width));
+    }
+  }
+
+  function snap() {
+    if (!viewport) return;
+    const current = viewport.scrollLeft;
+    const target = offsets().reduce((best, value) => Math.abs(value-current) < Math.abs(best-current) ? value : best, 0);
+    markPartialItems();
+    if (Math.abs(target - viewport.scrollLeft) > 1) viewport.scrollTo({ left: target, behavior: reduceMotion.matches ? "instant" : "smooth" });
+  }
+
+  function scrollToStep(direction: number) {
+    if (!viewport) return;
+    dismissPreviewWidget();
+    const current = viewport.scrollLeft;
+    const positions = offsets();
+    const target = direction > 0 ? (positions.find(x=>x > current+1) ?? maxScroll) : (positions.findLast(x=>x < current-1) ?? 0);
+    viewport.scrollTo({ left: target, behavior: reduceMotion.matches ? "instant" : "smooth" });
+  }
+
+  function onWheel(e: WheelEvent) {
+    if (!viewport || !overflowing || e.ctrlKey || dockIsDragging.value) return;
+    const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    const delta = horizontal ? e.deltaX : e.deltaY;
+    if (!delta) return;
+    e.preventDefault();
+    if (!wheelScrolling) dismissPreviewWidget();
+    wheelScrolling = true;
+    // Disable CSS snapping during a continuous trackpad gesture. Snap once at rest.
+    viewport.dataset.scrolling = "true";
+    const pixels = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? delta * 16
+      : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? delta * viewport.clientWidth : delta;
+    viewport.scrollBy({ left: pixels, behavior: "instant" });
+    afterScroll();
+  }
+
+  onMount(() => {
+    const observer = new ResizeObserver(updateMetrics);
+    observer.observe(viewport);
+    observer.observe(track);
+    if (mediaSlot) observer.observe(mediaSlot);
+    const mediaObserver = new MutationObserver(updateMetrics);
+    if (mediaSlot) mediaObserver.observe(mediaSlot, {childList:true, subtree:true, attributes:true, attributeFilter:["class"]});
+    updateMetrics();
+    const off = (event: WheelEvent) => onWheel(event);
+    viewport.addEventListener("wheel", off, { passive: false });
+    return () => {
+      observer.disconnect();
+      mediaObserver.disconnect();
+      viewport.removeEventListener("wheel", off);
+      clearTimeout(timer);
+    };
+  });
+  $effect(() => {
+    viewportWidth; items.length; mediaItems.length; dockIsDragging.value;
+    updateMetrics();
+  });
+</script>
+
+<svelte:window bind:innerWidth={width} />
+<div class="dock-capacity" style:--dock-capacity-gap="{plan.mediaGap}px"
+  style:--dock-media-width="{plan.mediaWidth}px"
+  style:--dock-arrow-width="{ARROW_WIDTH}px" data-overflow={overflowing}>
+    <div class="dock-apps" class:empty={items.length === 0} style:--config-item-size="{plan.itemSize}px">
+      {#if overflowing}
+        <button class="capacity-arrow" class:unavailable={!leftAvailable} disabled={!leftAvailable}
+          aria-label={$t("weg.scroll_left")} title={$t("weg.scroll_left")} onclick={() => scrollToStep(-1)}
+          oncontextmenu={(e) => e.stopPropagation()}>‹</button>
+      {/if}
+      <div class="dock-app-viewport" bind:this={viewport} style:width="{viewportWidth}px"
+        data-scrolling={wheelScrolling} onscroll={afterScroll} role="group" aria-label={$t("weg.applications")}>
+        <div class="dock-app-track" bind:this={track}>
+          {#each items as item (item.id)}
+            <DraggableItem {item} index={itemIndexById.get(item.id) ?? 0}>
+              <WegItemSwitch {item} />
+            </DraggableItem>
+          {/each}
+        </div>
+      </div>
+      {#if overflowing}
+        <button class="capacity-arrow" class:unavailable={!rightAvailable} disabled={!rightAvailable}
+          aria-label={$t("weg.scroll_right")} title={$t("weg.scroll_right")} onclick={() => scrollToStep(1)}
+          oncontextmenu={(e) => e.stopPropagation()}>›</button>
+      {/if}
+    </div>
+  <div class="dock-capacity-media" bind:this={mediaSlot} data-compact={plan.mediaWidth < 370} data-tiny={plan.mediaWidth < 160}>
+    {#each mediaItems as item (item.id)}
+      <DraggableItem {item} index={itemIndexById.get(item.id) ?? 0}><WegItemSwitch {item} /></DraggableItem>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .dock-capacity { display:flex; align-items:center; gap:var(--dock-capacity-gap); width:max-content; }
+  .dock-apps { display:flex; align-items:center; flex:none; }
+  .dock-app-viewport {
+    overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+    scroll-snap-type:x mandatory; flex:none; padding-block:6px;
+    margin-block:-6px; outline:none;
+  }
+  .dock-apps.empty { display:none; }
+  .dock-app-viewport[data-scrolling="true"] { scroll-snap-type:none; }
+  .dock-app-track {
+    width:max-content; display:flex; align-items:center; gap:var(--config-space-between-items);
+  }
+  .dock-app-track :global(.weg-item-drag-container) {
+    flex:none; min-width:var(--config-item-size); scroll-snap-align:start;
+  }
+  .dock-app-track :global(.capacity-clipped) { visibility:hidden; pointer-events:none; }
+  .dock-app-track :global(.weg-separator) { width:1px; }
+  .capacity-arrow {
+    width:var(--dock-arrow-width); height:32px; flex:none; padding:0;
+    border:0; border-radius:9px; background:transparent; color:var(--fliex-dock-foreground,#fff);
+    font:400 25px/1 "Segoe UI",sans-serif; cursor:pointer;
+    display:grid; place-items:center;
+  }
+  .capacity-arrow:hover { background:#ffffff15; }
+  .capacity-arrow.unavailable { visibility:hidden; pointer-events:none; }
+  .dock-capacity-media { flex:none; display:flex; align-items:center; }
+  .dock-capacity-media:not(:has(.music-capsule:not(.music-empty))) { display:none; }
+  :global(.taskbar) .dock-capacity-media :global(.music-capsule) {
+    box-sizing:border-box; width:var(--dock-media-width)!important;
+    min-width:0!important; max-width:var(--dock-media-width)!important;
+    height:var(--config-item-size);
+  }
+  :global(.taskbar) .dock-capacity-media[data-compact="true"] :global(.music-capsule) {
+    gap:4px!important; padding:0 3px 0 7px; 
+  }
+  :global(.taskbar) .dock-capacity-media[data-compact="true"] :global(.music-cover) { width:30px!important; height:30px!important; }
+  :global(.taskbar) .dock-capacity-media[data-compact="true"] :global(.music-info) { gap:5px; }
+  :global(.taskbar) .dock-capacity-media[data-compact="true"] :global(.music-time) { display:none; }
+  :global(.taskbar) .dock-capacity-media[data-compact="true"] :global(.music-controls button),
+  :global(.taskbar) .dock-capacity-media[data-compact="true"] :global(.music-details) { width:28px!important; height:32px!important; }
+  :global(.taskbar) .dock-capacity-media[data-tiny="true"] :global(.music-info),
+  :global(.taskbar) .dock-capacity-media[data-tiny="true"] :global(.music-progress) { display:none; }
+  :global(.taskbar) .dock-capacity-media[data-tiny="true"] :global(.music-controls button),
+  :global(.taskbar) .dock-capacity-media[data-tiny="true"] :global(.music-details) { width:24px!important; }
+  :global(.taskbar) .dock-capacity-media[data-compact="true"] :global(.music-progress) {
+    left:42px!important; right:119px!important; width:calc(100% - 161px)!important;
+  }
+</style>

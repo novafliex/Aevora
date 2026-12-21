@@ -7,7 +7,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { BackgroundByLayers } from "libs/ui/svelte/components/BackgroundByLayers";
   import { t } from "../i18n/index.ts";
-  import { dockState, listToGroups } from "../state/items.svelte.ts";
+  import { dockState, listToGroups, HARDCODED_SEPARATOR_LEFT, HARDCODED_SEPARATOR_RIGHT } from "../state/items.svelte.ts";
   import { interactables, focused, players } from "../state/getters.svelte.ts";
   import { settingsState } from "../state/settings.svelte.ts";
   import { systemState } from "../state/system.svelte.ts";
@@ -18,6 +18,7 @@
   import { createDragDropManager } from "libs/ui/dnd.ts";
   import { basename, chooseSource, loadPrefs, preferenceEvent, type MusicPrefs } from "libs/ui/music/policy";
   import type { SwItem } from "../types.ts";
+  import DockCapacity from "./DockCapacity.svelte";
   import DockItemsGroup from "./DockItemsGroup.svelte";
   import WegItemSwitch from "./WegItemSwitch.svelte";
 
@@ -68,6 +69,11 @@
     right: groupedItems.right.filter(isItemVisible),
   }));
 
+  const flatVisibleItems = $derived([...visibleGroupedItems.left, ...visibleGroupedItems.center, ...visibleGroupedItems.right]);
+  const horizontallyScrollableItems = $derived(flatVisibleItems.filter(item =>
+    item.type !== "Media" && item.id !== HARDCODED_SEPARATOR_LEFT.id && item.id !== HARDCODED_SEPARATOR_RIGHT.id));
+  const mediaItems = $derived(flatVisibleItems.filter(item => item.type === "Media"));
+  const mediaExpected = $derived(!!chooseSource(players.value, musicPrefs));
   const isEmpty = $derived(
     [
       ...visibleGroupedItems.left,
@@ -111,7 +117,7 @@
   role="toolbar"
   tabindex="0"
   data-has-margin={!!settings?.margin}
-  data-size={settings?.mode === SeelenWegMode.FullWidth ? "full-width" : "min-content"}
+  data-size={!isHorizontal && settings?.mode === SeelenWegMode.FullWidth ? "full-width" : "min-content"}
   class="taskbar {settingsState.position.toLowerCase()}"
   data-app-overlap={applicationMaterial}
   class:horizontal={isHorizontal}
@@ -120,13 +126,16 @@
   oncontextmenu={onContextMenu}
 >
   <BackgroundByLayers />
-  <div class="weg-items-container">
+  <div class="weg-items-container" class:capacity-layout={isHorizontal}>
     <DragDropProvider
       {manager}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
     >
+      {#if isHorizontal && !isEmpty}
+        <DockCapacity items={horizontallyScrollableItems} {mediaItems} {itemIndexById} {mediaExpected} />
+      {:else}
       <div class="weg-items">
         {#if isEmpty}
           <span class="weg-empty-state-label">{$t("weg.empty")}</span>
@@ -136,6 +145,7 @@
           <DockItemsGroup id="right" items={visibleGroupedItems.right} {itemIndexById} />
         {/if}
       </div>
+      {/if}
 
       <DragOverlay>
         {#snippet children(source)}

@@ -41,7 +41,7 @@ const fileName = (path: string) => normalized(path).split("/").at(-1) || "";
 /** Keys of a dock item. `startMenu` lets shortcuts be resolved to the executable they launch. */
 export function itemKeys(item: AppOrFileWegItem, startMenu: readonly StartMenuItem[] = []): Set<string> {
   const keys = new Set<string>();
-  if (item.umid) keys.add(`id:${item.umid}`);
+  if (item.umid) keys.add(`id:${item.umid.toLowerCase()}`);
   const executable = executableOfItem(item);
   if (executable) keys.add(`exe:${executable}`);
 
@@ -52,17 +52,17 @@ export function itemKeys(item: AppOrFileWegItem, startMenu: readonly StartMenuIt
   const path = normalized(item.path);
   for (const entry of startMenu) {
     const sameEntry =
-      (!!item.umid && entry.umid === item.umid) || (!!path && normalized(entry.path) === path);
+      (!!item.umid && entry.umid?.toLowerCase() === item.umid.toLowerCase()) || (!!path && normalized(entry.path) === path);
     if (!sameEntry) continue;
     if (entry.target) keys.add(`exe:${normalized(entry.target)}`);
-    if (entry.umid) keys.add(`id:${entry.umid}`);
+    if (entry.umid) keys.add(`id:${entry.umid.toLowerCase()}`);
   }
   return keys;
 }
 
 export function windowKeys(window: UserAppWindow): Set<string> {
   const keys = new Set<string>();
-  if (window.umid) keys.add(`id:${window.umid}`);
+  if (window.umid) keys.add(`id:${window.umid.toLowerCase()}`);
   const executable = executableOfWindow(window);
   if (executable) {
     keys.add(`exe:${executable}`);
@@ -94,7 +94,7 @@ export function isWindowOfItem(
   const windowExe = executableOfWindow(window);
 
   if (item.umid && window.umid) {
-    return item.umid === window.umid;
+    return item.umid.toLowerCase() === window.umid.toLowerCase();
   }
 
   // Different ids only when the window explicitly declared another application.
@@ -113,7 +113,7 @@ export function isSameAppItem(
   b: AppOrFileWegItem,
   startMenu: readonly StartMenuItem[] = [],
 ): boolean {
-  if (a.umid && b.umid) return a.umid === b.umid;
+  if (a.umid && b.umid) return a.umid.toLowerCase() === b.umid.toLowerCase();
   const aExe = executableOfItem(a);
   const bExe = executableOfItem(b);
   if (aExe && bExe && aExe === bExe) return true;

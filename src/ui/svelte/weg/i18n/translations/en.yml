@@ -46,6 +46,7 @@ show_desktop:
 start:
   label: Start Menu
 taskbar_menu:
+  maximum_width: Maximum Dock width
   add_file: Pin Custom File
   add_separator: Add Separator
   media: Media Player
@@ -57,4 +58,7 @@ trash_bin:
   item_count: '{{0}} items'
   label: Recycle Bin
 weg:
+  scroll_left: Scroll applications left
+  scroll_right: Scroll applications right
+  applications: Dock applications
   empty: No items to show

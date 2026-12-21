@@ -54,7 +54,8 @@
   }
   function onPointerEnter(e: PointerEvent) {
     cancelHover();
-    if (e.pointerType !== "mouse" || windows.length === 0 || e.buttons !== 0) return;
+    if (e.pointerType !== "mouse" || windows.length === 0 || e.buttons !== 0
+      || itemEl?.closest(".dock-app-viewport[data-scrolling=true]")) return;
     hoverTimer = setTimeout(() => {
       if (itemEl && windows.length > 0) triggerPreviewWidget(itemEl, windows, true).catch(console.error);
     }, hoverPreviewDelay());

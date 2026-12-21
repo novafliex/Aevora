@@ -1,12 +1,18 @@
 import { SeelenWegSide } from "@seelen-ui/lib/types";
 import { currentMonitorId, monitors, mousePos } from "./getters.svelte.ts";
 
+// Monitor-change events can briefly arrive before the old pod is removed. Preserve
+// its last physical geometry instead of throwing or moving it onto another screen.
+let lastMonitor: (typeof monitors.value)[number] | undefined;
 const _currentMonitor = $derived.by(() => {
   const monitor = monitors.value.find((m) => m.id === currentMonitorId);
-  if (!monitor) {
-    throw new Error("Current monitor not found");
+  if (monitor) {
+    lastMonitor = monitor;
+    return monitor;
   }
-  return monitor;
+  const fallback = lastMonitor ?? monitors.value.find(m=>m.isPrimary) ?? monitors.value[0];
+  if (!fallback) throw new Error("No monitor geometry available");
+  return fallback;
 });
 
 const THRESHOLD = 2;

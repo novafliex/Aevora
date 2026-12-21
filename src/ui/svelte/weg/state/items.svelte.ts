@@ -4,9 +4,10 @@ import { debounce } from "lodash";
 import { emit, listen } from "@tauri-apps/api/event";
 import type { AppOrFileWegItem, SeparatorWegItem } from "../types.ts";
 import { getStartMenuItems } from "../appManagement/startMenu.ts";
-import { isSameAppItem } from "../appManagement/appIdentity.ts";
+import { isSameAppItem, isWindowOfItem } from "../appManagement/appIdentity.ts";
+import { reconcileDockItems } from "../appManagement/lifecycle.ts";
 import { isRunningInTray } from "./tray.svelte.ts";
-import { getWindowsForItem, interactables } from "./windows.svelte.ts";
+import { interactables } from "./windows.svelte.ts";
 import { plugins, wegItems } from "./getters.svelte.ts";
 import { isHorizontalDock } from "./settings.svelte.ts";
 import { stableUUID } from "libs/ui/utils.ts";
@@ -284,74 +285,32 @@ $effect.root(() => {
   });
 });
 
+// Native window/tray events are already reactive. Reconcile one snapshot per event,
+// retaining object identity when no app was added, removed, or regrouped.
 $effect.root(() => {
   $effect(() => {
     const windows = interactables.value;
     const state = _dockState;
-
-    const appOrFileItems = state.items.filter(
-      (item): item is AppOrFileWegItem => item.type === "AppOrFile",
-    );
-
-    const isCoveredBy = (item: AppOrFileWegItem, other: AppOrFileWegItem) => {
-      const own = getWindowsForItem(item, windows);
-      return own.length > 0 && own.every((w) => getWindowsForItem(other, windows).includes(w));
-    };
-
-    // A temporary item is dropped when its application is gone, or when a pinned item already
-    // represents the same application (so a running app never shows two icons).
-    const itemsToRemove = new Set(
-      appOrFileItems
-        .filter(
-          (item) =>
-            !item.pinned &&
-            (getWindowsForItem(item, windows).length === 0
-              ? !isRunningInTray(item, startMenuItems) || appOrFileItems.some(other => other.pinned && other.id !== item.id && isSameAppOrFile(other, item, startMenuItems))
-              : appOrFileItems.some((other) => other.id !== item.id && other.pinned && isCoveredBy(item, other))),
-        )
-        .map((item) => item.id),
-    );
-
-    const remainingItems = appOrFileItems.filter((item) => !itemsToRemove.has(item.id));
-    const uncoveredWindows = windows.filter(
-      (w) => !remainingItems.some((item) => getWindowsForItem(item, [w]).length > 0),
-    );
-
-    const seen = new Set<string>();
-    const newItems: AppOrFileWegItem[] = [];
-
-    for (const w of uncoveredWindows) {
-      // Every window of one application must land on the same new item, whatever app id each
-      // window reports (multi-process applications like WeChat report different ids per window).
-      if (newItems.some((item) => getWindowsForItem(item, [w]).length > 0)) continue;
-      const key = w.umid ?? w.process.path?.toString();
-      if (!key) continue;
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      newItems.push({
-        id: stableUUID(key),
-        type: "AppOrFile",
-        displayName: w.appName,
-        umid: w.umid ?? null,
-        path: w.process.path?.toString() ?? "",
-        pinned: false,
-        preventPinning: w.preventPinning,
-        relaunch: w.relaunch ?? null,
-      });
-    }
-
-    if (itemsToRemove.size === 0 && newItems.length === 0) return;
-
-    const filteredItems = state.items.filter((item) => !itemsToRemove.has(item.id));
-    const separatorRightIdx = filteredItems.findIndex((i) => i.id === HARDCODED_SEPARATOR_RIGHT.id);
-    _dockState = {
-      ...state,
-      items: [
-        ...filteredItems.slice(0, separatorRightIdx),
-        ...newItems,
-        ...filteredItems.slice(separatorRightIdx),
-      ],
-    };
+    const next = reconcileDockItems(state.items, windows, {
+      matches: (item, window) => isWindowOfItem(item, window, startMenuItems),
+      sameApplication: (a,b) => isSameAppOrFile(a,b,startMenuItems),
+      isInTray: item => isRunningInTray(item,startMenuItems),
+      insertionBoundary: HARDCODED_SEPARATOR_RIGHT.id,
+      createItem: window => {
+        const key = window.umid ?? window.process.path?.toString();
+        if (!key) return undefined;
+        return {
+          id: stableUUID(key.toLowerCase().replaceAll("\\", "/")),
+          type: "AppOrFile",
+          displayName: window.appName,
+          umid: window.umid ?? null,
+          path: window.process.path?.toString() ?? "",
+          pinned: false,
+          preventPinning: window.preventPinning,
+          relaunch: window.relaunch ?? null,
+        };
+      },
+    });
+    if (next !== state.items) _dockState = { ...state, items: next };
   });
 });
