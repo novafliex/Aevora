@@ -300,54 +300,28 @@ pub fn lock_rasterization_scale_to_one(webview: &tauri::WebviewWindow) -> Result
     Ok(())
 }
 
-/// Forces the WebView2 renderer to react as if the OS was under memory pressure,
-/// via the same CDP call DevTools issues internally. Unlike `window.gc()`, this
-/// actually makes V8/Blink release freed pages back to the OS, because real pressure
-/// almost never reaches an individual background widget when the system overall has
-/// plenty of RAM free.
-pub fn simulate_memory_pressure(webview: &tauri::WebviewWindow) {
-    if webview.is_focused().unwrap_or(false) {
-        return;
-    }
-
-    webview
-        .with_webview(|platform_webview| {
-            let controller = platform_webview.controller();
-            let core_webview = match unsafe { controller.CoreWebView2() } {
-                Ok(core_webview) => core_webview,
-                Err(err) => {
-                    log::warn!("Failed to get ICoreWebView2 for memory pressure simulation: {err}");
-                    return;
-                }
-            };
-
-            // Can't use our own `WindowsString` here: webview2-com pins its own `windows`
-            // crate version (0.61) which is semver-incompatible with the one this project
-            // depends on directly (0.62.2), so their `PCWSTR` types don't unify. Must go
-            // through webview2-com's own string helper, built against its own `windows`.
-            let result =
-                webview2_com::CallDevToolsProtocolMethodCompletedHandler::wait_for_async_operation(
-                    Box::new(move |handler| unsafe {
-                        let method = webview2_com::CoTaskMemPWSTR::from(
-                            "Memory.simulatePressureNotification",
-                        );
-                        let params = webview2_com::CoTaskMemPWSTR::from(r#"{"level":"critical"}"#);
-                        core_webview
-                            .CallDevToolsProtocolMethod(
-                                *method.as_ref().as_pcwstr(),
-                                *params.as_ref().as_pcwstr(),
-                                &handler,
-                            )
-                            .map_err(webview2_com::Error::WindowsError)
-                    }),
-                    Box::new(|error_code, _result| error_code),
-                );
-
-            if let Err(err) = result {
-                log::warn!("Memory.simulatePressureNotification failed: {err:?}");
-            }
-        })
-        .log_error();
+/// Use WebView2's supported memory policy for inactive, non-critical widgets.
+pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        ICoreWebView2_19,
+    };
+    use windows_core::Interface;
+    webview.with_webview(move |platform_webview| {
+        let result = (|| unsafe {
+            let core = platform_webview.controller().CoreWebView2()?;
+            let core = core.cast::<ICoreWebView2_19>()?;
+            core.SetMemoryUsageTargetLevel(if low {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+            } else {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+            })
+        })();
+        if let Err(err) = result {
+            log::debug!("WebView2 memory target unavailable: {err:?}");
+        }
+    }).log_error();
 }
 
 // SAFETY: HWND in windows 0.61 (tauri) and 0.62 (ours) share the same memory layout

@@ -1,7 +1,7 @@
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicU8, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::{
     app::get_app_handle,
     get_tokio_handle,
+    platform::hook::{HookManager, WindowEvent},
     resources::RESOURCES,
     state::FULL_STATE,
     system_modules::monitors::MonitorManager,
@@ -42,11 +43,6 @@ const LIVENESS_PROVE_MAX_RETRIES: u8 = 5;
 const LIVENESS_MOUNT_GRACE_PERIOD: Duration = Duration::from_secs(60);
 // Grace period after session resume or soft_restart to let the webview finish reloading.
 const LIVENESS_RELOAD_GRACE_PERIOD: Duration = Duration::from_secs(10);
-// Widgets sit occluded/background almost all the time, so the OS never signals real
-// memory pressure to their renderer and the JS heap balloons unchecked. Simulating it
-// periodically forces WebView2 to actually release freed pages back to the OS.
-const MEMORY_PRESSURE_INTERVAL: Duration = Duration::from_secs(30);
-
 /// Identifies a pod among the ones that shared its label over time.
 static NEXT_POD_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -181,7 +177,7 @@ pub struct WidgetPod {
 
     live: Arc<tokio::sync::Notify>,
     liveness_prove_handle: Option<tokio::task::JoinHandle<()>>,
-    memory_pressure_handle: Option<tokio::task::JoinHandle<()>>,
+    memory_visibility_subscription: Option<String>,
     retries: Arc<AtomicU8>,
 }
 
@@ -200,7 +196,7 @@ impl WidgetPod {
             owner_hwnd,
             live: Arc::new(tokio::sync::Notify::new()),
             liveness_prove_handle: None,
-            memory_pressure_handle: None,
+            memory_visibility_subscription: None,
             retries: Arc::new(AtomicU8::new(0)),
         }
     }
@@ -264,24 +260,37 @@ impl WidgetPod {
             notify_widget_statuses_change();
         }
         self.start_liveness_prove();
-        self.start_memory_pressure_simulation();
+        self.track_idle_memory();
         self.is_ready()
     }
 
-    fn start_memory_pressure_simulation(&mut self) {
-        let Some(window) = &self.window else {
+    /// Keep frequently accessed desktop widgets responsive. Other hidden widgets
+    /// can ask WebView2 to use less memory without suspending their scripts.
+    fn track_idle_memory(&mut self) {
+        let widget_id = self.label.widget_id.as_str();
+        if !widget_id.starts_with("@seelen/")
+            || matches!(widget_id, "@seelen/weg" | "@seelen/fancy-toolbar" | "@seelen/flyouts"
+                | "@seelen/task-switcher" | "@seelen/window-manager" | "@seelen/wallpaper-manager")
+        {
             return;
-        };
+        }
+        let Some(window) = &self.window else { return };
+        let Some(hwnd) = self.hwnd() else { return };
         let webview = window.handle();
-
-        let handle = get_tokio_handle().spawn(async move {
-            loop {
-                tokio::time::sleep(MEMORY_PRESSURE_INTERVAL).await;
-                webview::simulate_memory_pressure(&webview);
+        let initial_low = !webview.is_visible().unwrap_or(true);
+        let low = AtomicBool::new(initial_low);
+        webview::set_idle_memory_target(&webview, initial_low);
+        self.memory_visibility_subscription = Some(HookManager::subscribe(move |(event, origin)| {
+            if origin.handle() != hwnd
+                || !matches!(event, WindowEvent::Shown | WindowEvent::Hidden | WindowEvent::Foregrounded)
+            {
+                return;
             }
-        });
-
-        self.memory_pressure_handle = Some(handle);
+            let next = !origin.is_visible();
+            if low.swap(next, Ordering::AcqRel) != next {
+                webview::set_idle_memory_target(&webview, next);
+            }
+        }));
     }
 
     fn start_liveness_prove(&mut self) {
@@ -374,8 +383,8 @@ impl Drop for WidgetPod {
         if let Some(handle) = self.liveness_prove_handle.take() {
             handle.abort();
         }
-        if let Some(handle) = self.memory_pressure_handle.take() {
-            handle.abort();
+        if let Some(id) = self.memory_visibility_subscription.take() {
+            HookManager::unsubscribe(&id);
         }
     }
 }

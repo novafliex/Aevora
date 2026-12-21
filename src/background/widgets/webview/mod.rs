@@ -175,9 +175,9 @@ pub fn lock_rasterization_scale_to_one(webview: &tauri::WebviewWindow) -> Result
     imp::lock_rasterization_scale_to_one(webview)
 }
 
-/// Makes the webview release the memory it is not using, as if the OS was under memory pressure.
-pub fn simulate_memory_pressure(webview: &tauri::WebviewWindow) {
-    imp::simulate_memory_pressure(webview)
+/// Ask the runtime to manage idle memory without suspending scripts.
+pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: bool) {
+    imp::set_idle_memory_target(webview, low)
 }
 
 impl Drop for WidgetWebview {
