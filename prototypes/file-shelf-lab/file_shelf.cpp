@@ -487,10 +487,57 @@ bool selfTest(const std::vector<std::wstring>& fixturePaths) {
     return ok;
 }
 
+bool shellCopyTest(const std::wstring& destination, const std::vector<std::wstring>& paths) {
+    // The test accepts only explicit, small fixture files, never a user directory
+    // or the sparse stress fixture. The production drag path has no file-size limit.
+    if (paths.empty() || paths.size() > 8) return false;
+    for (const auto& path : paths) {
+        WIN32_FILE_ATTRIBUTE_DATA info{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info) ||
+            (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || info.nFileSizeHigh || info.nFileSizeLow > 1024 * 1024) return false;
+    }
+    printf("stage: create target shell item\n"); fflush(stdout);
+    IShellItem* folder = nullptr;
+    HRESULT hr = SHCreateItemFromParsingName(destination.c_str(), nullptr, IID_PPV_ARGS(&folder));
+    if (FAILED(hr)) { printf("Shell folder creation failed 0x%08lx\n", hr); return false; }
+    printf("stage: bind folder drop handler\n"); fflush(stdout);
+    IDropTarget* target = nullptr;
+    hr = folder->BindToHandler(nullptr, BHID_SFUIObject, IID_PPV_ARGS(&target));
+    folder->Release();
+    if (FAILED(hr)) { printf("Shell drop target unavailable 0x%08lx\n", hr); return false; }
+    IDataObject* data = nullptr;
+    hr = createFileObject(paths, &data);
+    if (FAILED(hr)) { target->Release(); return false; }
+    printf("stage: enter folder drop handler\n"); fflush(stdout);
+    DWORD effect = DROPEFFECT_COPY;
+    hr = target->DragEnter(data, MK_CONTROL, {}, &effect);
+    if (SUCCEEDED(hr) && effect == DROPEFFECT_COPY) {
+        effect = DROPEFFECT_COPY;
+        hr = target->DragOver(MK_CONTROL, {}, &effect);
+    }
+    if (SUCCEEDED(hr) && effect == DROPEFFECT_COPY) {
+        effect = DROPEFFECT_COPY;
+        printf("stage: perform folder drop\n"); fflush(stdout);
+        hr = target->Drop(data, MK_CONTROL, {}, &effect);
+    } else {
+        target->DragLeave();
+    }
+    data->Release();
+    target->Release();
+    printf("Shell IDropTarget result=0x%08lx effect=%lu\n", hr, effect);
+    return SUCCEEDED(hr) && effect == DROPEFFECT_COPY;
+}
 int wmain(int argc, wchar_t** argv) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     HRESULT ole = OleInitialize(nullptr);
     if (FAILED(ole)) return 1;
+    if (argc >= 4 && wcscmp(argv[1], L"--shell-copy-test") == 0) {
+        std::vector<std::wstring> paths;
+        for (int i = 3; i < argc; ++i) paths.emplace_back(argv[i]);
+        bool ok = shellCopyTest(argv[2], paths);
+        OleUninitialize();
+        return ok ? 0 : 6;
+    }
     if (argc >= 2 && wcscmp(argv[1], L"--self-test") == 0) {
         if (argc != 2 && argc != 6) { OleUninitialize(); return 5; }
         std::vector<std::wstring> fixtures;
@@ -536,6 +583,8 @@ int wmain(int argc, wchar_t** argv) {
     OleUninitialize();
     return 0;
 }
+
+
 
 
 

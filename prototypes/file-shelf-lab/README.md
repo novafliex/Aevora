@@ -34,3 +34,11 @@ The sampler includes this process and its descendants, alongside the full Aevora
 ## Boundary
 
 The lab owns no installed component, startup entry, service, hook, timer or user-configuration file. It is closed when testing ends. The single session is held in memory and contains only path references. It validates COM data exchange and resource lower bounds. Persistent groups, native visual parity, a shared renderer, keyboard shortcut, shake detection, drag into external application matrices, system sleep, accessibility polish, and full DIY integration remain production implementation and acceptance work.
+
+## Direct Shell target diagnostic
+
+```powershell
+.\test-shell-target.ps1 -OutputDirectory .\build\diagnostics
+```
+
+This creates two small disposable fixture files from separate directories and uses the real filesystem folder handler. The harness terminates only its own diagnostic process if it fails to return in 15 seconds and checks file hashes afterward. This direct-callback experiment is separate from the interactive OLE message loop. On the initial machine it timed out inside the folder's Drop callback; no copy was observed. Therefore external Explorer/browser/Office drag compatibility is still an acceptance item.
