@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="src/static/icons/app/icon.svg" width="96" alt="Aevora" />
 
@@ -115,7 +115,7 @@ npm ci
 3. `node build-custom.mjs` 使用 esbuild 构建 `weg`、`media-popup`、`context-menu`、`fancy-toolbar` 四个自定义 Svelte 组件到 `dist-custom/`；
 4. 将 `dist-custom/<name>/index.*` 覆盖进 `dist/svelte/<name>/`，并同步 `zh-CN`、`en` 组件翻译与设置页翻译目录；
 5. 自动检测 `..\toolchain\rust-toolchain` 并设置 `RUSTUP_HOME` / `CARGO_HOME`（也兼容 PATH 中已有的 `cargo.exe`）；
-6. 使用 Cargo Release（`--locked -j 8`）编译 `seelen-ui` 包的全部二进制：`seelen-ui`、`slu`、`slu-service`，启用 `custom-protocol,fliex-local` 特性；并编译 `sluhk`（任务栏守卫 DLL）；
+6. 使用 Cargo Release（`--locked -j 2`，进程为 Idle 优先级以保持桌面流畅）编译 `seelen-ui` 包的全部二进制：`seelen-ui`、`slu`、`slu-service`，启用 `custom-protocol,fliex-local` 特性；并编译 `sluhk`（任务栏守卫 DLL）；
 7. 检查 `target\release\` 下存在 `seelen-ui.exe`、`slu.exe`、`slu-service.exe`、`sluhk.dll`、`SHA256SUMS`、`SHA256SUMS.sig` 与 `static\`。
 
 > `fliex-local` 是本地衍生构建的必需特性：关闭官方更新、签名校验、遥测、账号、云备份、Discord RPC 与资源商店下载。不要用不带 `fliex-local` 的官方默认构建对外分发，否则会使用上游官方更新源/签名校验。
@@ -140,8 +140,8 @@ $env:CARGO_PROFILE_RELEASE_LTO = 'false'
 $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '16'
 $env:CARGO_PROFILE_RELEASE_DEBUG = '0'
 
-cargo build --release --locked -j 8 -p seelen-ui --bins --features custom-protocol,fliex-local
-cargo build --release --locked -j 8 -p sluhk
+cargo build --release --locked -j 2 -p seelen-ui --bins --features custom-protocol,fliex-local
+cargo build --release --locked -j 2 -p sluhk
 ```
 
 说明：

@@ -1,3 +1,4 @@
+﻿param([switch]$SkipUi)
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $workspace = Split-Path $source -Parent
@@ -26,27 +27,31 @@ function Invoke-Logged([string]$label, [scriptblock]$action) {
     }
 }
 
-"=== UI build $(Get-Date -Format o) ===" | Set-Content -Encoding utf8 $log
-Invoke-Logged 'Frontend build' { & npm.cmd run build:ui -- --production }
-Invoke-Logged 'Custom widget build' { & node build-custom.mjs }
+if ($SkipUi -and (Test-Path (Join-Path $source 'dist/svelte')) -and (Test-Path (Join-Path $source 'dist/react/settings'))) {
+    "=== UI build skipped (existing dist) $(Get-Date -Format o) ===" | Add-Content -Encoding utf8 $log
+} else {
+    "=== UI build $(Get-Date -Format o) ===" | Add-Content -Encoding utf8 $log
+    Invoke-Logged 'Frontend build' { & npm.cmd run build:ui -- --production }
+    Invoke-Logged 'Custom widget build' { & node build-custom.mjs }
 
-# Keep the custom widget bundles and every translation catalogue in sync with source.
-foreach ($name in 'weg', 'media-popup', 'context-menu', 'fancy-toolbar') {
-    Copy-Item "dist-custom/$name/index.*" "dist/svelte/$name/" -Force
-    foreach ($l in 'zh-CN', 'en') {
-        $f = "src/ui/svelte/$name/i18n/translations/$l.yml"
-        if (Test-Path $f) {
-            $dest = "dist/svelte/$name/translations"
-            New-Item -ItemType Directory -Force -Path $dest | Out-Null
-            Copy-Item $f (Join-Path $dest "$l.yml") -Force
+    # Keep the custom widget bundles and every translation catalogue in sync with source.
+    foreach ($name in 'weg', 'media-popup', 'context-menu', 'fancy-toolbar') {
+        Copy-Item "dist-custom/$name/index.*" "dist/svelte/$name/" -Force
+        foreach ($l in 'zh-CN', 'en') {
+            $f = "src/ui/svelte/$name/i18n/translations/$l.yml"
+            if (Test-Path $f) {
+                $dest = "dist/svelte/$name/translations"
+                New-Item -ItemType Directory -Force -Path $dest | Out-Null
+                Copy-Item $f (Join-Path $dest "$l.yml") -Force
+            }
         }
     }
-}
-$settingsTrans = Join-Path $source 'src/ui/react/settings/i18n/translations'
-$settingsDest = Join-Path $source 'dist/react/settings/translations'
-if (Test-Path $settingsTrans) {
-    New-Item -ItemType Directory -Force -Path $settingsDest | Out-Null
-    Copy-Item (Join-Path $settingsTrans '*.yml') $settingsDest -Force
+    $settingsTrans = Join-Path $source 'src/ui/react/settings/i18n/translations'
+    $settingsDest = Join-Path $source 'dist/react/settings/translations'
+    if (Test-Path $settingsTrans) {
+        New-Item -ItemType Directory -Force -Path $settingsDest | Out-Null
+        Copy-Item (Join-Path $settingsTrans '*.yml') $settingsDest -Force
+    }
 }
 
 $toolchain = Join-Path $workspace 'toolchain/rust-toolchain'
@@ -67,11 +72,14 @@ if (!$cargo) {
 $env:CARGO_PROFILE_RELEASE_LTO = 'false'
 $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '16'
 $env:CARGO_PROFILE_RELEASE_DEBUG = '0'
+# Run the compiler in the idle priority class so the interactive desktop and
+# foreground apps stay responsive while release artifacts are built.
+(Get-Process -Id $PID).PriorityClass = 'Idle'
 
 "=== Cargo release (seelen-ui, slu, slu-service) $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
-Invoke-Logged 'Cargo build (Aevora binaries)' { & $cargo build --release --locked -j 8 -p seelen-ui --bins --features custom-protocol,fliex-local }
+Invoke-Logged 'Cargo build (Aevora binaries)' { & $cargo build --release --locked -j 2 -p seelen-ui --bins --features custom-protocol,fliex-local }
 "=== Cargo release (sluhk taskbar guard) $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
-Invoke-Logged 'Cargo build (sluhk)' { & $cargo build --release --locked -j 8 -p sluhk }
+Invoke-Logged 'Cargo build (sluhk)' { & $cargo build --release --locked -j 2 -p sluhk }
 
 $outputs = 'seelen-ui.exe', 'slu.exe', 'slu-service.exe', 'sluhk.dll', 'SHA256SUMS', 'SHA256SUMS.sig'
 foreach ($file in $outputs) {
@@ -86,3 +94,4 @@ if (!(Test-Path (Join-Path $source 'target/release/static'))) {
 "=== Build finished $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
 Get-Content $log -Tail 8
 exit 0
+
