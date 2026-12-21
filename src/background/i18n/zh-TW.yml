@@ -37,7 +37,7 @@ runtime:
   outdated_description: Aevora 需要 WebView2 runtime ％{min_version} 或更高的版本。請更新。
 service:
   not_running: 服務尚未執行
-  not_running_description: SEELEN UI服務（SLU服務）是該是應用程式正常運作所需的必要元件。
+  not_running_description: Aevora服務（SLU服務）是該是應用程式正常運作所需的必要元件。
   not_running_ok: 開始服務
 shortcut:
   conflicts:

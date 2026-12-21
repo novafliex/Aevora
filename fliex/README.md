@@ -1,12 +1,12 @@
 ﻿# FLIEX 本地性能版
 
-本地定制版基于 Seelen UI 2.8.13，保留上游 LICENSE。仅供本机部署。不要公开上传本地配置、日志、截图或凭据。
+Aevora 本地性能版基于 Seelen UI 2.8.13 独立衍生，保留上游 LICENSE 与版权声明。源码、构建材料、运行时和备份统一位于 `D:\Software\Aevora`。本地构建产物仅供本机验证，未经用户确认不要部署；不要公开上传配置、日志、截图、个人壁纸、凭据或上游 `.cert` 开发证书。
 
-## 构建
+## 构建与部署
 
-使用本机原有的 work/rust-toolchain、node_modules、上游 dist 和固定运行目录。先确认上游已生成 dist，执行 ./fliex/build.ps1，再核对 ../release.log 的 Finished。脚本使用 Cargo release、custom-protocol 和 fliex-local，将资源清单嵌入本地程序并对静态文件做校验。它没有官方签名，不接收覆盖本地定制的自动更新。原版安装不受影响。辅助服务、CLI 和 DLL 沿用本机原版。需要更新时先建立新恢复点。
+在 `D:\Software\Aevora\source` 执行 `./fliex/build.ps1`：默认以 Idle 最低优先级构建前端与 `seelen-ui`、`slu`、`slu-service`、`sluhk`，启用 `custom-protocol,fliex-local`，日志写入 `D:\Software\Aevora\backup\release.log`；已有最新 `dist` 时可用 `-SkipUi` 仅重编译 Rust。工具链位于工作区 `toolchain/rust-toolchain`，不修改全局环境变量。产物在 `source/target/release/`；不具备官方签名，不接收官方更新。
 
-执行 ./fliex/deploy.ps1 会暂时重启桌面服务，在 D:/Software/Seelen UI-FLIEX 下保留上一版 deploy-backup。核实任务和进程路径、启动日志、实拍后再归档。
+`./fliex/deploy.ps1` 需要管理员权限，仅在用户确认后执行：会备份现有任务 XML 与运行文件到 `D:\Software\Aevora\backup\deploy-backup-*`，将运行文件部署到 `D:\Software\Aevora\runtime` 并把任务 `\Seelen\Seelen UI Service` 的 Action 指向该目录的 `slu-service.exe --startup`（暂不改变应用标识/数据目录），失败时自动回滚。最终打包使用 `fliex/tauri.package.conf.json` 关闭更新产物；验收与只读检查脚本见 `D:\Software\Aevora\tools\acceptance` 与 `docs/aevora-acceptance-plan.md`。
 
 ## 操作
 

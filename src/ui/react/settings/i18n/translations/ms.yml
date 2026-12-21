@@ -30,7 +30,7 @@ apps_configurations:
     Konfigurasi yang dibundel ini tidak dapat diedit dan direka untuk memberi
     anda pengalaman terbaik tanpa penyesuaian. Mereka secara automatik
     mengkonfigurasi aplikasi yang paling biasa untuk anda.
-  bundled_title: Konfigurasi aplikasi dibundel dengan seelen
+  bundled_title: Konfigurasi aplikasi dibundel dengan Aevora
   confirm_delete: Adakah anda pasti mahu memadamkan konfigurasi ini?
   confirm_delete_title: Sahkan padam
   delete: Padam

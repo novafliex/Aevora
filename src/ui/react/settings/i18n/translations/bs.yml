@@ -30,7 +30,7 @@ apps_configurations:
     Ove uleteljene konfiguracije nisu uređivanje i dizajnirane su da vam pruže
     najbolje iskustvo bez prilagodbe. Oni automatski konfiguriraju najčešće
     aplikacije za vas.
-  bundled_title: Konfiguracija aplikacija paketa sa seelen
+  bundled_title: Konfiguracija aplikacija paketa sa Aevora
   confirm_delete: Jeste li sigurni da želite izbrisati ovu konfiguraciju / s?
   confirm_delete_title: Potvrdite Izbriši
   delete: Izbrisati
@@ -279,7 +279,7 @@ shortcuts:
   enable: Omogući ugrađene sistem prečaca
   enable_tooltip: >-
     Onemogućite ako ćete implementirati vlastite sustav prečaca pomoću klijenta
-    SEELEN UI
+    Aevora
   labels:
     create_new_workspace: Kreirajte novi radni prostor
     create_new_workspace_row: Kreirajte novi red radnog prostora

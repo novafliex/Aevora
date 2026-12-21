@@ -892,8 +892,10 @@ Section Uninstall
     DeleteRegKey /ifempty HKCU "${MANUKEY}"
 
     SetShellVarContext current
-    RmDir /r "$APPDATA\${BUNDLEID}"
-    RmDir /r "$LOCALAPPDATA\${BUNDLEID}"
+    ; Aevora currently uses the upstream identifier com.seelen.seelen-ui, shared
+    ; with the official Seelen UI install. Never remove user data here by default.
+    ; A future independent identifier migration may add an explicit backup-first
+    ; cleanup flow after user confirmation. See docs/migration-plan.md.
   ${EndIf}
 
   !ifmacrodef NSIS_HOOK_POSTUNINSTALL

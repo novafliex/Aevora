@@ -44,10 +44,10 @@ runtime:
     Por favor, reinstale-o no site oficial.
   files_integrity_title: Alerta de segurança - Falha na verificação de integridade dos arquivos
   not_found: WebView2 Tempo de execução não encontrado
-  not_found_description: O SEELEN UI requer o tempo de execução do WebView2. Por favor, instale.
+  not_found_description: O Aevora requer o tempo de execução do WebView2. Por favor, instale.
   outdated: WebView2 Tempo de execução desatualizado
   outdated_description: >-
-    O SEELEN UI requer WebView2 Runtime %{min_version} ou superior. Por favor,
+    O Aevora requer WebView2 Runtime %{min_version} ou superior. Por favor,
     atualize -o.
 service:
   not_running: Serviço de interface do usuário de Aevora não está sendo executado

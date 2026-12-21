@@ -34,7 +34,7 @@ apps_configurations:
   export: 匯出
   export_full: 按應用程式匯出設定
   extra_info: >-
-    SEELEN
+    Aevora
     UI僅使用每個應用程序使用一個標識符（第一次匹配），因此“如何指定”的順序很重要，最新添加的添加將得到優先級，因為註意表的默認情況下是從最新到舊的。
   identifier:
     add_block: 添加塊
@@ -243,7 +243,7 @@ shortcuts:
   duplicate_error: 偵測到衝突的捷徑
   duplicate_error_hint: 有些快捷鍵被指派給多個操作。禁用衝突的小部件之一或重新分配重複的鍵綁定來解決。
   enable: 使用內建快捷鍵
-  enable_tooltip: 禁用您使用SEELEN UI客戶端實現自己的快捷方式系統
+  enable_tooltip: 禁用您使用Aevora客戶端實現自己的快捷方式系統
   labels:
     create_new_workspace: 創建新工作區
     create_new_workspace_row: 建立新的工作區行

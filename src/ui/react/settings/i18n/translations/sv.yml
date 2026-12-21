@@ -30,7 +30,7 @@ apps_configurations:
     Dessa bundna konfigurationer är inte redigerbara och är utformade för att ge
     dig den bästa upplevelsen utan anpassning. De konfigurerar automatiskt de
     vanligaste applikationerna för dig.
-  bundled_title: App config bunded med seelen
+  bundled_title: App config bunded med Aevora
   confirm_delete: Är du säker på att du vill ta bort den här konfigurationen/s?
   confirm_delete_title: Bekräfta radering
   delete: Radera
