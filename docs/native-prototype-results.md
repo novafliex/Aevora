@@ -40,9 +40,9 @@
 
 | 项目 | 已实现（真实代码） | 已实际验证 | 未验证 / 限制 |
 | --- | --- | --- | --- |
-| P0 原生时钟 | 分层点击穿透置顶窗（`WS_EX_LAYERED|TOOLWINDOW|NOACTIVATE|TOPMOST|TRANSPARENT`）；D2D 圆角卡片 + 描边 + 红色强调竖线 + DirectWrite 时间/日期；分钟边界对齐 `SetTimer`，`--seconds` 秒模式；`WM_DPICHANGED` 重建；`--snapshot`；`--exit-after` | 60s 真实采样（下表）；150% DPI 离屏快照；桌面实机显示截图（锁屏前） | 未实现锁屏/全屏/被遮挡暂停（仅分钟对齐无每秒轮询）；未实现多显示器选择/WorkArea 定位；未做 Wisp 等源码精读对照；未测试 100/125/200% DPI 与睡眠唤醒 |
+| P0 原生时钟 | 分层点击穿透置顶窗（`WS_EX_LAYERED|TOOLWINDOW|NOACTIVATE|TOPMOST|TRANSPARENT`）；D2D 圆角卡片 + 描边 + 红色强调竖线 + DirectWrite 时间/日期；分钟边界对齐 `SetTimer`，`--seconds` 秒模式；`WM_DPICHANGED` 重建；`--snapshot`；`--exit-after` | 60s 真实采样（下表）；150% DPI 离屏快照；桌面实机显示截图（锁屏前，右缘被其他窗口遮挡） | **仅技术证明，不是 Classic 视觉等价**：正式保留当前壁纸直出时钟与原字重；未实现锁屏/全屏/被遮挡暂停（仅分钟对齐无每秒轮询）；未实现多显示器选择/WorkArea 定位；未做 Wisp 等源码精读对照；未测试 100/125/200% DPI 与睡眠唤醒 |
 | P1 原生 Tooltip | 分层点击穿透窗；D2D/DirectWrite 圆角卡片、强调色图标块、标题/副标题；`RegisterHotKey(Ctrl+Alt+T)` 切换显示；**隐藏时不创建 D2D/DirectWrite 资源**（首次可见绘制才 `ensure_resources`），隐藏时释放 render target；`--hidden`、`--snapshot` | 可见态 61.4s 采样、隐藏态 32.1s 采样（下表）；离屏快照 | 热键切换未实机按键验证（锁屏期间输入不到该桌面）；未接入真实 tooltip 触发/位置跟随；未做亚克力模糊（仅色键 + 全局 alpha 分层） |
-| P2 最小原生 Dock | 分层交互窗（无 `TRANSPARENT`）；12 个应用项（5 个真实固定项 + 7 个系统应用，路径只读）；`SHGetFileInfoW` + `DrawIconEx` 提取图标并上传 D2D 位图；Toolhelp 进程快照判断运行状态绘制指示点；悬停放大 1.2×（不改布局）；滚轮按整图标 slot 吸附（含单元测试）；最多同时显示 10 项、超出滚轮滚动；点击 `ShellExecuteW` 打开（`--no-launch` 可禁用）；`--snapshot` | 61.9s 真实采样（下表）；D2D 离屏快照确认 10 图标 + 2 隐藏可滚、图标/角标/指示点渲染；`wheel_scroll` 单元测试通过 | 未实现箭头、缩略图预览、分隔线、媒体/歌词、拖拽排序、动画档位、右键菜单、多窗口堆叠；图标为 32px shell 图标放大（略软，生产需 `IShellItemImageFactory` 高分辨率）；悬停/点击/滚轮未在锁屏后实机操作验证（`--no-launch` 测试未启动外部应用）；无自动重建图标缓存 |
+| P2 最小原生 Dock | 分层交互窗（无 `TRANSPARENT`）；12 个应用项（5 个真实固定项 + 7 个系统应用，路径只读）；`SHGetFileInfoW` + `DrawIconEx` 提取图标并上传 D2D 位图；Toolhelp 进程快照判断运行状态绘制指示点；悬停放大 1.2×（不改布局）；滚轮按整图标 slot 吸附（含单元测试）；最多同时显示 10 项、超出滚轮滚动；点击 `ShellExecuteW` 打开（`--no-launch` 可禁用）；`--snapshot` | 61.9s 真实采样（下表）；D2D 离屏快照确认 10 图标 + 2 隐藏可滚、图标/角标/指示点渲染；`wheel_scroll` 单元测试通过 | **实测范围仅静态渲染与空闲资源**：未实现箭头、缩略图预览、分隔线、媒体/歌词、拖拽排序、动画档位、右键菜单、多窗口堆叠；图标为 32px shell 图标放大（略软）；悬停/点击/滚轮未在锁屏后实机操作验证（`--no-launch` 测试未启动外部应用）；与正式 Dock 的视觉/功能差异保留，不作为完整 Dock 验收 |
 
 | 共享宿主探针（Phase 5 前置） | 单进程/单窗口/共享 D2D 工厂、DirectWrite 格式与图标缓存，同时绘制 P0 时钟 + P1 Tooltip + P2 Dock；`--snapshot` | 62.33s 真实采样（45.77 MB 私有，见 §3）；离屏快照确认三组件同窗绘制 | 仅单窗口合成，未做多分层窗口/多 render target、交互、隐藏回收、多显示器；不代表正式宿主最终内存 |
 
@@ -144,8 +144,8 @@
 ## 5. 未验证项与边界声明
 
 1. **交互实机未验证**：采样后半段 Windows 锁屏，P1 热键切换、P2 悬停/滚轮/点击、P0 跨分钟实机刷新均未在真实输入下逐项操作；P2 滚轮吸附只有纯函数单测；P0 在锁屏前有桌面可见截图且启动后完成一次分钟刷新（采样 61.8s 内出现 0.0115% CPU 峰值）。这些项目不得写成“实机交互验收通过”。
-2. **视觉保真度是原型级**：使用 `WS_EX_LAYERED` 色键 + 全局 alpha，不是 DirectComposition 逐像素 alpha / Windows 11 Acrylic 材质；时钟/工具提示/ Dock 的圆角、字号、间距为近似值，未做与正式 `fliex-clock`/Dock 的像素级对比；P2 Dock 图标由 32px shell 图标放大，略软。
-3. **Dock 功能有意最小化**：未实现箭头、预览缩略图、拖拽、媒体/歌词、动画档位、多窗口堆叠、右键菜单；12 项中的 7 项为系统应用示例，不代表正式 Dock 数据源；运行指示点仅按进程名匹配，未按窗口/AUMID 精细归并。
+2. **视觉保真度是原型级，不能标为 Classic 视觉等价**：使用 `WS_EX_LAYERED` 色键 + 全局 alpha，不是 DirectComposition 逐像素 alpha / Windows 11 Acrylic 材质；**P0 时钟是独立 D2D context 的透明深色卡片（60s CSV private 39.33–39.78 MiB），与正式 Classic 桌面时钟（当前壁纸直出、无深色卡片、原字重）不等价**；`backup/v3/native-clock-crop.png` 右缘被其他窗口遮挡，`native-clock-visible.png` 也只是锁屏前可见性补充证据，均不能作为 Classic 视觉验收。正式方案必须保留当前壁纸直出时钟和原始字重，P0 仅作技术证明。P1/P2 的圆角、字号、间距同样为近似值，未做与正式 `fliex-clock`/Dock 的像素级对比；P2 Dock 图标由 32px shell 图标放大，略软。
+3. **P2 实测范围有限**：当前只完成静态图标/运行指示点渲染与空闲资源采样（及滚轮纯函数单测），未验证悬停/滚轮/点击真实输入与完整 Dock 行为；Dock 功能有意最小化，未实现箭头、预览缩略图、拖拽、媒体/歌词、动画档位、多窗口堆叠、右键菜单；12 项中的 7 项为系统应用示例，不代表正式 Dock 数据源；运行指示点仅按进程名匹配，未按窗口/AUMID 精细归并。继续 P2/正式 Dock 时必须保留与 Classic Dock 的差异并逐项列出实测范围。
 4. **未做长测与异常场景**：无 5 分钟以上整机交互采样、无睡眠唤醒/Explorer 重启/多显示器/DPI 100·125·200%/全屏游戏/锁屏恢复暂停测试。
 5. **未部署**：本轮没有改动 `D:\Software\Aevora\runtime`、`release/`、计划任务、用户配置或 `state.yml`；原型进程测试结束已全部停止；未启动任何正式迁移或裁剪。
 6. **共享原生宿主仅为单窗口可行性探针**：`native-shared-host` 在同一窗口合成绘制 P0+P1+P2，验证了共享工厂/格式/图标的成本摊薄，但尚未实现“多个独立分层窗口共享同一设备/资源”和隐藏回收/多显示器/交互；第 3.1 节的 180–220 MB 仍是估算，需 Phase 5 按正式宿主形态复测。P3 File Shelf 的外部 Shell 目标超时与 Explorer/浏览器/Office 拖放未验证也需在正式迁移前解决。

@@ -75,4 +75,5 @@
 - 目标性能：第一阶段 ≤250 MB（当前 572–583 MB，未达标）、正式版 ≤150 MB；方案 B 估算 ~190–230 MB 仍需 Phase 5 多分层窗口共享宿主、设置页关闭释放 WebView2 组后的实测确认，当前不能宣称 ≤150 MB 已达成。
 - 源码借鉴边界：Wisp/Vitrine/PixelPerch（均 MIT，固定 SHA）粗读完成，详见 `native-runtime-source-review.md` 与 `architecture-comparison.md` §5。只借鉴共享 D2D/DWrite/text layout/位图 LRU 缓存、DWM 预览函数、版本化布局模型与可见性门控；**不复制**另一个 Dock/任务栏接管层、通用 WinEventHook/采集线程、QuickJS 默认运行时、壁纸/通知/更新服务、多 timer 架构；未构建/运行外部项目，不引用其宣传性能数字。
 - 仍待验证：多分层窗口共享宿主与隐藏释放、设置页 WebView2 组完全释放、P0–P2 交互实机补验（本轮桌面因外部原因锁屏）、P3 外部 Explorer/浏览器/Office 真实拖放与 Shell 文件夹直接 Drop 超时问题（必要时 `CFSTR_SHELLIDLIST`/Shell item array）、V3 方案 A 构建与隔离采样、全量视觉/性能长测与 DPI/多显示器/睡眠矩阵。
+- 视觉等价边界（Clock 原型审查）：P0 原生时钟是独立 D2D context 的透明深色卡片（39.33–39.78 MiB private），仅作技术证明，**不是 Classic 视觉等价**；正式方案保留当前壁纸直出时钟与原字重，P0/P1/P2 差异与实测范围需在后续每份报告中保留。裸 GDI File Shelf 1.99 MiB 与 D2D 35–40 MiB 的对比说明共享设备上下文及整宿主边际成本仍需 Phase 5 正式多窗口共享宿主验证。
 - 所有新增组件、上游裁剪、正式渲染架构替换、配置迁移（含 `ad89d91` 旧 profile 兼容方案）均需用户确认后再实施。
