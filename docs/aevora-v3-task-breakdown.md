@@ -46,7 +46,7 @@
 ## 四、Phase 3 架构原型验证 — 最小原型与首轮实测完成（未接入正式版）
 
 - 设计与方案：`docs/native-rendering-prototype.md`；结果报告：`docs/native-prototype-results.md`、`docs/file-shelf-prototype-results.md`、`docs/v3-phase3-independent-review.md`。
-- **P0 原生时钟、P1 原生 Tooltip、P2 最小原生 Dock、共享宿主首轮探针**：`source/prototypes/aevora-native-lab/`（独立 Cargo workspace；提交 `dd78cf7`、`517031b`、`9b6e1b6`）。实测（TERM 已核对）：P0 10 点/61.83s private median **39.755 MiB**；P1 可见 8 点/61.42s **35.195 MiB**、隐藏（未初始化 D2D）1.28 MiB；P2 10 点/61.86s **38.625 MiB**；共享宿主单进程单窗口（P0+P1+P2）62.33s/9 点 **45.77 MiB**，对比三独立进程 113.59 MiB 省约 60%。全部空闲 CPU≈0%、GPU 0。**P0 仅是技术证明，不是 Classic 视觉等价（正式保留壁纸直出时钟与原字重）；P2 的 item_specs 为示例路径且默认禁止 launch，不是真实启动/激活验收；动态窗口生命周期/DWM 预览/音频胶囊等未实现，不可当完整 Dock 对照。**
+- **P0 原生时钟、P1 原生 Tooltip、P2 最小原生 Dock、共享宿主首轮探针**：`source/prototypes/aevora-native-lab/`（独立 Cargo workspace；提交 `dd78cf7`、`517031b`、`9b6e1b6`；多窗口探针另提交）。实测（TERM 已核对）：P0 10 点/61.83s private median **39.755 MiB**；P1 可见 8 点/61.42s **35.195 MiB**、隐藏（未初始化 D2D）1.28 MiB；P2 10 点/61.86s **38.625 MiB**；共享宿主单进程单窗口（P0+P1+P2）62.33s/9 点 **45.77 MiB**，对比三独立进程 113.59 MiB 省约 60%；**多窗口共享宿主探针 `native-shared-windows`**：同进程三个独立分层窗口/各自 HwndRenderTarget（共享 D2D/DirectWrite 工厂/格式/图标源）64.96s/8 点 **45.90 MiB**（45.85–47.48，WS 71.19–72.16 MiB、6–8 线程、248–249 句柄），`--hide-tooltip` 28.11s/4 点 **44.14 MiB**（WS 59.86–60.06 MiB、243 句柄），说明窗口/render target 边际很小、共享工厂/格式/缓存与隐藏不建 render target 是关键。全部空闲 CPU≈0%、GPU 0。**P0 仅是技术证明，不是 Classic 视觉等价（正式保留壁纸直出时钟与原字重）；P2 的 item_specs 为示例路径且默认禁止 launch，不是真实启动/激活验收；动态窗口生命周期/DWM 预览/音频胶囊等未实现，不可当完整 Dock 对照；共享宿主探针仍非正式全组件宿主，未证明 150 MB 达标。**
 - **P3 File Shelf**：`source/prototypes/file-shelf-lab/`（`b597661`/`2d3d687`/`e0f2ada`，本会话未改其路径）；5min/45 轮私有内存中位 **1.99 MiB**、CPU 中位 0%/max 0.0101%；50 次 OLE 回调通过，同窗口多文件真实鼠标拖放（Drag all → 目标区，Copy drop accepted，2 路径保留，`interactive-copy-accepted.png`）通过；**程序化 Shell 文件夹直接 Drop 超时，外部 Explorer/浏览器/Office 真实拖放未验证**；多组/快捷键/摇晃/DIY 未实现。
 - 原型图/快照：`backup/v3/native-clock-snapshot.png`、`native-clock-crop.png`、`native-clock-visible.png`、`native-tooltip-snapshot.png`、`native-dock-snapshot.png`、`native-shared-host-snapshot.png`、`backup/v3/file-shelf-lab/native-shelf-final-window.png`、`interactive-copy-accepted.png`；采样 CSV 在 `backup/v3/native-*.csv` 与 `backup/v3/file-shelf-lab/file-shelf-5min.csv`。
 - 未验证项：P0 跨分钟实机刷新/秒模式、P1 `Ctrl+Alt+T` 切换、P2 悬停/滚轮/点击真实输入（本轮桌面因外部原因锁屏，未尝试解锁）；多分层窗口共享宿主与隐藏释放；全功能视觉/交互/Dock 预览/媒体/箭头/右键；DPI/多显示器/睡眠唤醒/长测；P3 外部目标拖放与 Shell item array 兼容；设置页关闭后 WebView2 释放。
@@ -107,7 +107,7 @@
 
 ## 十一、下一步立即行动（按顺序，资源受限）
 
-1. Phase 5 首要验证：正式形态**多分层窗口共享 D2D 设备/DirectWrite 字体/图标缓存 + 隐藏资源释放**宿主探针，复测私有内存/线程/句柄/空闲 CPU；当前单窗口共享探针（45.77 MB）只作首轮可行性证据，不能宣称正式版 ≤150 MB。
+1. Phase 5 首要验证：在三个独立分层窗口共享宿主探针（45.90 MB / 隐藏 Tooltip 44.14 MB）基础上，实现全部组件、显示→隐藏后释放、设备丢失恢复、多显示器/DPI 与交互延迟并复测；该类探针只作可行性证据，不能宣称正式版 ≤150 MB。
 2. 用户确认窗口内：先处理 `ad89d91` 旧 profile 兼容迁移方案（用户确认前不得正式发布）与 `fa79512` cursor 内层 `continue` 清理，再低优先级构建 V3 release 并在隔离/受控条件采样方案 A 同功能测试；无法独立运行同功能测试前保持“未验证”标注，保留正式 runtime。
 3. 桌面解锁后补交互验收：P0 分钟刷新/秒模式、P1 `Ctrl+Alt+T` 隐藏/恢复、P2 悬停/滚轮/点击（默认禁止 launch，真实激活须用稳定 Dock state.yml 真实路径或测试探针且不改配置）。
 4. P3：在受控前台环境验证 Explorer/浏览器/Office 真实拖放与 Shell 文件夹直接 Drop 超时问题，必要时采用 `CFSTR_SHELLIDLIST`/Shell item array；保持 COPY-only 与源文件不动。
