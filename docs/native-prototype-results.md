@@ -161,3 +161,34 @@
 3. Phase 4 定稿 `docs/architecture-comparison.md` 推荐路线并报用户确认；确认前不迁移任何正式组件、不裁剪上游模块、不动用户配置。推荐路线应明确：方案 B 混合原生（单一共享宿主）+ 保留方案 A 低风险优化作回退；方案 C 仅在 B 落地后仍不足且用户确认时评估；P3 的 Shell item-array 兼容与外部拖放验收纳入 Phase 7 前置；`ad89d91` 的旧 WebView2 profile 配置/歌词兼容迁移作为正式发布前置项，未获用户确认前不得发布。
 4. 交互补验（用户解锁桌面后）：P0 分钟刷新/秒模式、P1 `Ctrl+Alt+T` 切换与隐藏释放、P2 悬停放大/滚轮吸附/点击打开（默认禁止 launch，先验证点击命中；真实激活仅在读取稳定 Dock `state.yml` 真实路径或使用明确测试探针且不改用户配置时，显式加 `--allow-launch` 单项验证启动）。
 5. P3 File Shelf：先在前台验证 Explorer、浏览器、Office 的真实拖放，再决定是否补充 `CFSTR_SHELLIDLIST`/Shell item array；保持 COPY-only 与源文件不动。
+
+---
+
+## 7. 原型图与未验证项汇总（阶段收尾）
+
+### 7.1 原型图 / 截图清单
+
+| 文件 | 内容 / 用途 | 限制说明 |
+| --- | --- | --- |
+| `backup/v3/native-clock-snapshot.png` | P0 原生时钟离屏渲染（540×225，150% DPI 实际像素） | 透明深色卡片，**不是 Classic 壁纸直出时钟视觉等价**；离屏快照仅用于绘制/字体核对 |
+| `backup/v3/native-clock-crop.png` | P0 桌面实机裁剪（锁屏前） | 右缘被其他窗口遮挡，仅作补充证据，不是 Classic 视觉验收 |
+| `backup/v3/native-clock-visible.png` | P0 桌面实机全屏截图（锁屏前） | 与桌面原时钟/其他窗口重叠，仅作可见性补充证据 |
+| `backup/v3/native-tooltip-snapshot.png` | P1 Tooltip 离屏渲染（510×90） | 原型视觉，未做与正式 tooltip 的像素级对比；未实机验证热键切换 |
+| `backup/v3/native-dock-snapshot.png` | P2 最小 Dock 离屏渲染（786×96，10 图标 + 运行指示点，2 项隐藏可滚） | 示例路径 + 非完整 Dock；不含预览/媒体/箭头/右键/拖拽；默认禁止 launch |
+| `backup/v3/native-shared-host-snapshot.png` | 共享宿主单窗口合成 P0+P1+P2（1122×405） | 仅单窗口合成探针，非正式多分层窗口宿主 |
+| `backup/v3/file-shelf-lab/native-shelf-final-window.png` | P3 File Shelf 原生窗口（由 P3 独立原型生成） | 原生 API 实验界面，不是 Liquid Glass 视觉重构验收（详见 `file-shelf-prototype-results.md`） |
+| `backup/v3/file-shelf-lab/interactive-copy-accepted.png` | P3 同窗口多文件真实鼠标拖放成功（Copy drop accepted） | 仅同窗口；外部 Explorer/浏览器/Office 未验证 |
+| `backup/v3/native-*.csv`、`backup/v3/file-shelf-lab/file-shelf-5min.csv` | P0/P1/P2/共享宿主/P3 原始采样 CSV | P0 10 点/61.83s median 39.755 MiB、P1 可见 8 点/61.42s 35.195 MiB、P2 10 点/61.86s 38.625 MiB、共享宿主 9 点 45.77 MB、P3 45 轮/301.5s 1.99 MiB（TERM 已交叉核对） |
+
+> `native-clock-first.png`、`native-clock-snapshot.bmp`、`native-tooltip-window.png`（PrintWindow 对分层 D2D 窗口返回黑色）、`native-dock-window.png`（同上）为早期过程文件，不作为视觉验收依据。
+
+### 7.2 未验证项（截至阶段收尾）
+
+- P0：锁屏/全屏/被遮挡暂停、多显示器/DPI 100/125/200%、睡眠唤醒、跨分钟/秒模式实机输入验证；Classic 壁纸直出视觉未实现/未对标（正式必须保留）。
+- P1：`Ctrl+Alt+T` 实机热键切换、真实 tooltip 触发/位置跟随、显示→隐藏后的资源回落实测；亚克力/逐像素 alpha 未实现。
+- P2：悬停/滚轮/点击真实输入；箭头、预览（DWM 缩略图）、分隔线、媒体/歌词/音频胶囊、拖拽排序、动画档位、右键菜单、多窗口堆叠、托盘恢复、动态窗口生命周期均未实现/未验证；示例路径不构成真实启动/激活验收。
+- 共享宿主：正式多分层窗口共享设备/字体/图标缓存、隐藏释放、多显示器/DPI、交互性能与整宿主边际成本未实测；150 MB 目标未证明（当前仅估算 ~190–230 MB）。
+- P3：真实外部 Explorer/浏览器/Office 鼠标拖放、Shell 文件夹直接 Drop 超时兼容（是否补 `CFSTR_SHELLIDLIST`/Shell item array）、多组持久化/快捷键/摇晃呼出/DIY 未验证或未实现；50 次为 OLE 回调非 50 次鼠标拖放。
+- 方案 A：V3 提交仅 `cargo check` 通过，未构建 release、未部署、未独立运行同功能测试，**所有优化收益（内存/CPU/启动耗时）均未验证**；不假定 ≤150 MB；正式 `runtime/` 保持稳定版 `7d17138`（PID 35984）。
+- 配置/发布：`ad89d91` 旧 WebView2 profile 迁移兼容方案未实现、未经用户确认，正式发布前不得发布；Phase 4 正式迁移/裁剪/配置迁移均需用户确认。
+- 长测与全量回归：5/15 分钟、2 小时驻留、全屏游戏、睡眠唤醒、Explorer 重启、锁屏、Win+D、DPI/多显示器矩阵、微信/UU 窗口恢复、安装/卸载、翻译完整性等均未执行。
