@@ -75,6 +75,7 @@ impl WidgetManager {
 
     pub fn suspend_all(&self) {
         GAME_MODE_ACTIVE.store(true, Ordering::Release);
+        crate::native_ui::set_visibility(crate::widgets::aevora_engine::Visibility::Fullscreen).log_error();
         self.deployments.for_each(|(_, deploy)| {
             deploy.pods.clear();
         });
@@ -82,6 +83,7 @@ impl WidgetManager {
 
     pub fn resume_all(&self) -> Result<()> {
         GAME_MODE_ACTIVE.store(false, Ordering::Release);
+        crate::native_ui::set_visibility(crate::widgets::aevora_engine::Visibility::Visible).log_error();
         self.reconcile()
     }
 
@@ -100,6 +102,10 @@ impl WidgetManager {
 
         let state = FULL_STATE.load();
         for (id, widget) in filtered {
+            if crate::native_ui::should_suppress_legacy_widget(&id.to_string()) {
+                self.deployments.remove(&id);
+                continue;
+            }
             if !state.is_widget_enabled(&id) {
                 self.deployments.remove(&id);
                 continue;

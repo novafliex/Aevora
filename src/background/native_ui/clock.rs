@@ -1,0 +1,273 @@
+//! Native clock component model (Classic wallpaper-direct visual semantics).
+//!
+//! Phase 5 migration: this renders the new `@aevora/clock` native component with
+//! the Classic clock's transparent, card-less layout (Segoe UI Variable Display
+//! weight 720, date line with red accent bar). The legacy `@local/fliex-clock`
+//! WebView component, its settings and state remain untouched unless explicitly
+//! suppressed by the transition layer while an enabled native clock instance exists.
+
+use serde_json::{Map, Value};
+
+use crate::widgets::aevora_engine::{LayoutDocument, LayoutRect};
+
+pub const NATIVE_CLOCK_COMPONENT: &str = "@aevora/clock";
+pub const LEGACY_CLOCK_WIDGET: &str = "@local/fliex-clock";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClockSettings {
+    pub show_seconds: bool,
+    pub show_date: bool,
+    pub use_24h: bool,
+    /// Logical (96-DPI) pixel sizes, matching the Classic CSS before scale.
+    pub time_size: f32,
+    pub date_size: f32,
+    pub time_color: [f32; 4],
+    pub date_color: [f32; 4],
+    pub accent_color: [f32; 4],
+}
+
+impl Default for ClockSettings {
+    fn default() -> Self {
+        Self {
+            show_seconds: false,
+            show_date: true,
+            use_24h: true,
+            time_size: 86.0,
+            date_size: 20.0,
+            time_color: [0.98, 0.973, 0.961, 1.0], // #faf8f5 (Classic body color)
+            date_color: [0.98, 0.973, 0.961, 1.0],
+            accent_color: [0.929, 0.149, 0.22, 1.0], // #ed2638 (Classic date border)
+        }
+    }
+}
+
+impl ClockSettings {
+    pub fn from_map(map: &Map<String, Value>) -> Self {
+        let mut out = Self::default();
+        if let Some(v) = map.get("showSeconds").and_then(Value::as_bool) {
+            out.show_seconds = v;
+        }
+        if let Some(v) = map.get("showDate").and_then(Value::as_bool) {
+            out.show_date = v;
+        }
+        if let Some(v) = map.get("use24Hour").and_then(Value::as_bool) {
+            out.use_24h = v;
+        }
+        if let Some(v) = map.get("timeSize").and_then(Value::as_f64) {
+            out.time_size = (v as f32).clamp(24.0, 240.0);
+        }
+        if let Some(v) = map.get("dateSize").and_then(Value::as_f64) {
+            out.date_size = (v as f32).clamp(10.0, 72.0);
+        }
+        if let Some(v) = map.get("timeColor").and_then(Value::as_str) {
+            out.time_color = super::graphics::parse_hex_color(v).unwrap_or(out.time_color);
+        }
+        if let Some(v) = map.get("dateColor").and_then(Value::as_str) {
+            out.date_color = super::graphics::parse_hex_color(v).unwrap_or(out.date_color);
+        }
+        if let Some(v) = map.get("accentColor").and_then(Value::as_str) {
+            out.accent_color = super::graphics::parse_hex_color(v).unwrap_or(out.accent_color);
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClockSpec {
+    pub instance_id: String,
+    pub rect: LayoutRect,
+    pub settings: ClockSettings,
+}
+
+/// Extract enabled native clock instances from the active layout.
+/// New components are disabled by default; disabled/legacy/unknown entries are ignored.
+pub fn extract_specs(document: &LayoutDocument) -> Vec<ClockSpec> {
+    let mut specs = Vec::new();
+    let Ok(layout) = document.active() else {
+        return specs;
+    };
+    for zone in &layout.zones {
+        for item in &zone.items {
+            if item.component != NATIVE_CLOCK_COMPONENT || !item.enabled {
+                continue;
+            }
+            if item.rect.w <= 0 || item.rect.h <= 0 {
+                continue;
+            }
+            specs.push(ClockSpec {
+                instance_id: item.instance_id.clone(),
+                rect: item.rect,
+                settings: ClockSettings::from_map(&item.settings),
+            });
+        }
+    }
+    specs.sort_by(|a, b| a.instance_id.cmp(&b.instance_id));
+    specs
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalParts {
+    pub year: u16,
+    pub month: u16,
+    pub day: u16,
+    pub weekday: u16,
+    pub hour: u16,
+    pub minute: u16,
+    pub second: u16,
+    pub millis: u16,
+}
+
+pub fn local_parts() -> LocalParts {
+    let st = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    LocalParts {
+        year: st.wYear,
+        month: st.wMonth,
+        day: st.wDay,
+        weekday: st.wDayOfWeek,
+        hour: st.wHour,
+        minute: st.wMinute,
+        second: st.wSecond,
+        millis: st.wMilliseconds,
+    }
+}
+
+impl LocalParts {
+    pub fn time_text(&self, settings: &ClockSettings) -> String {
+        let hour = if settings.use_24h {
+            self.hour
+        } else {
+            match self.hour % 12 {
+                0 => 12,
+                h => h,
+            }
+        };
+        if settings.show_seconds {
+            format!("{hour:02}:{:02}:{:02}", self.minute, self.second)
+        } else {
+            format!("{hour:02}:{:02}", self.minute)
+        }
+    }
+
+    /// Same en-GB style used by the Classic `@local/fliex-clock` widget.
+    pub fn date_text(&self) -> String {
+        format!(
+            "{}, {} {} {}",
+            weekday_name(self.weekday),
+            self.day,
+            month_name(self.month),
+            self.year
+        )
+    }
+
+    pub fn ms_to_next_tick(&self, show_seconds: bool) -> u32 {
+        let ms = self.millis as u32;
+        if show_seconds {
+            1000u32.saturating_sub(ms).max(30)
+        } else {
+            let into_minute = self.second as u32 * 1000 + ms;
+            60_000u32.saturating_sub(into_minute).max(30)
+        }
+    }
+}
+
+pub fn weekday_name(weekday: u16) -> &'static str {
+    match weekday {
+        0 => "Sunday",
+        1 => "Monday",
+        2 => "Tuesday",
+        3 => "Wednesday",
+        4 => "Thursday",
+        5 => "Friday",
+        _ => "Saturday",
+    }
+}
+
+pub fn month_name(month: u16) -> &'static str {
+    match month {
+        1 => "January",
+        2 => "February",
+        3 => "March",
+        4 => "April",
+        5 => "May",
+        6 => "June",
+        7 => "July",
+        8 => "August",
+        9 => "September",
+        10 => "October",
+        11 => "November",
+        _ => "December",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn rect() -> LayoutRect {
+        LayoutRect { x: 104, y: 120, w: 391, h: 118 }
+    }
+
+    #[test]
+    fn clock_settings_defaults_and_parses_supported_fields() {
+        let defaults = ClockSettings::default();
+        assert!(!defaults.show_seconds);
+        assert!(defaults.show_date);
+        assert!(defaults.use_24h);
+
+        let mut map = Map::new();
+        map.insert("showSeconds".into(), json!(true));
+        map.insert("showDate".into(), json!(false));
+        map.insert("timeSize".into(), json!(100));
+        map.insert("timeColor".into(), json!("#112233"));
+        let parsed = ClockSettings::from_map(&map);
+        assert!(parsed.show_seconds);
+        assert!(!parsed.show_date);
+        assert_eq!(parsed.time_size, 100.0);
+        assert_eq!(parsed.time_color, [0x11 as f32 / 255.0, 0x22 as f32 / 255.0, 0x33 as f32 / 255.0, 1.0]);
+    }
+
+    #[test]
+    fn local_parts_formats_24h_and_seconds() {
+        let parts = LocalParts { year: 2026, month: 12, day: 21, weekday: 1, hour: 14, minute: 5, second: 9, millis: 500 };
+        let mut s = ClockSettings::default();
+        assert_eq!(parts.time_text(&s), "14:05");
+        assert_eq!(parts.date_text(), "Monday, 21 December 2026");
+        s.show_seconds = true;
+        assert_eq!(parts.time_text(&s), "14:05:09");
+        s.use_24h = false;
+        let noon = LocalParts { hour: 0, ..parts };
+        assert_eq!(noon.time_text(&s), "12:05:09");
+    }
+
+    #[test]
+    fn extract_specs_only_returns_enabled_native_clock_instances() {
+        // Build a minimal layout document through the public decode path.
+        let doc_json = json!({
+            "version": 1,
+            "revision": 0,
+            "activeLayoutId": "aevora-classic",
+            "layouts": [{
+                "id": "aevora-classic",
+                "name": "Aevora Classic",
+                "builtin": true,
+                "locked": true,
+                "zones": [{
+                    "id": "desktop",
+                    "monitors": ["*"],
+                    "items": [
+                        { "instanceId": "clock-native", "component": "@aevora/clock", "enabled": true, "rect": { "x": 104, "y": 120, "w": 391, "h": 118 } },
+                        { "instanceId": "clock-off", "component": "@aevora/clock", "enabled": false, "rect": { "x": 104, "y": 120, "w": 391, "h": 118 } },
+                        { "instanceId": "legacy", "component": "@local/fliex-clock", "enabled": true, "rect": { "x": 104, "y": 120, "w": 391, "h": 118 } }
+                    ]
+                }]
+            }],
+            "components": {}
+        });
+        let doc = LayoutDocument::decode(doc_json.to_string().as_bytes()).expect("valid layout fixture");
+        let specs = extract_specs(&doc);
+        assert_eq!(specs.len(), 1);
+        assert_eq!(specs[0].instance_id, "clock-native");
+        assert_eq!(specs[0].rect, rect());
+    }
+}

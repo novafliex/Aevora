@@ -1,3 +1,6 @@
+pub mod aevora_engine;
+#[path = "aevora_engine/service.rs"]
+pub mod aevora_engine_service;
 pub mod cli;
 pub mod loader;
 pub mod manager;

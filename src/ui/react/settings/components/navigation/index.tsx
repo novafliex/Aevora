@@ -32,7 +32,7 @@ export const Navigation = memo(() => {
         route={route}
         isActive={location.pathname.startsWith(route)}
         collapsed={collapsed}
-        label={t(`header.labels.${route.replace("/", "")}`)}
+        label={route === RoutePath.AevoraComponents ? (i18n.language.startsWith("zh") ? "桌面组件" : "Desktop components") : t(`header.labels.${route.replace("/", "")}`)}
         icon={RouteIcons[route]}
         badge={route === RoutePath.Resource ? hasResourceUpdates : false}
       />
@@ -71,7 +71,7 @@ export const Navigation = memo(() => {
             icon={<Icon iconName="TbHome" />}
             collapsed={collapsed}
           />
-          {[RoutePath.General, RoutePath.Security, RoutePath.Resource].map(Mapper)}
+          {[RoutePath.General, RoutePath.Security, RoutePath.Resource, RoutePath.AevoraComponents].map(Mapper)}
         </div>
 
         <div className={cs.separator} />

@@ -399,6 +399,20 @@ slu_commands_declaration! {
         state_request_wallpaper_addition(),
     StateGetPerformanceMode = state_get_performance_mode() -> PerformanceMode,
 
+    // Aevora official component layouts. JSON payloads keep the local native
+    // registry schema independent of the upstream serialized settings types.
+    AevoraLayoutState =
+        @webview()
+        @fallible()
+        aevora_layout_state() -> String,
+    AevoraLayoutCapture =
+        @webview()
+        @fallible()
+        aevora_layout_capture() -> String,
+    AevoraLayoutApply =
+        @webview()
+        @fallible()
+        aevora_layout_apply(expected_revision: u64, operation: String) -> String,
     // Widgets
     DebugGetWidgetsStatuses = debug_get_widgets_statuses() -> Vec<WidgetDebugInfo>,
     DebugOpenDevTools =

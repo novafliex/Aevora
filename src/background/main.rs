@@ -9,6 +9,7 @@ mod error;
 mod exposed;
 mod logger;
 mod migrations;
+mod native_ui;
 mod platform;
 mod resources;
 mod server;
@@ -203,6 +204,7 @@ fn app_callback(_: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
             None => api.prevent_exit(),
         },
         tauri::RunEvent::Exit => {
+            crate::native_ui::shutdown();
             crate::system_modules::app_previews::clear_native_previews();
             log::info!("───────────────────── Exiting Aevora ─────────────────────");
         }
