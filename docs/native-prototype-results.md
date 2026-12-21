@@ -124,6 +124,21 @@
   - `src/background/widgets/webview/mod.rs`：`WebviewArgs.unstable` never read（`ad89d91` 合并 WebView2 profile 后字段尚未清理；属警告，不阻塞）
 - 结论：Phase 2 的 V3 Rust 低风险改动现在通过类型检查；但**尚未构建 V3 release、未部署、未采样优化后内存/CPU**，方案 A 的真实收益仍待受控窗口实测。
 
+### 4.4 Phase 4 决策风险与待确认项（含交叉审查）
+
+1. **WebView2 profile 收敛兼容性（`ad89d91`，阻断正式发布，需用户确认迁移方案）**
+   - 当前用户 `settings.json` 为 `unstableOptimizations=false`、`hardwareAcceleration=true`，因此当前使用的 `gpu` profile 路径不变，**当前用户不受影响**。
+   - 但历史上开启过 `unstableOptimizations=true` 的用户，其 WebView2 用户数据位于 `gpu-unstable` / `no-gpu-unstable`；`ad89d91` 将 `WebviewArgs::data_directory()` 改为固定 `gpu` / `no-gpu` 后，这部分用户的旧 profile localStorage 不会被加载，表现为偏好重置或丢失：
+     - Dock（`src/ui/svelte/weg/appManagement/capacity.ts`）：`aevora.dock.maximum-width-percent.v1`、`aevora.dock.max-visible-apps.v1`、`aevora.dock.hover-scale.v1`、`aevora.dock.animation.v1`、`aevora.dock.stack-windows.v1`。
+     - 音乐（`libs/ui/music/policy.ts`）：`fliex.music.preferences.v1`（默认/锁定/手动音源、显示模式、隐藏状态、歌词偏移）以及本地导入歌词键 `fliex.music.lyrics.v1:<trackKey>`。
+   - 处置要求：**在规划好旧 profile 临时兼容或离线导出/恢复这些键之前，不得正式发布 V3/方案 A 版本**；重大配置迁移必须经用户确认。建议实现二选一并在 Phase 5/8 验证：
+     - 兼容读取：升级首个版本启动时检测旧 `gpu-unstable`/`no-gpu-unstable`，在备份旧目录后仅迁移/只读导入上述白名单 localStorage 键与本地歌词，保留旧目录可回滚（需定义冲突策略：新 profile 已有值优先还是旧值优先）；
+     - 离线导出/恢复：提供独立迁移工具，先导出白名单键与歌词到 JSON 备份，再切换稳定 profile 并导入；不删除旧目录；用户确认后执行。
+   - 同时注意 `WebviewArgs.unstable` 字段在合并后已不再读取（cargo check 警告），后续清理需保持序列化/配置字段兼容。
+2. **`fa79512` 光标锁屏检查的内层 `continue`（低风险，建议 Phase 5 清理）**
+   - `src/background/platform/cursor/windows.rs` 在 `has_listeners` 分支内再次检查 `!is_interactive()` 时使用内层 `continue`，会跳过本轮末尾的 `sleep(100ms)`；外层循环顶部已有 `if !is_interactive() { sleep(1s); continue; }` 保护，内层 `continue` 回到外层后会进入该 1s 休眠，**不是持续紧循环**（外层 1s 保护存在）。
+   - 仍建议在 V3 构建前将该内层 `continue` 改为 `sleep(1s)` 或经标志退出本轮，确保任何单次迭代都不跳过休眠，避免边界竞态下 100ms 级唤醒/忙等；该点属代码审查项，未做专门实机 CPU 采样。
+
 ---
 
 ## 5. 未验证项与边界声明
@@ -142,7 +157,7 @@
 ## 6. 下一步（交回主会话与用户）
 
 1. **已实际完成首轮共享宿主验证**：`native-shared-host` 单进程/单窗口合成 P0+P1+P2 为 45.77 MB 私有内存（对比三个独立进程 113.59 MB），支持方案 B 共享宿主方向。下一步做“多分层窗口 + 共享 D2D 设备/字体/图标缓存 + 隐藏前释放”的正式形态探针，复测内存/线程/句柄/空闲 CPU。
-2. 与用户确认窗口后：低优先级构建 V3 `seelen-ui.exe` 并在隔离/受控条件下采样方案 A 的真实收益；同时实测设置页打开/关闭后 WebView2 进程组释放情况。
-3. Phase 4 定稿 `docs/architecture-comparison.md` 推荐路线并报用户确认；确认前不迁移任何正式组件、不裁剪上游模块、不动用户配置。推荐路线应明确：方案 B 混合原生（单一共享宿主）+ 保留方案 A 低风险优化作回退；方案 C 仅在 B 落地后仍不足且用户确认时评估；P3 的 Shell item-array 兼容与外部拖放验收纳入 Phase 7 前置。
+2. 与用户确认窗口后：低优先级构建 V3 `seelen-ui.exe` 前先修复/决定 §4.4 风险（至少清理 cursor 内层 `continue`；`ad89d91` profile 兼容迁移方案必须先获批），并在隔离/受控条件下采样方案 A 的真实收益；同时实测设置页打开/关闭后 WebView2 进程组释放情况。
+3. Phase 4 定稿 `docs/architecture-comparison.md` 推荐路线并报用户确认；确认前不迁移任何正式组件、不裁剪上游模块、不动用户配置。推荐路线应明确：方案 B 混合原生（单一共享宿主）+ 保留方案 A 低风险优化作回退；方案 C 仅在 B 落地后仍不足且用户确认时评估；P3 的 Shell item-array 兼容与外部拖放验收纳入 Phase 7 前置；`ad89d91` 的旧 WebView2 profile 配置/歌词兼容迁移作为正式发布前置项，未获用户确认前不得发布。
 4. 交互补验（用户解锁桌面后）：P0 分钟刷新/秒模式、P1 `Ctrl+Alt+T` 切换与隐藏释放、P2 悬停放大/滚轮吸附/点击打开（先用 `--no-launch` 验证命中再单项验证启动）。
 5. P3 File Shelf：先在前台验证 Explorer、浏览器、Office 的真实拖放，再决定是否补充 `CFSTR_SHELLIDLIST`/Shell item array；保持 COPY-only 与源文件不动。
