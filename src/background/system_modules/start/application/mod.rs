@@ -72,7 +72,7 @@ impl StartMenuManager {
     /// identity/lookup request), so the backend never scans the Start Menu twice.
     pub fn ensure_initialized() {
         static INITIALIZED: LazyLock<()> = LazyLock::new(|| {
-            Self::instance().load_all_items();
+            StartMenuManager::instance().load_all_items();
         });
         LazyLock::force(&INITIALIZED);
     }
