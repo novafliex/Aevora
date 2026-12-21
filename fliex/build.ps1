@@ -13,7 +13,7 @@ if (!(Test-Path (Join-Path $source 'node_modules'))) {
 if (!(Get-Command node -ErrorAction SilentlyContinue)) {
     throw 'Node.js is required to build the Aevora UI.'
 }
-try { (Get-Process -Id $PID).PriorityClass = 'Idle' } catch { }
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }
 
 function Invoke-Logged([string]$label, [scriptblock]$action) {
     $previous = $ErrorActionPreference
@@ -75,7 +75,7 @@ $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '16'
 $env:CARGO_PROFILE_RELEASE_DEBUG = '0'
 # Run the compiler in the idle priority class so the interactive desktop and
 # foreground apps stay responsive while release artifacts are built.
-(Get-Process -Id $PID).PriorityClass = 'Idle'
+(Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 
 "=== Cargo release (seelen-ui, slu, slu-service) $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
 Invoke-Logged 'Cargo build (Aevora binaries)' { & $cargo build --release --locked -j 2 -p seelen-ui --bins --features custom-protocol,fliex-local }
@@ -95,4 +95,5 @@ if (!(Test-Path (Join-Path $source 'target/release/static'))) {
 "=== Build finished $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
 Get-Content $log -Tail 8
 exit 0
+
 
