@@ -86,7 +86,7 @@
 
 - 提交：`b597661`（原型代码）、`2d3d687`（Shell Drop 兼容性诊断）、`e0f2ada`（实测报告）；报告 `D:\Software\Aevora\docs\file-shelf-prototype-results.md`；原始 CSV `backup/v3/file-shelf-lab/file-shelf-5min.csv`。
 - 真实资源（独立 C++ Win32/GDI/OLE GUI 原型 PID 2144，3 项路径引用，45 轮 / 301.50s）：私有内存中位 **1.99 MiB**（1.99–2.18）、Working Set 中位 13.96 MiB、Private WS 中位 1.45 MiB、整机归一化 CPU 中位 **0%** / 最大 **0.0101%**、该 PID 无 GPU Engine 计数器、进程数 1、线程中位 1（1–7）、句柄中位 173（173–181）、读/写均为 0 KiB/s（中位）。
-- 功能验证边界：Unicode/目录/10 GiB 稀疏文件的 `CF_HDROP` 往返通过；**50 次 OLE 接口回调测试通过（不是 50 次鼠标拖放）**；MOVE 拒绝 / COPY 协商 / 取消通过；同窗口多文件真实鼠标 OLE 拖放（用户授权前台输入后）通过，源文件无损；**程序化真实 Windows Shell 文件夹直接 Drop 超时（>15s 未返回、未生成目标文件、源文件存在）**；真实外部 Explorer、浏览器、Office 鼠标拖放仍未验证；多组持久化、快捷键、摇晃呼出、组件库与 DIY 集成未实现。
+- 功能验证边界：Unicode/目录/10 GiB 稀疏文件的 `CF_HDROP` 往返通过；**50 次 OLE 接口回调测试通过（不是 50 次鼠标拖放）**；MOVE 拒绝 / COPY 协商 / 取消通过；**同窗口多文件真实鼠标 OLE 拖放（用户授权前台输入后）通过**：从 Drag all 按钮拖到同一原型窗口目标区，真实 OLE 返回 Copy drop accepted，2 个路径保留并留存 `interactive-copy-accepted.png`，实际 Check paths 按钮也通过，源文件无损；第二次单行拖动因 Windows 拒绝窗口激活未发送输入；**程序化真实 Windows Shell 文件夹直接 Drop 超时（>15s 未返回、未生成目标文件、源文件存在）**；真实外部 Explorer、浏览器、Office 鼠标拖放仍未验证；多组持久化、快捷键、摇晃呼出、组件库与 DIY 集成未实现（测试原型已关闭）。
 - 对 Phase 4 的输入：
   1. P3 的 ~2 MiB 来自裸 Win32/GDI/OLE、无 D2D/DWrite、无常驻 WebView，**不能**用来推断带 D2D/DWrite 的原生 Dock/时钟宿主也是 2 MB；相反，P0–P2 与共享宿主实测（45.77 MB）说明渲染栈与进程模型决定固定成本，P3 说明“非渲染型原生组件 + 按需引用模型”可以把常驻成本压到很低。
   2. 方案 B 的 Native UI 宿主应共享 D2D/DWrite/字体/图标缓存；File Shelf 这类低频/非渲染组件可在显示时才创建资源（参考 P1 隐藏态 1.28 MB）。
