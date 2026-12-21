@@ -4,6 +4,8 @@ $workspace = Split-Path $source -Parent
 $runtime = Join-Path $workspace 'runtime'
 $compiled = Join-Path $source 'target/release'
 $backupRoot = Join-Path $workspace 'backup'
+New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
+Start-Transcript -Path (Join-Path $backupRoot 'deploy.log') -Append | Out-Null
 $taskName = 'Seelen UI Service'
 $taskPath = '\Seelen\'
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
