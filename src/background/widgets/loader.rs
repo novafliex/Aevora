@@ -10,7 +10,7 @@ use seelen_core::{
     state::{Widget, WidgetInstanceMode, WidgetStatus},
     system_state::WindowHandle,
 };
-use tauri::{Emitter, Listener};
+use tauri::{Emitter, Listener, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use uuid::Uuid;
 
