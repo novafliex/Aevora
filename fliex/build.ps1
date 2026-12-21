@@ -13,6 +13,7 @@ if (!(Test-Path (Join-Path $source 'node_modules'))) {
 if (!(Get-Command node -ErrorAction SilentlyContinue)) {
     throw 'Node.js is required to build the Aevora UI.'
 }
+try { (Get-Process -Id $PID).PriorityClass = 'Idle' } catch { }
 
 function Invoke-Logged([string]$label, [scriptblock]$action) {
     $previous = $ErrorActionPreference
