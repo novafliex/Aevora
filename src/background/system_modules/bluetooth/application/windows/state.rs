@@ -1,4 +1,7 @@
-use std::sync::{Arc, LazyLock};
+use std::sync::{
+    Arc, LazyLock, Once,
+    atomic::{AtomicU8, Ordering},
+};
 
 use arc_swap::ArcSwapOption;
 use seelen_core::system_state::{
@@ -36,18 +39,48 @@ const PAIRING_REQUEST_TIMEOUT_SECS: u64 = 10;
 const PAIRING_CONFIRMATION_MAX_RETRIES: u32 = 20;
 const PAIRING_CONFIRMATION_RETRY_INTERVAL_MS: u64 = 500;
 
+const INIT_PENDING: u8 = 0;
+const INIT_RUNNING: u8 = 1;
+const INIT_READY: u8 = 2;
+
 static BLUETOOTH_STATE: LazyLock<BluetoothState> = LazyLock::new(|| {
-    let mut m = BluetoothState::create();
-    m.initialize().log_error();
-    m
+    let state = BluetoothState::create();
+    // Bluetooth can report `ERROR_DEVICE_NOT_READY` during cold boot. Keep the
+    // manager alive, retry in the background and also retry on the next command
+    // instead of leaving the popup empty until the app is restarted.
+    if let Err(err) = state.ensure_initialized() {
+        log::warn!("Bluetooth is not ready yet; initialization will be retried: {err}");
+        spawn_retry_initialization();
+    }
+    state
 });
+
+fn spawn_retry_initialization() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        crate::utils::spawn_named_thread("Bluetooth Retry", || {
+            for (index, delay) in [1u64, 2, 4, 8, 15, 30, 30, 30].iter().enumerate() {
+                std::thread::sleep(std::time::Duration::from_secs(*delay));
+                let result = BluetoothState::instance().ensure_initialized();
+                if result.is_ok() {
+                    log::info!("Bluetooth initialized after retry");
+                    return;
+                }
+                if index == 7 {
+                    log::warn!("Bluetooth initialization still unavailable: {result:?}");
+                }
+            }
+        });
+    });
+}
 
 pub struct BluetoothState {
     pub devices: SyncHashMap<DeviceId, BluetoothDeviceWrapper>,
     pub le_devices: SyncHashMap<DeviceId, BluetoothLEDeviceWrapper>,
 
-    classic_enumerator: Option<DeviceEnumerator>,
-    le_enumerator: Option<DeviceEnumerator>,
+    classic_enumerator: ArcSwapOption<DeviceEnumerator>,
+    le_enumerator: ArcSwapOption<DeviceEnumerator>,
+    init_state: AtomicU8,
 
     // Discovery/scanning enumerators (unpaired devices)
     discovery_classic_enumerator: ArcSwapOption<DeviceEnumerator>,
@@ -78,26 +111,52 @@ impl BluetoothState {
         Self {
             devices: SyncHashMap::new(),
             le_devices: SyncHashMap::new(),
-            classic_enumerator: None,
-            le_enumerator: None,
+            classic_enumerator: ArcSwapOption::from(None),
+            le_enumerator: ArcSwapOption::from(None),
+            init_state: AtomicU8::new(INIT_PENDING),
             discovery_classic_enumerator: ArcSwapOption::from(None),
             discovery_le_enumerator: ArcSwapOption::from(None),
             pending_pair_requests: SyncHashMap::new(),
         }
     }
 
-    fn initialize(&mut self) -> Result<()> {
-        // Self subscription
-        let eid = Self::subscribe(|event| Self::instance().on_event(&event).log_error());
-        Self::set_event_handler_priority(&eid, 1);
+    fn ensure_initialized(&self) -> Result<()> {
+        if self.init_state.load(Ordering::Acquire) == INIT_READY {
+            return Ok(());
+        }
+        if self
+            .init_state
+            .compare_exchange(INIT_PENDING, INIT_RUNNING, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Ok(());
+        }
+        match self.initialize() {
+            Ok(()) => {
+                self.init_state.store(INIT_READY, Ordering::Release);
+                Ok(())
+            }
+            Err(error) => {
+                self.init_state.store(INIT_PENDING, Ordering::Release);
+                Err(error)
+            }
+        }
+    }
 
-        // Initialize Bluetooth classic devices enumerator
+    fn initialize(&self) -> Result<()> {
+        // Self subscription (registered once, even if initialization is retried)
+        static SELF_SUBSCRIBED: Once = Once::new();
+        SELF_SUBSCRIBED.call_once(|| {
+            let eid = Self::subscribe(|event| Self::instance().on_event(&event).log_error());
+            Self::set_event_handler_priority(&eid, 1);
+        });
+
+        // Create all enumerators before touching shared state so a failure leaves
+        // nothing half-registered and the next retry starts cleanly.
         let classic_enumerator =
             DeviceEnumerator::new(BluetoothDevice::GetDeviceSelector()?.to_string(), |event| {
                 handle_device_event(event, BluetoothDeviceType::Classic)
             })?;
-
-        // Start enumeration and get initial Bluetooth classic devices
         let classic_devices = classic_enumerator.start_blocking()?;
         let devices: Result<Vec<BluetoothDeviceWrapper>> = classic_devices
             .iter()
@@ -107,20 +166,10 @@ impl BluetoothState {
             })
             .collect();
 
-        let devices_map: std::collections::HashMap<DeviceId, BluetoothDeviceWrapper> = devices?
-            .into_iter()
-            .map(|wrapper| (wrapper.id.clone(), wrapper))
-            .collect();
-        self.devices = SyncHashMap::from(devices_map);
-        self.classic_enumerator = Some(classic_enumerator);
-
-        // Initialize Bluetooth LE devices enumerator
         let le_enumerator = DeviceEnumerator::new(
             BluetoothLEDevice::GetDeviceSelector()?.to_string(),
             |event| handle_device_event(event, BluetoothDeviceType::LowEnergy),
         )?;
-
-        // Start enumeration and get initial Bluetooth LE devices
         let le_devices = le_enumerator.start_blocking()?;
         let devices_le: Result<Vec<BluetoothLEDeviceWrapper>> = le_devices
             .iter()
@@ -130,13 +179,19 @@ impl BluetoothState {
             })
             .collect();
 
-        let devices_le_map: std::collections::HashMap<DeviceId, BluetoothLEDeviceWrapper> =
-            devices_le?
-                .into_iter()
-                .map(|wrapper| (wrapper.id.clone(), wrapper))
-                .collect();
-        self.le_devices = SyncHashMap::from(devices_le_map);
-        self.le_enumerator = Some(le_enumerator);
+        // Mutate state only after all operations above succeeded.
+        self.devices.clear();
+        for wrapper in devices? {
+            self.devices.upsert(wrapper.id.clone(), wrapper);
+        }
+        self.classic_enumerator
+            .store(Some(Arc::new(classic_enumerator)));
+
+        self.le_devices.clear();
+        for wrapper in devices_le? {
+            self.le_devices.upsert(wrapper.id.clone(), wrapper);
+        }
+        self.le_enumerator.store(Some(Arc::new(le_enumerator)));
 
         Ok(())
     }
@@ -201,6 +256,8 @@ impl BluetoothState {
     }
 
     pub fn get_all_devices(&self) -> Vec<SerializableBluetoothDevice> {
+        // Retry lazy initialization when the first cold-start attempt failed.
+        let _ = self.ensure_initialized();
         let mut devices = self.get_classic_devices();
         devices.extend(self.get_le_devices());
         devices
@@ -209,6 +266,7 @@ impl BluetoothState {
     /// Start scanning for unpaired Bluetooth devices
     /// Uses GetDeviceSelectorFromPairingState(false) which automatically turns on system scanning
     pub fn start_scanning(&self) -> Result<()> {
+        self.ensure_initialized()?;
         // If already scanning, do nothing
         if self.discovery_classic_enumerator.load().is_some()
             || self.discovery_le_enumerator.load().is_some()

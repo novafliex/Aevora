@@ -81,7 +81,12 @@ Aevora host (Rust / Tauri, 单一进程)
 - GPU_ARGS 去零拷贝/去 OOP 光栅化/去视频解码加速；部署后实测 Private 396.4→**352.5 MB**（20s 首次采样；30s 后续 379.8 MB，随活动波动），PrivateWS 312.3→**248.7 MB**，WS 723.9→**666.3 MB**。
 - 全局鼠标跟踪仅在存在订阅者时 10 Hz 轮询；fancy-toolbar 仅在 edge/Always 隐藏策略下订阅；通知 WinRT 回退轮询 1s→5s 且 Aevora 桌面未激活时跳过。
 - CPU 采样 0.352–0.606% 全核（受音乐/用户活动影响，尚未完成受控 5 分钟静置基线）。
-- 待办：定位/修复启动 `0x800710DF`（疑 BluetoothState 初始化失败）、WinRT 通知注册警告、重启时 Taskbar guard/NIM_ADD 瞬态；实现 context-menu 关闭；开始原生宿主迁移（下一个大阶段）。
+- 待办：实现 context-menu 关闭；开始原生宿主迁移（下一个大阶段）。
+
+### M3（已部署 23:30）
+- 修复启动 `0x800710DF` 根因：BluetoothState 初始化失败不再永久缓存，改 WARN + 后台退避重试 + 命令触发重试；自订阅只注册一次。启动日志 ERROR 消失，蓝牙重新开启后设备/默认输出恢复（`耳机 (Baseus Bowie M3s)`）。
+- 复测（10s）：**WS 612.6 MB / Private 336.1 MB / Private WS 227.7 MB**，8 进程 / 1 renderer，线程 302 / 句柄 4465；CPU 0.064% 全核（安静 10s 窗口，待 5 分钟基线）。
+- 遗留：WinRT 通知注册警告（轮询回退）、context-menu 关闭、原生宿主迁移、设置中心重做。
 
 ### M2（下一步）
 - 定位并修复 `0x800710DF`（启动错误）与 WinRT 通知处理器警告；定位空闲 CPU 的主进程来源（测试 Windows 桌面/托盘模式对比）。

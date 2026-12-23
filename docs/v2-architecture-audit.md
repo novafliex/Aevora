@@ -226,3 +226,16 @@
 - 功能：`@seelen/quick-settings` 触发/关闭正常，关闭后 renderer 仍为 1；`LazyRune` 报错未再出现。
 - 启动日志仍有：`notifications` WinRT 处理器注册失败（0x80070490，回退轮询）、启动后一次 `HRESULT 0x800710DF`（疑为 BluetoothState 设备枚举初始化失败，待修复为延迟重试/降级）；部署重启时另见一次 `Taskbar window did not acknowledge taskbar guard attach` 与 `Shell_NotifyIconW(NIM_ADD) failed`，需确认是否为重启瞬态。
 - CPU 仍高于 0.2% 目标（0.35–0.61% 全核，随活动变化），需在无音乐、无窗口事件/鼠标输入的条件下做 5 分钟静置采样；当前仍未达到 150 MB 目标：Private 约 352–397 MB，其中 WebView2 子树仍占约 280–310 MB，下一步必须进行原生共享宿主迁移。
+
+## 12. M3 蓝牙延迟初始化容错与复测（2026-12-23 23:30–23:40）
+
+- 定位启动 `0x800710DF`（设备未就绪）：状态栏 Bluetooth scope 启动时初始化 `BluetoothState`，当蓝牙无线电关闭/冷启动未就绪时 `DeviceEnumerator::start_blocking()` 返回该错误；原实现把 `initialize()` 的失败永久缓存，导致蓝牙之后不可用且启动日志出现 ERROR。
+- `src/background/system_modules/bluetooth/application/windows/state.rs` 改动：
+  - `BluetoothState` 的 classic/LE enumerators 改为 `ArcSwapOption`，新增 `init_state: AtomicU8`（pending/running/ready）；
+  - `ensure_initialized()` 可重复调用，失败后回滚为 pending；所有 enumerator 与初始设备收集成功后才写入共享状态；
+  - 自订阅改为 `Once`，避免重试时重复注册事件处理器；
+  - 启动失败改为单次 WARN + 后台重试线程（1/2/4/8/15/30/30/30 秒退避）；`get_all_devices()` 与 `start_scanning()` 也会按需重试；成功后 INFO。
+- 构建：`fliex/build.ps1 -SkipUi`（23:19:40 完成，exit 0；UI 无改动）。UAC 提权部署本次未成功（Start-Process 提权失败），因 static 与 SHA256SUMS 未变且 runtime 目录对当前用户可写，手工备份旧 `seelen-ui.exe`（`backup/v3/seelen-ui-22-34.exe`）后替换新 exe 并重启计划任务；完整性校验通过。
+- 实测日志（23:30:05）：启动主错误消失，改为 `[WARN] Bluetooth is not ready yet; initialization will be retried: ... 0x800710DF`；后因无线电仍关闭重试线程最终记录一次 WARN。测试过程中此前误将系统蓝牙关闭，已将蓝牙重新开启（快速设置显示 Bluetooth 开启，音频默认输出恢复为 `耳机 (Baseus Bowie M3s)`）。
+- 复测（10 秒，阶段 4，`v2-measure.ps1`）：8 进程 / 1 renderer / 6 WebView2；**WS 612.6 MB / Private 336.1 MB / Private WS 227.7 MB**；线程 302 / 句柄 4465；CPU 140.6 ms/10s = 单核 1.41% = **全核 0.064%**（该 10 秒窗口无鼠标/弹窗活动，音乐处于切歌间隙，仅作记录，仍需 5 分钟受控静置基线）。Private 首次低于 350 MB（旧目标），但距离 150 MB 仍需原生迁移。
+- 仍待处理：WinRT 通知注册警告（0x80070490，已降为 5s 轮询回退）、context-menu 点击外部/Esc 关闭、原生组件迁移、设置中心重做。
