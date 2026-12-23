@@ -100,6 +100,13 @@ pub fn process(cmd: WegCli) -> Result<()> {
         let executables = item_executables(inner_data);
         let windows = get_windows_for_item(inner_data, &executables, &interactables);
 
+        // A locked/switched-away session rejects foreground changes: failing there only
+        // produces misleading errors (and "app is stuck" symptoms on resume).
+        if !crate::platform::session::is_interactive() {
+            log::trace!("Ignoring dock activation while the session is not interactive");
+            return Ok(());
+        }
+
         if windows.is_empty() {
             let tray = SystemTrayManager::instance();
             let matching: Vec<_> = tray.icons().into_iter().filter(|icon| {

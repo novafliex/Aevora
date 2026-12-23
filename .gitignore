@@ -18,3 +18,4 @@ rustc-ice-*.txt
 CLAUDE.md
 GEMINI.md
 .claude
+dist-custom

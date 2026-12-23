@@ -16,6 +16,7 @@ pub use devices::*;
 
 use itertools::Itertools;
 use slu_utils::windows::{Com, MonitorEnumerator, WindowsString};
+use sysinfo::ProcessesToUpdate;
 use types::ProcessInformationFlag;
 use windows_core::{Interface, Owned, RuntimeType};
 use windows_future::{AsyncStatus, IAsyncOperation};
@@ -25,6 +26,7 @@ use std::{
     ffi::{OsString, c_void},
     os::windows::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     thread::sleep,
     time::Duration,
 };
@@ -1293,11 +1295,53 @@ impl WindowsApi {
         // Hand our foreground rights to whoever claims them next; this only succeeds while we
         // hold them (e.g. right after a click on the dock or another widget), so failure is fine.
         let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-        match Self::shell_execute_through_explorer(&program, &args, &working_dir, elevated) {
-            Ok(()) => return Ok(()),
-            Err(err) => log::error!("Failed to execute through explorer, falling back: {err}"),
+        // The IShellDispatch2 path below talks to explorer's ShellWindows, which only exists
+        // while explorer.exe is running. When another shell (e.g. a custom desktop) replaces
+        // explorer, activating that COM server blocks for the DCOM timeout and every launch
+        // request appears to hang, so go straight to ShellExecuteExW in that case.
+        if Self::is_explorer_running() {
+            match Self::shell_execute_through_explorer(&program, &args, &working_dir, elevated) {
+                Ok(()) => return Ok(()),
+                Err(err) => log::error!("Failed to execute through explorer, falling back: {err}"),
+            }
+        } else {
+            log::trace!("explorer.exe is not running, skipping shell_execute_through_explorer");
         }
         Self::shell_execute(program, args, working_dir, elevated)
+    }
+
+    /// Whether any `explorer.exe` process exists in the current session.
+    /// Result is cached for 2 seconds: enumerating all processes on every launch is wasteful.
+    fn is_explorer_running() -> bool {
+        static CACHE_MS: AtomicU64 = AtomicU64::new(0);
+        static CACHE_VALUE: AtomicBool = AtomicBool::new(false);
+
+        let now = Self::now_ms();
+        let cached_at = CACHE_MS.load(Ordering::Acquire);
+        if cached_at != 0 && now.saturating_sub(cached_at) < 2000 {
+            return CACHE_VALUE.load(Ordering::Acquire);
+        }
+
+        let mut sys = sysinfo::System::new();
+        sys.refresh_processes(ProcessesToUpdate::All, false);
+        let current_session = Self::current_session_id();
+        let running = sys
+            .processes()
+            .values()
+            .any(|p| {
+                p.name().to_string_lossy().eq_ignore_ascii_case("explorer.exe")
+                    && p.session_id().is_some_and(|s| s.as_u32() == current_session)
+            });
+        CACHE_MS.store(now, Ordering::Release);
+        CACHE_VALUE.store(running, Ordering::Release);
+        running
+    }
+
+    fn now_ms() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
     }
 
     /// Runs `ShellExecute` inside explorer.exe (via the desktop's `IShellDispatch2`), so the

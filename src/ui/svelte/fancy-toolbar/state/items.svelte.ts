@@ -125,13 +125,12 @@ export function restoreStateToDefault() {
     ],
     center: ["@seelen/tb-calendar-popup" as PluginId],
     right: [
-      "@seelen/tb-system-tray" as PluginId,
-      "@seelen/tb-keyboard-selector" as PluginId,
-      "@seelen/tb-bluetooth-popup" as PluginId,
+      "@seelen/tb-calendar-popup" as PluginId,
       "@seelen/tb-network-popup" as PluginId,
+      "@seelen/tb-bluetooth-popup" as PluginId,
       "@seelen/tb-media-popup" as PluginId,
-      "@default/power" as PluginId,
-      "@seelen/tb-notifications" as PluginId,
+      "@aevora/battery-status" as PluginId,
+      "@aevora/display-status" as PluginId,
       "@seelen/tb-quick-settings" as PluginId,
     ],
   });

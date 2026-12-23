@@ -15,17 +15,32 @@
   const availableDevices = $derived(uniqueDevices.filter((d) => !d.paired));
 
   const bluetoothRadio = $derived(globalState.bluetoothRadio);
+  const isZh = navigator.language.toLowerCase().startsWith("zh");
+  const L = (zh: string, en: string) => (isZh ? zh : en);
+
+  let toggleError = $state<string | null>(null);
+  let toggling = $state(false);
 
   function openBluetoothSettings() {
-    invoke(SeelenCommand.OpenFile, { path: "ms-settings:bluetooth" });
+    invoke(SeelenCommand.OpenFile, { path: "ms-settings:bluetooth" }).catch((error) => {
+      toggleError = `${L("无法打开 Windows 蓝牙设置", "Failed to open Bluetooth settings")}: ${error instanceof Error ? error.message : String(error)}`;
+    });
   }
 
   async function toggleBluetoothRadio() {
-    if (bluetoothRadio) {
+    if (!bluetoothRadio || toggling) return;
+    toggling = true;
+    toggleError = null;
+    try {
       await invoke(SeelenCommand.SetRadioState, {
         kind: RadioDeviceKind.Bluetooth,
         enabled: !bluetoothRadio.isEnabled,
       });
+    } catch (error) {
+      console.error(error);
+      toggleError = `${L("蓝牙开关失败", "Bluetooth toggle failed")}: ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      toggling = false;
     }
   }
 
@@ -50,10 +65,14 @@
           type="checkbox"
           data-skin="switch"
           checked={bluetoothRadio.isEnabled}
+          disabled={toggling}
           onchange={toggleBluetoothRadio}
         />
       </label>
     </div>
+
+  {#if toggleError}
+    <div class="bt-device-error" role="alert">{toggleError}</div>
   {/if}
 
   {#if bluetoothRadio?.isEnabled}
@@ -98,13 +117,14 @@
         {/if}
       </div>
     </div>
-
-    {#if bluetoothRadio?.isEnabled}
-      <div class="bluetooth-footer">
-        <button data-skin="transparent" onclick={openBluetoothSettings}>
-          {$t("more")}
-        </button>
-      </div>
-    {/if}
   {/if}
+
+  <!-- Always reachable: fallback to Windows Bluetooth settings, including when the radio
+       cannot be controlled by the OS API or a pairing flow needs system UI. -->
+  <div class="bluetooth-footer">
+    <button data-skin="transparent" onclick={openBluetoothSettings}>
+      {$t("more")}
+    </button>
+  </div>
+{/if}
 </div>

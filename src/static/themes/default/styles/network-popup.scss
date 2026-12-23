@@ -354,3 +354,28 @@
     transform: rotate(-360deg);
   }
 }
+
+
+.network-popup {
+  .wlan-entry-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+  }
+
+  .wlan-entry-error {
+    padding: var(--spacing-xs);
+    border-radius: var(--radius-s);
+    background-color: var(--slu-std-bg-light-color);
+    color: var(--color-red-800);
+    font-size: 0.78rem;
+    line-height: 1.35;
+    word-break: break-word;
+  }
+
+  .wlan-entry-privacy-note {
+    color: var(--slu-std-fg-muted-color);
+    font-size: 0.72rem;
+    line-height: 1.35;
+  }
+}

@@ -99,6 +99,11 @@ pub fn reconcile_from_store() -> Result<()> {
             #[cfg(windows)]
             host::send_reconcile(None, Vec::new())?;
             publish_clock_ready(false);
+            if !test_build() && host_enabled() {
+                // First run: adopt the classic desktop once its widgets are on screen so the
+                // native clock replaces the WebView renderer (one less renderer process).
+                std::thread::spawn(adopt_classic_layout_when_ready);
+            }
             Ok(())
         }
         Err(err) => Err(AppError::from(format!(
@@ -143,6 +148,94 @@ pub(crate) fn publish_clock_ready(ready: bool) {
         notify_webview_transition();
     }
 }
+/// Wait (bounded) until the legacy clock webview is on screen, then adopt the classic
+/// desktop as the initial Aevora layout so the native clock replaces the WebView renderer.
+/// Gives up silently when the desktop is not ready in time (e.g. tray-resident mode with
+/// suspended widgets): the legacy widgets keep running untouched.
+pub(crate) fn adopt_classic_layout_when_ready() {
+    let legacy_clock = LEGACY_CLOCK_WIDGET.to_string();
+    let mut ready = false;
+    for _ in 0..60 {
+        if !crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) && legacy_clock_on_screen(&legacy_clock) {
+            ready = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    if !ready {
+        log::info!("Classic desktop not ready; native clock adoption skipped (legacy clock kept)");
+        return;
+    }
+    let result = (|| -> crate::error::Result<()> {
+        // Give the remaining desktop widgets a moment to finish mounting so the Classic capture
+        // contains the complete layout, not only the clock and dock.
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        let mut layout = crate::widgets::aevora_engine_service::capture_classic()?;
+        add_native_clock_to_classic(&mut layout);
+        let document = AEVORA_LAYOUTS
+            .initialize_classic(layout)
+            .map_err(|error| crate::error::AppError::from(error.to_string()))?;
+        reconcile(&document)
+    })();
+    if let Err(error) = result {
+        log::warn!("Native clock adoption failed; legacy clock kept: {error}");
+    }
+}
+
+/// The engine never guesses native replacements while capturing. The native transition layer
+/// adds an enabled `@aevora/clock` instance that reuses the captured legacy clock rectangle;
+/// the legacy entry stays in the layout as the fallback until the native host acknowledges its
+/// first rendered frame (`publish_clock_ready`).
+pub(crate) fn add_native_clock_to_classic(layout: &mut crate::widgets::aevora_engine::Layout) {
+    use crate::widgets::aevora_engine::LayoutInstance;
+    let mut next_id = 1usize;
+    for zone in &mut layout.zones {
+        let Some(source) = zone
+            .items
+            .iter()
+            .find(|item| item.component == LEGACY_CLOCK_WIDGET && item.enabled)
+            .cloned()
+        else {
+            continue;
+        };
+        if zone.items.iter().any(|item| item.component == NATIVE_CLOCK_COMPONENT && item.enabled) {
+            continue;
+        }
+        while zone.items.iter().any(|item| item.instance_id == format!("native-clock-{next_id}")) {
+            next_id += 1;
+        }
+        zone.items.push(LayoutInstance {
+            instance_id: format!("native-clock-{next_id}"),
+            component: NATIVE_CLOCK_COMPONENT.to_string(),
+            enabled: true,
+            pinned: false,
+            rect: source.rect,
+            z_order: source.z_order,
+            settings: Default::default(),
+            extension: Default::default(),
+        });
+        next_id += 1;
+    }
+}
+
+/// Whether any webview window of the legacy widget is mapped with a real size.
+/// Webview labels are base64-encoded (`WidgetWebviewLabel::new`), so the raw
+/// window key cannot be compared with the widget id directly.
+fn legacy_clock_on_screen(widget_id: &str) -> bool {
+    use tauri::Manager;
+    let app = crate::app::get_app_handle();
+    app.webview_windows().into_iter().any(|(raw, window)| {
+        let Ok(label) = crate::widgets::webview::WidgetWebviewLabel::try_from_raw(&raw) else {
+            return false;
+        };
+        label.widget_id.to_string() == widget_id
+            && window
+                .outer_size()
+                .map(|size| size.width > 0 && size.height > 0)
+                .unwrap_or(false)
+    })
+}
+
 /// Re-run the legacy WebView widget reconciliation when the native/legacy clock
 /// handoff changes. The manager checks `should_suppress_legacy_widget`.
 fn notify_webview_transition() {

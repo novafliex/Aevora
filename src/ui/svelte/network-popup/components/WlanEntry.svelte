@@ -77,18 +77,39 @@
         return;
       }
 
-      // Unknown / secured networks: user must provide credentials
+      // Unknown / secured networks: user must provide credentials for this attempt only.
+      // Nothing is persisted by Aevora; Windows stores the profile on success.
       const success = await invoke(SeelenCommand.WlanConnect, {
         ssid,
         password: password || null,
         hidden: !entry.ssid,
       });
-      if (!success) throw new Error("Connection failed");
+      if (!success) {
+        throw new Error(
+          L(
+            "连接失败：密码错误、信号过弱或网络不可用。可使用「在 Windows 中连接」。",
+            "Connection failed: wrong password, weak signal or network unavailable.",
+          ),
+        );
+      }
     });
   }
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === "Enter") onConnection();
+  }
+
+  const isZh = navigator.language.toLowerCase().startsWith("zh");
+  const L = (zh: string, en: string) => (isZh ? zh : en);
+
+  function openWindowsWifiSettings(e: MouseEvent) {
+    e.stopPropagation();
+    invoke(SeelenCommand.OpenFile, { path: "ms-settings:network-wifi" }).catch(console.error);
+  }
+
+  function errorMessage(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    return String(error);
   }
 
   function onForget() {
@@ -234,7 +255,22 @@
             {$t("forget")}
           </button>
         {/if}
+        {#if !entry.connected}
+          <button data-skin="default" onclick={openWindowsWifiSettings} title={L("在 Windows 中使用系统安全界面连接", "Connect using Windows security UI")}>
+            {L("在 Windows 中连接", "Connect in Windows")}
+          </button>
+        {/if}
       </div>
+    {/if}
+
+    {#if showFields && !loading}
+      <div class="wlan-entry-privacy-note">
+        {L("密码仅本次连接使用，Aevora 不会保存；成功后由 Windows 管理网络配置。", "Password is used for this attempt only; Aevora never stores it.")}
+      </div>
+    {/if}
+
+    {#if error}
+      <div class="wlan-entry-error" role="alert">{errorMessage(error)}</div>
     {/if}
   {/if}
 </div>

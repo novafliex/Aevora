@@ -2,12 +2,29 @@
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { HotspotState, type RadioDevice, RadioDeviceKind } from "@seelen-ui/lib/types";
   import { Icon } from "libs/ui/svelte/components/Icon";
-  import { state } from "../state.svelte";
+  import { state as appState } from "../state.svelte";
   import type { IconName } from "libs/ui/icons";
   import { t } from "../i18n";
 
-  const hdrMonitors = $derived(state.monitors.filter((m) => m.hdr !== null && m.hdr !== undefined));
+  const hdrMonitors = $derived(appState.monitors.filter((m) => m.hdr !== null && m.hdr !== undefined));
   const hdrEnabled = $derived(hdrMonitors.length > 0 && hdrMonitors.every((m) => m.hdr));
+
+  let pending = $state<string | null>(null);
+  let errorMessage = $state<string | null>(null);
+
+  async function run(key: string, action: () => Promise<unknown>) {
+    if (pending) return;
+    pending = key;
+    errorMessage = null;
+    try {
+      await action();
+    } catch (error) {
+      console.error(error);
+      errorMessage = error instanceof Error ? error.message : String(error);
+    } finally {
+      pending = null;
+    }
+  }
 
   function getRadioIcon(kind: RadioDeviceKind): IconName {
     switch (kind) {
@@ -39,45 +56,49 @@
     }
   }
 
-  async function toggleRadio(radio: RadioDevice) {
-    await invoke(SeelenCommand.SetRadioState, {
-      kind: radio.kind,
-      enabled: !radio.isEnabled,
-    });
-  }
-
-  async function toggleHotspot() {
-    if (!state.hotspot) return;
-    await invoke(SeelenCommand.SetNetworkHotspotState, {
-      enabled: state.hotspot.state !== HotspotState.on,
-    });
-  }
-
-  async function toggleHdr() {
-    const newState = !hdrEnabled;
-    await Promise.all(
-      hdrMonitors.map((monitor) => invoke(SeelenCommand.SetMonitorHdr, { id: monitor.id, state: newState })),
+  function toggleRadio(radio: RadioDevice) {
+    void run(`radio:${radio.id}`, () =>
+      invoke(SeelenCommand.SetRadioState, {
+        kind: radio.kind,
+        enabled: !radio.isEnabled,
+      }),
     );
   }
 
-  async function toggleDarkMode() {
-    await invoke(SeelenCommand.SystemSetDarkMode, { enabled: !state.darkMode });
+  function toggleHotspot() {
+    if (!appState.hotspot) return;
+    void run("hotspot", () =>
+      invoke(SeelenCommand.SetNetworkHotspotState, {
+        enabled: appState.hotspot!.state !== HotspotState.on,
+      }),
+    );
   }
 
-  function toggleNightLight() {
-    const enabled = !state.nightLightEnabled;
-    invoke(SeelenCommand.SystemSetNightLightEnabled, { enabled }).then(() => {
-      state.nightLightEnabled = enabled;
-    });
+  function toggleHdr() {
+    const newState = !hdrEnabled;
+    void run("hdr", () =>
+      Promise.all(
+        hdrMonitors.map((monitor) =>
+          invoke(SeelenCommand.SetMonitorHdr, { id: monitor.id, state: newState }),
+        ),
+      ),
+    );
+  }
+
+  function toggleDarkMode() {
+    void run("dark", () =>
+      invoke(SeelenCommand.SystemSetDarkMode, { enabled: !appState.darkMode }),
+    );
   }
 </script>
 
 <div class="radio-buttons-container">
-  {#each state.radios as radio (radio.id)}
+  {#each appState.radios as radio (radio.id)}
     <button
       class="radio-button"
       data-skin={radio.isEnabled ? "solid" : "default"}
       onclick={() => toggleRadio(radio)}
+      disabled={pending !== null}
       title={`${radio.name} - ${radio.isEnabled ? $t("enabled") : $t("disabled")}`}
     >
       <Icon iconName={getRadioIcon(radio.kind)} />
@@ -85,13 +106,13 @@
     </button>
   {/each}
 
-  {#if state.hotspot}
+  {#if appState.hotspot}
     <button
       class="radio-button"
-      data-skin={state.hotspot.state === HotspotState.on ? "solid" : "default"}
-      disabled={state.hotspot.state === HotspotState.inTransition}
+      data-skin={appState.hotspot.state === HotspotState.on ? "solid" : "default"}
+      disabled={appState.hotspot.state === HotspotState.inTransition || pending !== null}
       onclick={toggleHotspot}
-      title={`${$t("hotspot")} - ${state.hotspot.state === HotspotState.on ? $t("enabled") : $t("disabled")}`}
+      title={`${$t("hotspot")} - ${appState.hotspot.state === HotspotState.on ? $t("enabled") : $t("disabled")}`}
     >
       <Icon iconName="MdWifiTethering" />
       <span class="radio-button-label">{$t("hotspot")}</span>
@@ -103,7 +124,8 @@
       class="radio-button"
       data-skin={hdrEnabled ? "solid" : "default"}
       onclick={toggleHdr}
-      title={`${$t("hdr")} -${hdrEnabled ? $t("enabled") : $t("disabled")}`}
+      disabled={pending !== null}
+      title={`${$t("hdr")} - ${hdrEnabled ? $t("enabled") : $t("disabled")}`}
     >
       <Icon iconName="TbHdr" />
       <span class="radio-button-label">{$t("hdr")}</span>
@@ -112,20 +134,15 @@
 
   <button
     class="radio-button"
-    data-skin={state.darkMode ? "solid" : "default"}
+    data-skin={appState.darkMode ? "solid" : "default"}
     onclick={toggleDarkMode}
+    disabled={pending !== null}
   >
-    <Icon iconName={state.darkMode ? "IoMoon" : "IoSunny"} />
-    <span class="radio-button-label">{state.darkMode ? $t("dark_mode") : $t("light_mode")}</span>
-  </button>
-
-  <button
-    class="radio-button"
-    data-skin={state.nightLightEnabled ? "solid" : "default"}
-    onclick={toggleNightLight}
-    title={`${$t("night_light")} - ${state.nightLightEnabled ? $t("enabled") : $t("disabled")}`}
-  >
-    <Icon iconName="IoEye" />
-    <span class="radio-button-label">{$t("eye_care")}</span>
+    <Icon iconName={appState.darkMode ? "IoMoon" : "IoSunny"} />
+    <span class="radio-button-label">{appState.darkMode ? $t("dark_mode") : $t("light_mode")}</span>
   </button>
 </div>
+
+{#if errorMessage}
+  <div class="qs-error" role="alert">{errorMessage}</div>
+{/if}

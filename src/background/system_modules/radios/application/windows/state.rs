@@ -104,8 +104,7 @@ impl RadiosState {
 
     pub fn set_radios_state(&self, kind: RadioDeviceKind, enabled: bool) -> Result<()> {
         if Radio::RequestAccessAsync()?.join()? != RadioAccessStatus::Allowed {
-            // todo handle this via UI error.
-            return Ok(());
+            return Err("Radio access was denied by the system".into());
         }
 
         let mut to_update = Vec::new();

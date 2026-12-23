@@ -298,8 +298,8 @@
     {/if}
 
     {#if error}
-      <div class="bt-device-error">
-        {$t("pairing_failed")}
+      <div class="bt-device-error" role="alert">
+        {error instanceof Error ? `${$t("pairing_failed")}: ${error.message}` : $t("pairing_failed")}
       </div>
     {/if}
   {/if}

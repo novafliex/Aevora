@@ -96,16 +96,26 @@ fn trigger_widget_inner(
         Some(_) => {}
     }
 
-    let should_start_webview = PENDING_TRIGGERS.with_lock(|pending| -> Result<bool> {
-        if !WIDGET_MANAGER.is_ready(&label) {
-            log::trace!("Trigger postponed, because widget instance is not ready: {label}");
-            pending.insert(label.clone(), payload);
-            return Ok(true);
-        }
-
+    let should_start_webview = if WIDGET_MANAGER.is_ready(&label) {
         get_app_handle().emit_to(&label.raw, SeelenEvent::WidgetTriggered, &payload)?;
-        Ok(false)
-    })?;
+        false
+    } else {
+        // Re-check under the pending lock in case a flush raced us; emitting under the lock
+        // is not allowed (it hops to the main thread and can stall holding the lock).
+        let mut ready = false;
+        PENDING_TRIGGERS.with_lock(|pending| {
+            if WIDGET_MANAGER.is_ready(&label) {
+                ready = true;
+            } else {
+                log::trace!("Trigger postponed, because widget instance is not ready: {label}");
+                pending.insert(label.clone(), payload.clone());
+            }
+        });
+        if ready {
+            get_app_handle().emit_to(&label.raw, SeelenEvent::WidgetTriggered, &payload)?;
+        }
+        !ready
+    };
 
     if should_start_webview
         && let Some(creation) = WIDGET_MANAGER
@@ -121,16 +131,18 @@ fn trigger_widget_inner(
 /// Delivers the trigger postponed for a pod that became ready without reporting its status,
 /// e.g. it reported `Ready` before its webview was attached.
 fn flush_pending_trigger(label: &WidgetWebviewLabel) {
-    PENDING_TRIGGERS.with_lock(|pending| {
-        if WIDGET_MANAGER.is_ready(label)
-            && let Some(trigger) = pending.remove(label)
-        {
-            log::info!("Emitting pending trigger for {label}");
-            get_app_handle()
-                .emit_to(&label.raw, SeelenEvent::WidgetTriggered, &trigger)
-                .log_error();
-        }
+    let trigger = PENDING_TRIGGERS.with_lock(|pending| {
+        WIDGET_MANAGER
+            .is_ready(label)
+            .then(|| pending.remove(label))
+            .flatten()
     });
+    if let Some(trigger) = trigger {
+        log::info!("Emitting pending trigger for {label}");
+        get_app_handle()
+            .emit_to(&label.raw, SeelenEvent::WidgetTriggered, &trigger)
+            .log_error();
+    }
 }
 
 /// Ensures the ids needed to address a widget instance are present, according to its instance mode.

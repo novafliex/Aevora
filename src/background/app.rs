@@ -88,8 +88,17 @@ impl SeelenUI {
         let state = FULL_STATE.load();
         rust_i18n::set_locale(state.locale());
 
-        if state.is_weg_enabled() {
-            SeelenWeg::hide_native_taskbar();
+        crate::aevora_tray::start().log_error();
+
+        if crate::aevora_tray::is_aevora_desktop_active() {
+            if state.is_weg_enabled() {
+                SeelenWeg::hide_native_taskbar();
+            }
+        } else {
+            // Tray-resident by default: keep the native Windows desktop untouched
+            // until the user switches to the Aevora desktop from the tray icon.
+            WIDGET_MANAGER.suspend_all();
+            SeelenWeg::restore_native_taskbar().log_error();
         }
 
         WIDGET_MANAGER.reconcile()?;
@@ -130,11 +139,17 @@ impl SeelenUI {
             ServicePipe::request(SvcAction::SetShortcuts(resolved))?;
         }
 
-        let restore_result = if state.is_weg_enabled() {
+        // Keep the native taskbar hidden only while the Aevora desktop is the active one;
+        // in tray-resident (Windows desktop) mode, settings changes must not take over.
+        let restore_result = if state.is_weg_enabled()
+            && crate::aevora_tray::is_aevora_desktop_active()
+        {
             SeelenWeg::hide_native_taskbar();
             Ok(())
-        } else {
+        } else if crate::aevora_tray::is_aevora_desktop_active() {
             SeelenWeg::restore_native_taskbar()
+        } else {
+            Ok(())
         };
 
         // Re-emit user and session so streaming mode redaction takes effect immediately.

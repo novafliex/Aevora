@@ -34,7 +34,11 @@ subscribe(SeelenEvent.SystemMonitorsChanged, monitors.setByPayload);
 const darkMode = lazyRune(() => invoke(SeelenCommand.SystemGetDarkMode));
 subscribe(SeelenEvent.DarkModeChanged, darkMode.setByPayload);
 
-const nightLightEnabled = lazyRune(() => invoke(SeelenCommand.SystemGetNightLightEnabled));
+const batteries = lazyRune(() => invoke(SeelenCommand.GetBatteries));
+subscribe(SeelenEvent.BatteriesStatus, batteries.setByPayload);
+
+const powerMode = lazyRune(() => invoke(SeelenCommand.GetPowerMode));
+subscribe(SeelenEvent.PowerMode, powerMode.setByPayload);
 
 await Promise.all([
   mediaDevices.init(),
@@ -42,7 +46,8 @@ await Promise.all([
   hotspot.init(),
   monitors.init(),
   darkMode.init(),
-  nightLightEnabled.init(),
+  batteries.init(),
+  powerMode.init(),
 ]);
 
 class State {
@@ -64,11 +69,11 @@ class State {
   get darkMode(): boolean {
     return darkMode.value;
   }
-  get nightLightEnabled(): boolean {
-    return nightLightEnabled.value;
+  get batteries() {
+    return batteries.value;
   }
-  set nightLightEnabled(value: boolean) {
-    nightLightEnabled.value = value;
+  get powerMode() {
+    return powerMode.value;
   }
 }
 export const state = new State();

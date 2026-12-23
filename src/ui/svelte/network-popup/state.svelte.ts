@@ -96,8 +96,9 @@ $effect.root(() => {
     }
 
     // the backend reports the networks already known by the OS right away, then after the scan
+    // Only scan while this panel is visible, at a low cadence; nothing runs in the background.
     invoke(SeelenCommand.WlanScan);
-    const interval = setInterval(() => invoke(SeelenCommand.WlanScan), 2000);
+    const interval = setInterval(() => invoke(SeelenCommand.WlanScan), 5000);
     return () => clearInterval(interval);
   });
 });

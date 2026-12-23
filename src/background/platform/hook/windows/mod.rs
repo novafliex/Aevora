@@ -64,7 +64,7 @@ extern "system" fn raw_win_event_hook_recv(
     }
 
     // deprecated code refactor this on future.
-    if FULL_STATE.load().is_weg_enabled() {
+    if FULL_STATE.load().is_weg_enabled() && crate::aevora_tray::is_aevora_desktop_active() {
         // raw events should be only used for a fastest and immediately processing
         SeelenWeg::process_raw_win_event(event, origin).log_error();
     }

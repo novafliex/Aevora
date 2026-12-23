@@ -1,13 +1,13 @@
 import { listen, emit } from "@tauri-apps/api/event";
 import type { ContextMenuItem } from "@seelen-ui/lib/types";
-const key = "fliex-toolbar-policy-v1";
+const key = "fliex-toolbar-policy-v2";
 const labels = {
   desktop: ["仅桌面显示", "Desktop only"],
   smart: ["智能显示", "Smart"],
   edge: ["边缘唤出", "Reveal at edge"],
   always: ["始终显示", "Always visible"],
 };
-let mode = $state(localStorage.getItem(key) || "desktop");
+let mode = $state(localStorage.getItem(key) || "always");
 export const policy = { get value() {return mode;} };
 function apply(value: string) {
   if (!Object.hasOwn(labels,value)) return;

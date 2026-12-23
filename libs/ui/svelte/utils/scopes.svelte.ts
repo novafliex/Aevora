@@ -79,6 +79,7 @@ const _bluetoothDevices = new LazyScope(
 const _power = new LazyScope(SeelenCommand.GetPowerStatus, SeelenEvent.PowerStatus);
 const _powerMode = new LazyScope(SeelenCommand.GetPowerMode, SeelenEvent.PowerMode);
 const _batteries = new LazyScope(SeelenCommand.GetBatteries, SeelenEvent.BatteriesStatus);
+const _monitors = new LazyScope(SeelenCommand.SystemGetMonitors, SeelenEvent.SystemMonitorsChanged);
 const _disks = new LazyScope(SeelenCommand.GetSystemDisks, SeelenEvent.SystemDisksChanged);
 const _networkStatistics = new LazyScope(
   SeelenCommand.GetSystemNetwork,
@@ -143,6 +144,10 @@ export function resolveScopes(scopes: string[], { userSourceName }: ScopeMofidie
 
   if (scopesSet.has("power")) {
     fetching ||= powerStep(data);
+  }
+
+  if (scopesSet.has("display")) {
+    fetching ||= displayStep(data);
   }
 
   if (scopesSet.has("focusedapp")) {
@@ -339,6 +344,28 @@ function powerStep(data: Data): boolean {
   data.powerMode = _powerMode.data;
   data.batteries = _batteries.data;
 
+  return false;
+}
+
+function displayStep(data: Data): boolean {
+  _monitors.lazyInit();
+
+  if (_monitors.fetching) {
+    return true;
+  }
+
+  const monitors = (_monitors.data as any[] | null) || [];
+  const supported = monitors.filter(
+    (monitor) => monitor.brightness !== null && monitor.brightness !== undefined,
+  );
+  const brightness = supported.length
+    ? supported.reduce((total, monitor) => total + Number(monitor.brightness), 0) / supported.length
+    : null;
+
+  data.monitors = monitors;
+  data.monitorsWithBrightness = supported;
+  data.brightness = brightness;
+  data.brightnessSupported = supported.length > 0;
   return false;
 }
 

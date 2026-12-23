@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import App from "./app.svelte";
 import { Widget } from "@seelen-ui/lib";
+import { loadQuickSettingsConfig } from "./config.svelte";
 
 import "@seelen-ui/lib/styles/reset.css";
 
@@ -10,6 +11,15 @@ const widget = Widget.getCurrent();
 await widget.init({
   autoSizeByContent: root,
 });
+
+// Esc closes the popup immediately, complementing click-outside/focus-loss dismissal.
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    widget.hide().catch(console.error);
+  }
+});
+await loadQuickSettingsConfig();
 
 mount(App, {
   target: root,

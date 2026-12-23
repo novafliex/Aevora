@@ -65,10 +65,14 @@ impl WidgetWebview {
 
         let mut builder = tauri::WebviewWindowBuilder::new(get_app_handle(), &label.raw, url)
             .title(title)
-            .zoom_hotkeys_enabled(false)
-            .disable_drag_drop_handler()
-            .transparent(true)
-            .visible(false);
+            .zoom_hotkeys_enabled(false);
+        // The local workspaces widget accepts native OS file/folder drops to create shortcuts.
+        // Tauri's drag-drop handler is the only way to receive absolute dropped paths in WebView2;
+        // all other widgets keep the WebView2-native HTML5 behavior.
+        if widget.id.to_string() != "@local/developer-shortcuts" {
+            builder = builder.disable_drag_drop_handler();
+        }
+        builder = builder.transparent(true).visible(false);
 
         if matches!(
             widget.preset,
@@ -367,7 +371,13 @@ impl WebviewArgs {
         // the stable gpu / no-gpu environments.
         let foldername = if self.with_gpu { "gpu" } else { "no-gpu" };
 
-        crate::state::aevora_paths::cache_override(&SEELEN_COMMON.app_cache_dir()).join(foldername)
+        // `SEELEN_COMMON` needs a Tauri AppHandle; unit tests resolve to a temp base instead
+        // (the folder suffix contract is what the tests assert).
+        #[cfg(test)]
+        let base = std::env::temp_dir().join(format!("aevora-webview-test-{}", std::process::id()));
+        #[cfg(not(test))]
+        let base = crate::state::aevora_paths::cache_override(&SEELEN_COMMON.app_cache_dir());
+        base.join(foldername)
     }
 }
 

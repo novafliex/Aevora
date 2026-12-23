@@ -100,6 +100,15 @@ pub async fn process_app_command(cmd: AppCommand) -> Result<()> {
         AppCommand::ToggleShortcutsPause => {
             shortcuts::toggle_pause()?;
         }
+        AppCommand::Desktop(command) => match command.subcommand {
+            slu_ipc::commands::DesktopSubCommand::Aevora => {
+                crate::aevora_tray::set_aevora_desktop(true)?;
+            }
+            slu_ipc::commands::DesktopSubCommand::Windows => {
+                crate::aevora_tray::set_aevora_desktop(false)?;
+            }
+        },
+
         // deferred so the IPC response reaches the client before the process goes down
         AppCommand::Quit => {
             tokio::spawn(async {

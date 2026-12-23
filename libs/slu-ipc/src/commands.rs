@@ -46,10 +46,27 @@ pub enum AppCommand {
     Wallpaper(WallpaperCli),
     /// Toggle the global shortcuts pause state
     ToggleShortcutsPause,
+    /// Switch between the Aevora desktop and the native Windows desktop.
+    Desktop(DesktopCli),
     /// Gracefully closes Aevora.
     Quit,
     /// Restarts Aevora.
     Restart,
+}
+
+/// Desktop switcher cli (tray-resident mode).
+#[derive(Debug, Serialize, Deserialize, clap::Args)]
+pub struct DesktopCli {
+    #[command(subcommand)]
+    pub subcommand: DesktopSubCommand,
+}
+
+#[derive(Debug, Serialize, Deserialize, clap::Subcommand)]
+pub enum DesktopSubCommand {
+    /// Activates the Aevora desktop.
+    Aevora,
+    /// Activates the native Windows desktop.
+    Windows,
 }
 
 impl SluCliCommand for AppCommand {

@@ -175,13 +175,23 @@ impl BgWindowProc {
 
         let previous = session::set_interactive(is_interactive);
         if !previous && is_interactive {
-            // reload all pods webviews on session resume
+            // reload all pods webviews on session resume; the reloads run after the registry
+            // locks are released (they hop to the main thread and can stall there).
             std::thread::spawn(move || {
-                WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
-                    deployment.pods.for_each(|(_, pod)| {
-                        pod.soft_restart();
-                    });
+                let webviews: Vec<tauri::WebviewWindow> = WIDGET_MANAGER.deployments.with_lock(|map| {
+                    map.values_mut()
+                        .flat_map(|deployment| {
+                            deployment.pods.with_lock(|pods| {
+                                pods.values_mut()
+                                    .filter_map(|pod| pod.begin_soft_restart())
+                                    .collect::<Vec<_>>()
+                            })
+                        })
+                        .collect()
                 });
+                for webview in webviews {
+                    webview.reload().log_error();
+                }
             });
         }
     }

@@ -1,0 +1,12 @@
+id: "@aevora/display-status"
+metadata:
+  displayName: 显示器亮度
+  description: 显示当前显示器亮度，点击打开控制中心调整亮度
+icon: TbBrightnessUp
+target: "@seelen/fancy-toolbar"
+plugin:
+  scopes:
+    - Display
+  tooltip: !include plugin/tooltip.js
+  template: !include plugin/template.js
+  onClickV2: trigger("@seelen/quick-settings")

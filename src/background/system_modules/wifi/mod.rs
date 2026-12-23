@@ -30,13 +30,9 @@ impl crate::tauri_handlers::Handlers {
     }
 
     pub fn wlan_connect(ssid: String, password: Option<String>, hidden: bool) -> Result<bool> {
-        match get_manager().connect(&ssid, password.as_deref(), hidden) {
-            Ok(connected) => Ok(connected),
-            Err(err) => {
-                log::error!("WiFi connect error: {err}");
-                Ok(false)
-            }
-        }
+        // Propagate real errors (access denied, radio off, backend failures) so the panel can
+        // show actionable feedback instead of silently reporting a failed connection.
+        get_manager().connect(&ssid, password.as_deref(), hidden)
     }
 
     pub fn wlan_forget(ssid: String) -> Result<()> {

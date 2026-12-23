@@ -11,6 +11,14 @@ await widget.init({
   autoSizeByContent: root,
 });
 
+// Esc closes the popup immediately, complementing click-outside/focus-loss dismissal.
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    widget.hide().catch(console.error);
+  }
+});
+
 mount(App, {
   target: root,
 });

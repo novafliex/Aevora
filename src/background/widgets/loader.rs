@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     app::get_app_handle,
+    error::ResultLogExt,
     get_tokio_handle,
     platform::hook::{HookManager, WindowEvent},
     resources::RESOURCES,
@@ -221,14 +222,32 @@ impl WidgetPod {
         self.window.is_some() && self.status() == &WidgetStatus::Ready
     }
 
-    pub fn soft_restart(&mut self) {
+    /// Marks the pod as restarting and returns the webview handle to reload. The reload itself
+    /// must run after the registry locks are released: it hops to the main thread and, while a
+    /// session is resuming, can stall there long enough to block every other widget operation.
+    #[must_use]
+    pub fn begin_soft_restart(&mut self) -> Option<tauri::WebviewWindow> {
         if self.window.is_none() {
             // Pod was never started; leave it in Pending so run() can initialize it.
-            return;
+            return None;
         }
         self.set_status(WidgetStatus::Restarting);
-        if let Some(window) = &self.window {
-            window.reload();
+        self.window.as_ref().map(|window| window.handle())
+    }
+
+    /// Reloads the pod's webview after releasing the registry locks (see `begin_soft_restart`).
+    pub fn request_soft_restart(label: &WidgetWebviewLabel) {
+        let webview = WIDGET_MANAGER
+            .deployments
+            .get(&label.widget_id, |deployment| {
+                deployment
+                    .pods
+                    .get(label, |pod| pod.begin_soft_restart())
+                    .flatten()
+            })
+            .flatten();
+        if let Some(webview) = webview {
+            webview.reload().log_error();
         }
     }
 
@@ -354,11 +373,7 @@ impl WidgetPod {
                         log::warn!("Liveness prove failed for {label} (attempt {}/{LIVENESS_PROVE_MAX_RETRIES}), reloading webview.", attempt + 1);
 
                         if attempt < LIVENESS_PROVE_MAX_RETRIES {
-                            WIDGET_MANAGER.deployments.get(&label.widget_id, |deployment| {
-                                deployment.pods.get(&label, |pod| {
-                                    pod.soft_restart();
-                                });
-                            });
+                            WidgetPod::request_soft_restart(&label);
                         } else {
                             log::error!("Liveness prove failed for {label} too many times, giving up.");
                             let lang = rust_i18n::locale();

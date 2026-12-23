@@ -12,10 +12,28 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Deployment changes the startup task and must run from an elevated PowerShell. No changes were made.'
 }
-$task = Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction Stop
+$task = Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+$createdTask = $false
+if (!$task) {
+    # The logon task can be removed by an uninstall or manual cleanup. Restore it from the
+    # newest deployment backup so the runtime can still be started and rolled back safely.
+    $latestBackup = Get-ChildItem -LiteralPath $backupRoot -Directory -Filter 'deploy-backup-*' -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | Select-Object -First 1
+    $taskXmlPath = if ($latestBackup) { Join-Path $latestBackup.FullName 'Seelen-UI-Service-task.xml' }
+    if (!$taskXmlPath -or !(Test-Path -LiteralPath $taskXmlPath)) {
+        throw "Startup task $taskPath$taskName is missing and no backup task XML was found. No changes were made."
+    }
+    $taskXml = Get-Content -Raw -LiteralPath $taskXmlPath
+    Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Xml $taskXml -Force -ErrorAction Stop | Out-Null
+    $task = Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction Stop
+    $createdTask = $true
+}
 $serviceExe = Join-Path $runtime 'slu-service.exe'
 $currentAction = ($task.Actions | Where-Object { $_.Execute -like '*slu-service.exe' } | Select-Object -First 1)
-if (!$currentAction) { throw 'No slu-service.exe action found in the startup task.' }
+if (!$currentAction) {
+    if ($createdTask) { Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false -ErrorAction SilentlyContinue }
+    throw 'No slu-service.exe action found in the startup task.'
+}
 
 # Back up the current task definition and runtime metadata before any change.
 $stamp = Get-Date -Format 'yyyyMMddHHmmssfff'
@@ -105,6 +123,10 @@ try {
             Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Xml $xml -Force | Out-Null
         } catch { }
     }
-    Start-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+    if ($createdTask) {
+        Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false -ErrorAction SilentlyContinue
+    } else {
+        Start-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+    }
     throw $err
 }

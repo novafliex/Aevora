@@ -43,6 +43,11 @@ impl WidgetManager {
             if let PowerEvent::ModeChanged { mode } = event
                 && FULL_STATE.load().settings.suspend_on_game_mode
             {
+                // The tray-resident (Windows desktop) mode suspends widgets on its own;
+                // power-driven resumes must not bring the Aevora desktop back on their own.
+                if !crate::aevora_tray::is_aevora_desktop_active() {
+                    return;
+                }
                 match mode {
                     PowerMode::GameMode => WIDGET_MANAGER.suspend_all(),
                     _ => WIDGET_MANAGER.resume_all().log_error(),

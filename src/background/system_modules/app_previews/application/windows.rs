@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use image::RgbaImage;
 use seelen_core::system_state::{LiveWindowPreviewState, WindowHandle, WindowPreviewTarget};
-use win_screenshot::prelude::capture_window;
+use win_screenshot::prelude::capture_window_ex;
 
 use crate::{
     error::Result,
@@ -13,7 +13,6 @@ use crate::{
         window::{Window, WindowsWindowExt},
     },
     system_modules::app_previews::domain::{AppPreviewsSystem, PreviewsSysEvent},
-    windows_api::WindowsApi,
 };
 
 /// The hook subscriptions last for the whole app lifetime. Live surfaces are owned here and
@@ -80,26 +79,25 @@ impl AppPreviewsSystem for WindowsAppPreviews {
             return Ok(None);
         }
 
-        let buf = capture_window(hwnd).map_err(|_| "Failed to capture window")?;
+        // BitBlt reads the pixels the window already drew on screen: it never sends messages
+        // to the target process. `PrintWindow` asks the application's UI thread to paint
+        // synchronously (WM_PRINT), which freezes apps whose UI thread is busy (WeChat, QQ...),
+        // so it must not be used for automatic captures.
+        let buf = capture_window_ex(
+            hwnd,
+            win_screenshot::prelude::Using::BitBlt,
+            win_screenshot::prelude::Area::ClientOnly,
+            None,
+            None,
+        )
+        .map_err(|_| "Failed to capture window")?;
         let raw = RgbaImage::from_raw(buf.width, buf.height, buf.pixels)
             .ok_or("Failed to create image")?;
 
-        let shadow = WindowsApi::shadow_rect(window.hwnd())?;
-        let crop_x = shadow.left.unsigned_abs();
-        let crop_y = shadow.top.unsigned_abs();
-        let crop_w = buf
-            .width
-            .saturating_sub(shadow.left.unsigned_abs() + shadow.right.unsigned_abs());
-        let crop_h = buf
-            .height
-            .saturating_sub(shadow.top.unsigned_abs() + shadow.bottom.unsigned_abs());
-
-        if crop_w == 0 || crop_h == 0 {
+        if buf.width == 0 || buf.height == 0 {
             return Ok(None);
         }
 
-        Ok(Some(
-            image::imageops::crop_imm(&raw, crop_x, crop_y, crop_w, crop_h).to_image(),
-        ))
+        Ok(Some(raw))
     }
 }

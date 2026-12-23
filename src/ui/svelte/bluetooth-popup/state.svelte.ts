@@ -37,15 +37,48 @@ let selectedDeviceId = $state<string | null>(null);
 let loadingDeviceId = $state<string | null>(null);
 let loadingOperation = $state<BluetoothOperation | null>(null);
 
-widget.window.onFocusChanged(async (e) => {
-  if (e.payload) {
+let scanGeneration = 0;
+
+async function startScan() {
+  if (isScanning) return;
+  const generation = ++scanGeneration;
+  isScanning = true;
+  try {
     await invoke(SeelenCommand.StartBluetoothScanning);
-    isScanning = true;
-  } else {
-    await invoke(SeelenCommand.StopBluetoothScanning);
+    if (generation !== scanGeneration) {
+      // The panel closed while the scan request was in flight.
+      await invoke(SeelenCommand.StopBluetoothScanning).catch(() => {});
+      isScanning = false;
+    }
+  } catch (error) {
+    console.error("Failed to start Bluetooth scanning", error);
     isScanning = false;
-    selectedDeviceId = null;
   }
+}
+
+async function stopScan() {
+  scanGeneration += 1;
+  selectedDeviceId = null;
+  if (!isScanning) return;
+  try {
+    await invoke(SeelenCommand.StopBluetoothScanning);
+  } catch (error) {
+    console.error("Failed to stop Bluetooth scanning", error);
+  } finally {
+    isScanning = false;
+  }
+}
+
+widget.window.onFocusChanged((e) => {
+  if (e.payload) void startScan();
+  else void stopScan();
+});
+
+// The panel is only allowed to scan while visible; closing it (Esc / outside click / hide)
+// stops the radio watcher tasks immediately.
+widget.onVisibilityChange((visible) => {
+  if (visible) void startScan();
+  else void stopScan();
 });
 
 class State {

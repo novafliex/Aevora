@@ -166,7 +166,7 @@ fn public_state(document: Option<LayoutDocument>) -> crate::error::Result<String
 /// Capture actual legacy window geometry. Legacy widget settings and content
 /// remain in their existing files and are never rewritten by this controller.
 /// Window rectangles are container bounds, which may differ from CSS content.
-fn capture_classic() -> crate::error::Result<Layout> {
+pub(crate) fn capture_classic() -> crate::error::Result<Layout> {
     use tauri::Manager;
     use crate::widgets::aevora_engine::{component_definition, DisplayMode, Grid, LayoutInstance, LayoutRect, Zone};
     use crate::widgets::webview::WidgetWebviewLabel;

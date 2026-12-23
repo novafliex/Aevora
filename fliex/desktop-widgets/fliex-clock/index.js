@@ -45,4 +45,233 @@ ${this.sharedStyles}
 :root {${a}}
 ${this.styles[i]??""}
 }
-`,this.removeFromDocument();let s=document.createElement("style");s.id=this.id,s.textContent=r,s.setAttribute("data-source","theme"),document.head.appendChild(s)}removeFromDocument(){document.getElementById(this.id)?.remove()}};function _i(t){return/^--[\w\d-]*$/.test(t)}function yi(t,e){for(let i of t)"group"in i?yi(i.group.items,e):e(i)}function Gi(){let t=document.querySelectorAll('style[data-source="theme"]');for(let e of t)e instanceof HTMLStyleElement&&e.remove()}var Bt=R.self,ki=t=>document.getElementById(t);await Bt.init({saveAndRestoreLastRect:!1,useThemes:!1});var I=ki("rail"),_t=I.dataset.role,Fi=.078,vi="";async function $t(){let t=devicePixelRatio,e=screen.width,i=screen.height;I.style.zoom=Math.min(e/1600,i/900);let r=I.getBoundingClientRect(),o=screen.availLeft+e*.06,a=screen.availTop+(_t==="music"?screen.availHeight-i*.103-r.height:i*(_t==="clock"?.126:.295)),s=Math.round(o*t),l=Math.round(a*t);if(_t==="apps"){let c=parseFloat(I.style.zoom)||1;for(let h of I.querySelectorAll("button")){let T=h.getBoundingClientRect();h.style.setProperty("--wall-size",e/c+"px "+i/c+"px"),h.style.setProperty("--wall-pos",-(o+T.left-screen.availLeft)/c+"px "+-(a+T.top-screen.availTop)/c+"px")}}await Bt.setPosition({left:s,top:l,right:s+Math.ceil(r.width*t)+2,bottom:l+Math.ceil(r.height*t)+2})}async function Ii(){let e=Pt("E:\\Media\\Assets\\Wallpapers\\【哲风壁纸】夜晚-棒棒糖.jpg")+"?v="+Math.floor(Date.now()/6e4),i=new Image;i.crossOrigin="anonymous",i.src=e;try{let c=function(m,W,Ht,qt){let jt=0;for(let yt=m;yt<m+Ht;yt++)for(let vt=W;vt<W+qt;vt++){let kt=(vt*80+yt)*4;jt+=s[kt]*.21+s[kt+1]*.72+s[kt+2]*.07}return jt/(Ht*qt)};await i.decode();let r=document.createElement("canvas");r.width=80,r.height=45;let o=r.getContext("2d"),a=Math.max(80/i.width,45/i.height);o.drawImage(i,(80-i.width*a)/2,(45-i.height*a)/2,i.width*a,i.height*a);let s=o.getImageData(0,0,80,45).data,l=r.toDataURL();if(_t==="apps"&&vi!==l){let m=document.createElement("canvas");m.width=640,m.height=360;let W=Math.max(m.width/i.width,m.height/i.height);m.getContext("2d").drawImage(i,(m.width-i.width*W)/2,(m.height-i.height*W)/2,i.width*W,i.height*W),I.style.setProperty("--wall-image","url("+m.toDataURL("image/jpeg",.83)+")"),vi=l}let h=c(4,5,16,7)>143;Fi=!h&&(c(8,0,1,8)>55||c(7,0,1,8)>70||s[1332*4]>130&&s[1332*4+1]<70)?.078:0,I.classList.toggle("light",h);let T=c(5,14,16,16);I.classList.toggle("lightapps",T>150);let K=c(5,13,16,6)>125,U=c(5,21,16,7)>125;I.classList.toggle("aiLight",K),I.classList.toggle("devLight",U),I.style.setProperty("--base",T>150?"rgba(255,255,255,.18)":T>65?"rgba(10,12,16,.20)":"rgba(220,230,245,.09)"),I.style.setProperty("--accent",T>150?"#222":"#f4f4f4")}catch(r){console.warn(String(r))}}function Si(){let t=new Date;document.querySelector("time").textContent=t.toTimeString().slice(0,5),ki("date").textContent=t.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"}),setTimeout(Si,60010-Date.now()%6e4)}Si();await document.fonts.ready;await Ii();await $t();await Bt.ready();setInterval(async()=>{await Ii(),await $t()},6e4);screen.orientation.addEventListener("change",$t);
+`,this.removeFromDocument();let s=document.createElement("style");s.id=this.id,s.textContent=r,s.setAttribute("data-source","theme"),document.head.appendChild(s)}removeFromDocument(){document.getElementById(this.id)?.remove()}};function _i(t){return/^--[\w\d-]*$/.test(t)}function yi(t,e){for(let i of t)"group"in i?yi(i.group.items,e):e(i)}function Gi(){let t=document.querySelectorAll('style[data-source="theme"]');for(let e of t)e instanceof HTMLStyleElement&&e.remove()}var Bt=R.self,ki=t=>document.getElementById(t);await Bt.init({saveAndRestoreLastRect:!1,useThemes:!1});var I=ki("rail"),_t=I.dataset.role,Fi=.078,vi="";async function $t(){let t=devicePixelRatio,e=screen.width,i=screen.height;I.style.zoom=Math.min(e/1600,i/900);let r=I.getBoundingClientRect(),o=screen.availLeft+e*.06,a=(_t==="music"?screen.availHeight-i*.103-r.height:i*(_t==="clock"?.126:.295)),s=Math.round(o*t),l=Math.round(a*t);if(_t==="apps"){let c=parseFloat(I.style.zoom)||1;for(let h of I.querySelectorAll("button")){let T=h.getBoundingClientRect();h.style.setProperty("--wall-size",e/c+"px "+i/c+"px"),h.style.setProperty("--wall-pos",-(o+T.left-screen.availLeft)/c+"px "+-(a+T.top-screen.availTop)/c+"px")}}await Bt.setPosition({left:s,top:l,right:s+Math.ceil(r.width*t)+2,bottom:l+Math.ceil(r.height*t)+2})}async function Ii(){let e=Pt("E:\\Media\\Assets\\Wallpapers\\【哲风壁纸】夜晚-棒棒糖.jpg")+"?v="+Math.floor(Date.now()/6e4),i=new Image;i.crossOrigin="anonymous",i.src=e;try{let c=function(m,W,Ht,qt){let jt=0;for(let yt=m;yt<m+Ht;yt++)for(let vt=W;vt<W+qt;vt++){let kt=(vt*80+yt)*4;jt+=s[kt]*.21+s[kt+1]*.72+s[kt+2]*.07}return jt/(Ht*qt)};await i.decode();let r=document.createElement("canvas");r.width=80,r.height=45;let o=r.getContext("2d"),a=Math.max(80/i.width,45/i.height);o.drawImage(i,(80-i.width*a)/2,(45-i.height*a)/2,i.width*a,i.height*a);let s=o.getImageData(0,0,80,45).data,l=r.toDataURL();if(_t==="apps"&&vi!==l){let m=document.createElement("canvas");m.width=640,m.height=360;let W=Math.max(m.width/i.width,m.height/i.height);m.getContext("2d").drawImage(i,(m.width-i.width*W)/2,(m.height-i.height*W)/2,i.width*W,i.height*W),I.style.setProperty("--wall-image","url("+m.toDataURL("image/jpeg",.83)+")"),vi=l}let h=c(4,5,16,7)>143;Fi=!h&&(c(8,0,1,8)>55||c(7,0,1,8)>70||s[1332*4]>130&&s[1332*4+1]<70)?.078:0,I.classList.toggle("light",h);let T=c(5,14,16,16);I.classList.toggle("lightapps",T>150);let K=c(5,13,16,6)>125,U=c(5,21,16,7)>125;I.classList.toggle("aiLight",K),I.classList.toggle("devLight",U),I.style.setProperty("--base",T>150?"rgba(255,255,255,.18)":T>65?"rgba(10,12,16,.20)":"rgba(220,230,245,.09)"),I.style.setProperty("--accent",T>150?"#222":"#f4f4f4")}catch(r){console.warn(String(r))}}/* Aevora clock personalization: 12/24h, zh/en date, font, size, color, nudge, context menu. */
+var CLOCK_FONTS = ["Bahnschrift", "Segoe UI", "Consolas", "Microsoft YaHei UI", "Microsoft YaHei"];
+var CLOCK_SIZES = [88, 103, 118, 132];
+var CLOCK_COLORS = [
+  ["暖白", "#faf8f5"],
+  ["纯白", "#ffffff"],
+  ["冰蓝", "#bfe3ff"],
+  ["淡金", "#f1dfb8"],
+  ["浅灰", "#c9ced6"],
+];
+var CLOCK_DEFAULT = { hour12: false, locale: "en", fontSize: 103, fontFamily: "Bahnschrift", color: "#faf8f5", offsetX: 0, offsetY: 0 };
+var CLOCK = Object.assign({}, CLOCK_DEFAULT);
+var CLOCK_UI_ZH = String(navigator.language || "zh").toLowerCase().indexOf("zh") === 0;
+
+function clockInvoke(command, args) {
+  return window.__TAURI_INTERNALS__.invoke(command, args);
+}
+
+function normClock(raw) {
+  var c = raw && typeof raw === "object" ? raw : {};
+  var num = function (v, min, max, fb) {
+    var n = Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fb;
+  };
+  var family = String(c.fontFamily || "Bahnschrift");
+  if (CLOCK_FONTS.indexOf(family) < 0) family = "Bahnschrift";
+  var color = /^#[0-9a-fA-F]{6}$/.test(String(c.color || "")) ? String(c.color) : "#faf8f5";
+  return {
+    hour12: !!c.hour12,
+    locale: c.locale === "zh" ? "zh" : "en",
+    fontSize: num(c.fontSize, 72, 140, 103),
+    fontFamily: family,
+    color: color,
+    offsetX: num(c.offsetX, -28, 28, 0),
+    offsetY: num(c.offsetY, -16, 16, 0),
+  };
+}
+
+function clockDateText(t) {
+  if (CLOCK.locale === "zh") {
+    var wd = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"][t.getDay()];
+    return t.getFullYear() + "年" + (t.getMonth() + 1) + "月" + t.getDate() + "日 " + wd;
+  }
+  return t.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+function applyClockStyle() {
+  var header = document.querySelector("header");
+  var time = document.querySelector("time");
+  if (!header || !time) return;
+  header.style.color = CLOCK.color;
+  header.style.transform = "translate(" + CLOCK.offsetX + "px," + CLOCK.offsetY + "px)";
+  time.style.fontSize = CLOCK.fontSize + "px";
+  if (CLOCK.fontFamily === "Bahnschrift") {
+    time.style.fontFamily = "";
+    time.style.letterSpacing = "";
+    time.style.fontWeight = "";
+  } else {
+    time.style.fontFamily = JSON.stringify(CLOCK.fontFamily) + ',"Segoe UI",sans-serif';
+    time.style.letterSpacing = "0px";
+    time.style.fontWeight = "600";
+  }
+}
+
+function renderClock() {
+  var t = new Date();
+  var h = t.getHours();
+  var m = String(t.getMinutes()).padStart(2, "0");
+  var text;
+  var period = "";
+  if (CLOCK.hour12) {
+    var h12 = h % 12;
+    if (h12 === 0) h12 = 12;
+    text = String(h12).padStart(2, "0") + ":" + m;
+    period = h >= 12 ? "PM" : "AM";
+  } else {
+    text = String(h).padStart(2, "0") + ":" + m;
+  }
+  var timeEl = document.querySelector("time");
+  if (timeEl) {
+    timeEl.textContent = text;
+    if (period) {
+      var ap = document.createElement("span");
+      ap.id = "ampm";
+      ap.textContent = period;
+      timeEl.appendChild(ap);
+    }
+  }
+  var dateEl = document.getElementById("date");
+  if (dateEl) dateEl.textContent = clockDateText(t);
+}
+
+function Si() {
+  renderClock();
+  setTimeout(Si, 60010 - (Date.now() % 60000));
+}
+
+async function saveClockConfig() {
+  try {
+    await clockInvoke("write_data_file", { filename: "clock.json", content: JSON.stringify(CLOCK, null, 2) });
+  } catch (e) {
+    console.warn("clock config save failed", e);
+  }
+}
+
+function clockMenuItem(key, label, extra) {
+  return Object.assign({ type: "Item", key: key, label: label, callbackEvent: "aevora-clock-menu" }, extra || {});
+}
+
+function buildClockMenu() {
+  var zh = CLOCK_UI_ZH;
+  var sep = { type: "Separator" };
+  var fontItems = CLOCK_FONTS.map(function (f) {
+    return clockMenuItem("font:" + f, f, { checked: CLOCK.fontFamily === f });
+  });
+  var sizeItems = CLOCK_SIZES.map(function (n) {
+    return clockMenuItem("size:" + n, n + "px", { checked: CLOCK.fontSize === n });
+  });
+  var colorItems = CLOCK_COLORS.map(function (pair) {
+    return clockMenuItem("color:" + pair[1], pair[0] + " " + pair[1], { checked: CLOCK.color.toLowerCase() === pair[1] });
+  });
+  var moveItems = [
+    clockMenuItem("move:left", zh ? "左移" : "Move left"),
+    clockMenuItem("move:right", zh ? "右移" : "Move right"),
+    clockMenuItem("move:up", zh ? "上移" : "Move up"),
+    clockMenuItem("move:down", zh ? "下移" : "Move down"),
+    clockMenuItem("move:reset", zh ? "重置位置" : "Reset position"),
+  ];
+  return {
+    identifier: crypto.randomUUID(),
+    alignX: "Start",
+    alignY: "Start",
+    items: [
+      { type: "Header", label: zh ? "时间与日期" : "Clock & date" },
+      clockMenuItem("hour12", zh ? "12 小时制" : "12-hour clock", { checked: CLOCK.hour12 }),
+      clockMenuItem("locale", zh ? "中文日期" : "Chinese date format", { checked: CLOCK.locale === "zh" }),
+      sep,
+      { type: "Submenu", identifier: crypto.randomUUID(), label: zh ? "字体" : "Font", items: fontItems },
+      { type: "Submenu", identifier: crypto.randomUUID(), label: zh ? "字号" : "Font size", items: sizeItems },
+      { type: "Submenu", identifier: crypto.randomUUID(), label: zh ? "文字颜色" : "Text color", items: colorItems },
+      { type: "Submenu", identifier: crypto.randomUUID(), label: zh ? "位置微调" : "Position", items: moveItems },
+      sep,
+      clockMenuItem("reset", zh ? "恢复默认样式" : "Reset to default"),
+    ],
+  };
+}
+
+function openClockMenu() {
+  clockInvoke("trigger_context_menu", { menu: buildClockMenu(), forwardTo: null }).catch(function (e) {
+    console.warn("clock menu failed", e);
+  });
+}
+
+async function handleClockMenu(payload) {
+  var key = String((payload && payload.key) || "");
+  var checked = payload && payload.checked;
+  if (key === "hour12") {
+    CLOCK.hour12 = typeof checked === "boolean" ? checked : !CLOCK.hour12;
+  } else if (key === "locale") {
+    CLOCK.locale = checked ? "zh" : "en";
+  } else if (key === "reset") {
+    CLOCK = Object.assign({}, CLOCK_DEFAULT);
+  } else if (key.indexOf("font:") === 0) {
+    CLOCK.fontFamily = key.slice(5);
+  } else if (key.indexOf("size:") === 0) {
+    CLOCK.fontSize = Number(key.slice(5)) || 103;
+  } else if (key.indexOf("color:") === 0) {
+    CLOCK.color = key.slice(6);
+  } else if (key.indexOf("move:") === 0) {
+    var d = key.slice(5);
+    if (d === "left") CLOCK.offsetX = Math.max(-28, CLOCK.offsetX - 8);
+    else if (d === "right") CLOCK.offsetX = Math.min(28, CLOCK.offsetX + 8);
+    else if (d === "up") CLOCK.offsetY = Math.max(-16, CLOCK.offsetY - 8);
+    else if (d === "down") CLOCK.offsetY = Math.min(16, CLOCK.offsetY + 8);
+    else if (d === "reset") { CLOCK.offsetX = 0; CLOCK.offsetY = 0; }
+  }
+  CLOCK = normClock(CLOCK);
+  applyClockStyle();
+  renderClock();
+  await saveClockConfig();
+}
+
+function listenClockMenu() {
+  try {
+    var meta = window.__TAURI_INTERNALS__.metadata || {};
+    var label = meta.currentWebview && meta.currentWebview.label;
+    var target = label ? { kind: "Webview", label: label } : { kind: "Any" };
+    var handler = window.__TAURI_INTERNALS__.transformCallback(function (event) {
+      var payload = event && event.payload ? event.payload : event || {};
+      void handleClockMenu(payload);
+    }, false);
+    clockInvoke("plugin:event|listen", { event: "aevora-clock-menu", target: target, handler: handler }).catch(function (e) {
+      console.warn("clock menu listener failed", e);
+    });
+  } catch (e) {
+    console.warn("clock menu listener failed", e);
+  }
+}
+
+async function loadClockConfig() {
+  try {
+    var raw = await clockInvoke("read_data_file", { filename: "clock.json" });
+    CLOCK = normClock(JSON.parse(raw));
+  } catch (e) {
+    CLOCK = Object.assign({}, CLOCK_DEFAULT);
+  }
+  applyClockStyle();
+}
+
+await loadClockConfig();
+listenClockMenu();
+Si();
+
+{
+  var dt = document.getElementById("date");
+  if (dt) {
+    dt.style.cursor = "pointer";
+    dt.title = CLOCK_UI_ZH ? "打开日历" : "Open calendar";
+    dt.addEventListener("click", function () {
+      clockInvoke("trigger_widget", { payload: { id: "@seelen/calendar-popup" } }).catch(console.warn);
+    });
+  }
+}
+
+document.addEventListener("contextmenu", function (e) {
+  e.preventDefault();
+  e.stopPropagation();
+  openClockMenu();
+}, true);
+await document.fonts.ready;await Ii();await $t();await Bt.ready();setInterval(async()=>{await Ii(),await $t()},6e4);screen.orientation.addEventListener("change",$t);

@@ -28,6 +28,13 @@ resource:
 runtime:
   corrupted_data: Corrupted data
   corrupted_file: A configuration file is corrupted, using default values instead.
+tray:
+  open_settings: Open Aevora Settings
+  quit: Quit Aevora
+  tooltip_aevora: Aevora - Aevora desktop (click to switch)
+  tooltip_windows: Aevora - Windows desktop (click to switch)
+  use_aevora: Use Aevora desktop
+  use_windows: Use native Windows desktop
   corrupted_file_path: Corrupted file path
   download: Go to download page
   files_integrity: >-

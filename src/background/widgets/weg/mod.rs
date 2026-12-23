@@ -54,7 +54,7 @@ impl SeelenWeg {
     pub fn listen_for_taskbar_changes() {
         #[cfg(windows)]
         imp::on_native_taskbars_recreated(|| {
-            if FULL_STATE.load().is_weg_enabled() {
+            if FULL_STATE.load().is_weg_enabled() && crate::aevora_tray::is_aevora_desktop_active() {
                 Self::hide_native_taskbar();
             }
         });
