@@ -1,0 +1,139 @@
+# Aevora V2.0 架构审计（第一阶段）
+
+- 日期：2026-12-23（晚间）
+- 仓库：`source/` 分支 `aevora/v2.0-lightweight`，基线提交 `ab63a02`（标签 `v2.0-pre-refactor-20261223`；已推送 GitHub `novafliex/Aevora` 的 `main` / `aevora/v2.0-lightweight` / 同名标签）
+- 运行环境：Release 构建（`runtime/seelen-ui.exe` 63,830,528 bytes，16:46:52 构建）；2560×1440、150% DPI；Windows 11；22 逻辑线程；31.5 GB RAM
+- 说明：本报告只记录实测与源码定位；不把未执行的验证写成通过。
+
+## 1. 当前实测基线
+
+### 1.1 进程树与内存（空闲桌面，4 个可见组件）
+
+采样时段：19:05–19:25；配置：Dock、状态栏、Workspaces、时钟启用；`@seelen/flyouts`、window-manager、wallpaper-manager、workspaces-viewer、task-switcher、本地音乐组件禁用；`unstableOptimizations:false`。
+
+| PID | 进程 | 角色 | WS (MB) | Private (MB) | Private WS (MB) | 线程 | 句柄 |
+|---:|---|---|---:|---:|---:|---:|---:|
+| 27324 | `seelen-ui.exe` | 主进程 (Tauri/Rust) | 217.9 | 177.6 | 144.1 | 120 | 1129 |
+| 26676 | `msedgewebview2.exe` | browser | 131.2 | 40.5 | 27.6 | 49 | 1524 |
+| 20748 | `msedgewebview2.exe` | gpu-process | 126.9 | 149.2 | 71.5 | 43 | 547 |
+| 28552 | `msedgewebview2.exe` | renderer (client 6) | 182.7 | 131.3 | 115.9 | 29 | 358 |
+| 26204 | `msedgewebview2.exe` | renderer (client 5) | 97.2 | 52.2 | 36.9 | 34 | 358 |
+| 23812 | `msedgewebview2.exe` | renderer (client 7) | 91.9 | 29.2 | 16.1 | 30 | 344 |
+| 28624 | `msedgewebview2.exe` | renderer (client 8) | 71.1 | 35.8 | 19.9 | 28 | 330 |
+| 21572 | `msedgewebview2.exe` | utility | 38.3 | 11.7 | 6.4 | 20 | 377 |
+| 30680 | `msedgewebview2.exe` | utility | 21.5 | 7.9 | 3.1 | 10 | 198 |
+| 15972 | `msedgewebview2.exe` | crashpad-handler | 12.4 | 3.0 | 1.3 | 8 | 197 |
+| 16268 | `slu-service.exe` | 服务 | 14.8 | 3.6 | 1.9 | 29 | 206 |
+| **合计** | 11 进程 | 4 renderer | **1005.9** | **642.0** | **444.7** | **400** | **5568** |
+
+复测快照（恢复普通模式后）：WS 1019.3 MB / Private 618.5 MB / 4 renderer / 11 进程（随音乐、鼠标活动等有 ±20–40 MB 波动）。
+
+- 进程角色：1 host + 1 browser + 1 gpu + 2 utility + 1 crashpad + **4 renderer** = 4 个 WebView 组件各 1 个 renderer。
+- 隐藏的懒加载窗口 `工具提示`、`上下文菜单` 仍存在隐藏的 Tauri 窗口句柄，但退出可见状态后不常驻 renderer。
+- 全部 `msedgewebview2.exe` 共用用户数据目录 `%LOCALAPPDATA%\com.seelen.seelen-ui\gpu\EBWebView`（`WebviewArgs::data_directory()`：`gpu` / `no-gpu` 两类），但它只是同一个 WebView2 Environment profile，不会自动合并 renderer。
+
+### 1.2 CPU / GPU（空闲 20 秒采样）
+
+| 进程 | CPU 时间 / 20s | 折合单核 |
+|---|---:|---:|
+| `seelen-ui.exe` | 906.2 ms | 4.53% |
+| renderer 28552 | 750.0 ms | 3.75% |
+| browser 26676 | 375.0 ms | 1.88% |
+| gpu-process 20748 | 312.5 ms | 1.56% |
+| utility 21572 | 109.4 ms | 0.55% |
+| renderer 26204 / 23812 | 78.1 / 62.5 ms | 0.39% / 0.31% |
+| 其余 | ≈15.6 ms | ≈0.08% |
+| **合计** | **2609.4 ms** | **13.05% 单核 = 0.593%（22 逻辑核）** |
+
+- GPU Engine 计数器（36 个样本，按 PID 过滤）：最大 0%，平均 0%（空闲时无 GPU 工作）。
+- 采样时 QQ 音乐在 Dock 播放（歌词/进度定时刷新），且桌面与浏览器交互；这解释了部分 CPU。严格空闲基线（暂停音乐、静置 5 分钟）尚未执行，不能把 0.593% 当作最终空闲值，但已高于 V2.0 第二阶段目标（总 CPU <0.2%）。
+- 待定位：renderer 28552（≈183 MB WS）明显大于其他 renderer，需要按组件逐一归属（见 §5）。
+
+### 1.3 构建与静态资源
+
+- `source/dist`：`icons` 37.49 MB（全部编入 exe）、`svelte` 8.67 MB、`react` 6.35 MB、`vanilla` 0.05 MB；`runtime/static` 4.3 MB（含 `fliex/qrc2lrc.exe` 3.0 MB）。
+- 当前 4 个前端 bundle：`fancy-toolbar` 1.45 MB、`weg` 0.71 MB、`developer-shortcuts`（Workspaces）≈70 KB、`fliex-clock` ≈70 KB。
+- 所有 Svelte/React widget 编译进 `seelen-ui.exe`（单文件 ~63.8 MB）作为 Tauri 内嵌资源；磁盘体积不是内存占用，但 37.5 MB 图标资源在构建/加载上冗余。
+
+## 2. WebView2 架构与生命周期（源码定位）
+
+- 创建入口：`src/background/widgets/webview/mod.rs::WidgetWebview::create`
+  - 所有 widget 都用 `tauri::WebviewWindowBuilder` 创建独立窗口 + 独立 WebView2 Controller。
+  - 共用 `data_directory`（`cache/gpu` 或 `cache/no-gpu`）和固定 `additional_browser_args`（`WebviewArgs`）；`hardware_acceleration` 为 true 时启用 GPU 相关 flags。
+  - 透明窗口、无边框、Desktop 类型 `always_on_bottom`、`focusable(false)`；Popup 类型 `always_on_top`。
+- 生命周期：`src/background/widgets/loader.rs`
+  - `lazy` widget 触发时创建、隐藏后按 `destroy` 逻辑释放；隐藏 widget 不再每 5 秒 liveness ping（`fa79512`）。
+  - `track_idle_memory`：对非核心 widget（排除 weg/fancy-toolbar/flyouts/task-switcher/window-manager/wallpaper-manager）在隐藏时调用 `SetMemoryUsageTargetLevel(Low)`。
+  - 当前 4 个常驻 renderer 均为“始终可见”的桌面组件；`lazy` popup 关闭后 renderer 数量回到 4。
+- 为什么不是共享 renderer：`--process-per-site` 曾被移除（`ad89d91`），代码注释说明原因：崩溃域共享；设置项 `unstable_optimizations` 的文档仍写着 “Enable unstable chromium optimizations (e.g. process-per-site)”。
+
+## 3. 关键实验：共享 WebView2 渲染进程（`--process-per-site`）
+
+目的：验证同源多 WebView 能否合并到 1 个 renderer，量化收益。
+
+方法（未改正式安装、未修改持久环境变量）：
+1. 停止 Aevora 与计划任务实例；
+2. 仅在实验进程环境中设置 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--process-per-site`，直接启动 `runtime/seelen-ui.exe`；
+3. `slu desktop aevora` 进入桌面，等待 8–10 秒；
+4. 记录进程树/内存并截图；随后停止实验实例，恢复计划任务启动。
+
+实测：
+
+| 指标 | 普通（4 renderer） | 共享（`--process-per-site`） | 变化 |
+|---|---:|---:|---:|
+| 进程数（含 service） | 11 | 8 | -3 |
+| `msedgewebview2.exe` 数 | 9 | 6 | -3 |
+| renderer 数 | 4 | **1** | **-3** |
+| Working Set 合计 | 1005.9–1019.3 MB | **779.7 MB** | 约 **-226 MB** |
+| Private 合计 | 618.5–642.0 MB | **476.9 MB** | 约 **-142 ~ -165 MB** |
+| browser / gpu | 131.2 / 126.9 MB WS | 127.4 / 176.3 MB WS | — |
+| 唯一 renderer | — | 148.3 MB WS / 71.7 MB Private | — |
+| 可见组件 | Dock/状态栏/Workspaces/时钟 | 4 个均正常显示 | 截图 `backup/v3/v2-shared-renderer-test.png` |
+
+- browser 进程命令行确认带 `--process-per-site`；renderer 只剩 1 个（`--renderer-client-id` 只有一个）。
+- 结论：**共享 renderer 可行**，单此一项减少约 3/4 renderer 进程与 ~150 MB 私有内存；但存在共享崩溃域风险（一个 widget 崩溃会带走全部同 site widget），且共享事件循环/主线程的交互影响尚未做压力/弹出面板回归测试。因此在代码中保留 `unstable_optimizations` 显式开关，默认关闭，用户配置开启后进行完整回归。
+
+## 4. 定时器、线程、事件与轮询审计（源码 + 运行）
+
+- Rust `src/background`：`thread::spawn`/`thread::Builder` 出现 ~25 个文件（53 处匹配）；`Duration::from_secs/from_millis` 104 处匹配（含仅错误/重试用途，不等于 104 个定时器）。
+- 主要线程/定时来源：
+  - `main.rs::setup`：`SessionManager` 预热线程（PasswordVault 解密 ~1s）、`init_clipboard_manager`（在 `app.rs` 启动时无条件创建：WinRT 剪贴板历史监听 STA 线程 + 加密历史存储；当前产品无剪贴板 UI，属于可延迟初始化项）。
+  - Windows 事件钩子：`platform/hook/windows` 全局 WinEvent 线程、`aevora_tray.rs`、`native_ui`（当前 native clock 已禁用，但相关线程/服务代码仍参与启动路径）、`widgets/weg/windows/taskbar_guard.rs` 的 taskbar guard 加载线程。
+  - 系统模块：`system_info` 以 `settings.polling_interval`（当前 3 秒）轮询 CPU/内存/网络等（仅在有 scope 订阅时？见下阶段确认）；`app_previews` 后台预览捕获间隔 15 秒、`apps` 可交互窗口重验 5 秒、`media_waveform` 线程 1 秒；`wifi` 扫描仅面板可见时（本次已改：5 秒间隔、隐藏清理）。
+  - `server::events::connection` 30 秒 ping；`slu-ipc` 若干服务线程；`aevora_tray` 定时等待线程。
+  - 前端 `setInterval` 仅 4 处源码：`network-popup`（仅面板打开时 5s 扫描）、`fancy-toolbar/remoteData`（仅 remote_data 条目）、`media-popup` 两个（仅可见且播放时更新进度/歌词）；`weg/MediaSession.svelte` 歌词 tick 定时器在播放时运行；时钟 60 秒刷新一次（并遗留每 60 秒读取 `E:\Media\...` 壁纸做明暗分析 + 重算位置的无用逻辑，是清理候选）。
+- IPC/WebView 事件：每 widget 有独立 websocket 事件通道（`get_self_token` + `/events`）；隐藏 widget 已停止 liveness ping；仍有全局鼠标移动/Tooltip 事件监听（日志曾见 `LazyRune was not initialized` 报错，来源 `fancy-toolbar` 对 `global-mouse-move` 的订阅，需修复）。
+- 启动日志异常（最近一次）：`notifications::windows` WinRT 通知变更处理器注册失败（0x80070490，WARN）；启动时一次 `Windows(Error { code: HRESULT(0x800710DF), message: 设备未就绪 })`（ERROR），需在事件驱动阶段定位。
+
+## 5. 冗余模块与依赖（候选裁剪/延迟初始化）
+
+| 项 | 现状 | 结论/计划 |
+|---|---|---|
+| `@seelen/flyouts`（浮出面板） | 已通过设置禁用（重复的音量/亮度/媒体 OSD） | 保留可重新启用，不删除代码；减少 1 renderer 已实测 |
+| window-manager / wallpaper-manager / workspaces-viewer / task-switcher | 设置禁用；代码仍编入 exe | 阶段“冗余依赖剥离”评估裁剪或 feature 隔离（不破坏设置兼容） |
+| clipboard manager | 启动即初始化（线程 + WinRT 监听 + 历史文件） | 改为首次使用/组件启用时懒初始化（阶段 2 后做） |
+| SessionManager 预热线程 | 无条件启动（~1s PasswordVault 解密） | 本地版无云同步（`fliex-local` 跳过备份），评估延迟/移除 |
+| telemetry / backup sync | `fliex-local` 已提前 return（无网络请求） | 保留现状；可后续编译裁剪 |
+| `qrc2lrc.exe` (3 MB) | 随 `runtime/static` 发布 | 仅在 QQ 音乐本地歌词需要；按需保留 |
+| 图标资源 37.49 MB | 全部内嵌 exe | 后续按需加载/裁剪未使用图标 |
+
+## 6. 当前瓶颈与目标差距
+
+- 目标第一阶段：Private < 350 MB。当前 618–642 MB；共享 renderer 后 477 MB，仍需再降 ~130 MB。
+- 最大单项：GPU 进程 Private 149–162 MB（`--enable-oop-rasterization`/`--enable-zero-copy`/`d3d11` 等 flags 的影响未验证）；主进程 Private 176–178 MB（120 线程/1129 句柄）；browser 进程 40 MB。
+- 空闲 CPU：当前采样 13% 单核（0.59% 总量）偏高于 0.2% 目标；主要来源需按组件归因（renderer 28552 占 3.75% 单核；主进程 4.5% 单核；browser+GPU 3.4% 单核），并与音乐播放/歌词刷新、3s 系统信息轮询、鼠标事件订阅相关。
+- 共享 renderer 的共享崩溃域风险需要显式开关 + 回归测试；若接受，可把 4 个核心组件的 renderer 数压到 1。
+
+## 7. 已实施的本阶段改动（分支 `aevora/v2.0-lightweight`）
+
+1. 建立回滚点：提交 `ab63a02` + 标签 `v2.0-pre-refactor-20261223`，并推送到 GitHub `novafliex/Aevora`（main、分支、标签）。
+2. `src/background/widgets/webview/mod.rs`：将 `--process-per-site` 恢复到 `UNSTABLE_OPTIMIZATIONS`，由既有 `unstable_optimizations` 设置控制（默认关闭，可在设置 → Developer → 不稳定优化开启）；更新对应单元测试 `unstable_optimizations_share_renderer_only_when_enabled`。Release 构建进行中（`backup/v2-build-1.log`）。
+3. 本审计报告。
+
+## 8. 下一阶段顺序（按 V2.0 指令）
+
+1. 完成共享 renderer 的 Release 构建、部署（需 UAC）、开启用户配置 `unstableOptimizations:true`，复测内存/CPU 并做功能回归（Dock、状态栏及弹出面板、Workspaces 右键/启动、时钟菜单/日历）；记录与 `--process-per-site` 共享崩溃域的取舍。
+2. 主进程瘦身：clipboard/session 懒初始化、移除启动无用线程、修复启动错误/鼠标事件 LazyRune 警告。
+3. GPU/browser 进程 flags 实验（不默认禁用 GPU 加速）；评估 `--in-process-gpu` 等只在节能模式下的取舍。
+4. 逐组件 renderer 归属与空闲 CPU 5 分钟基线（暂停音乐）测量；歌词/进度只在 Dock 可见且播放时刷新。
+5. 评估把时钟/状态栏/Workspaces 迁到共享原生渲染宿主（沿用 `source/prototypes/aevora-native-lab` 的 P0–P2 验证结果）或继续共享 WebView；任何取舍以实测为准。

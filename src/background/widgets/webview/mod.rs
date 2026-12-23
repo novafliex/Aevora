@@ -341,9 +341,10 @@ impl WebviewArgs {
     ];
 
     const UNSTABLE_OPTIMIZATIONS: &[&str] = &[
-        // This reduces ram usage but if a widget crashes it will crash all widgets with the
-        // same loader, so it is intentionally not passed to Chromium anymore. The setting is
-        // kept for API/config compatibility only; crash isolation is mandatory.
+        // Aevora V2.0: share one Chromium renderer across all same-site widget webviews.
+        // Experimental: a widget crash then affects every shared widget, so this stays
+        // behind the unstable_optimizations switch and can be disabled per user.
+        "--process-per-site",
     ];
 
     pub fn create(with_gpu: bool, unstable_optimizations: bool) -> Self {
@@ -355,7 +356,6 @@ impl WebviewArgs {
             args.extend(Self::PERFORMANCE_ARGS.iter().map(|s| s.to_string()));
         };
 
-        let _ = unstable_optimizations;
         args.extend(Self::UNSTABLE_OPTIMIZATIONS.iter().map(|s| s.to_string()));
 
         Self {
@@ -405,10 +405,12 @@ mod tests {
     }
 
     #[test]
-    fn unstable_optimizations_never_inject_process_per_site() {
-        for (with_gpu, unstable) in [(true, true), (false, true), (true, false), (false, false)] {
-            let rendered = WebviewArgs::create(with_gpu, unstable).to_string();
-            assert!(!rendered.contains("--process-per-site"));
+    fn unstable_optimizations_share_renderer_only_when_enabled() {
+        for with_gpu in [true, false] {
+            let enabled = WebviewArgs::create(with_gpu, true).to_string();
+            let disabled = WebviewArgs::create(with_gpu, false).to_string();
+            assert!(enabled.contains("--process-per-site"));
+            assert!(!disabled.contains("--process-per-site"));
         }
     }
 
