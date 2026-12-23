@@ -12,9 +12,7 @@ use crate::{
     resources::RESOURCES,
     session::reemit_session,
     state::{AppSettings, FULL_STATE, initialize_user_resources_watcher},
-    system_modules::{
-        clipboard::init_clipboard_manager, user::reemit_user,
-    },
+    system_modules::user::reemit_user,
     utils::discord::{start_discord_rpc, update_discord_rpc},
     widgets::{
         manager::WIDGET_MANAGER, popups::shortcut_conflicts::show_shortcut_conflict_popup,
@@ -107,8 +105,6 @@ impl SeelenUI {
         crate::native_ui::start().log_error();
         crate::widgets::webview::start_z_order_guard();
         crate::widgets::webview::listen_for_shell_restart();
-
-        std::thread::spawn(init_clipboard_manager);
 
         start_discord_rpc()?;
 

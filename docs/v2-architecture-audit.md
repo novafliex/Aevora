@@ -172,3 +172,32 @@
   4. 20:14 与 20:31 采样中主进程线程数 253–273（基线 120），需确认是启动瞬态还是本轮构建/共享 renderer 引入；不得忽略。
   5. 后续改前端源码时必须去掉 `-SkipUi` 重新构建 UI；本轮构建只包含 Rust 变更。
 - 性能目标差距：Private 463.2 MB 仍高于第一阶段 350 MB 目标（差约 113 MB）；下一步按 §8 顺序从主进程懒初始化/线程、GPU/browser 进程 flags 与空闲 CPU 来源入手。
+
+## 10. M1 启动瘦身构建与部署结果（2026-12-23 21:39–21:42）
+
+完整构建（UI + Rust，`fliex/build.ps1`，exit 0，21:39:47 产出 `seelen-ui.exe` 63,766,528 bytes），`tools/deploy-elevated.ps1 -Wait` 成功部署（exit 0）。
+
+本轮代码改动：
+- `src/background/app.rs` + `system_modules/clipboard/mod.rs`：移除启动时无条件 `init_clipboard_manager`；剪贴板管理器改为首次命令访问时懒初始化（不再启动即监听/加载历史）。
+- `src/background/main.rs`：移除 `SessionManager` 启动预热线程（本地版无云同步，按需初始化）。
+- `src/ui/svelte/fancy-toolbar/state/getters.svelte.ts`：`GlobalMouseMove` 订阅移到 lazy runes 初始化之后，修复启动 `LazyRune was not initialized` 报错。
+
+部署后实测（`tools/v2-measure.ps1 -Seconds 20 -Label stage2-lazy-init -IncludeGpu`）：
+
+| 指标 | 共享 renderer（M0） | M1 部署后 | 对比基线 |
+|---|---:|---:|---:|
+| 进程 / renderer | 8 / 1 | 8 / 1 | 11 / 4 |
+| Working Set | 777.3 MB | **723.9 MB** | 1005.9–1019.3 MB |
+| Private | 463.2 MB | **396.4 MB** | 618.5–642.0 MB |
+| Private WS | 381.7 MB | **312.3 MB** | 444.7 MB |
+| 主进程 `seelen-ui.exe` | WS 229.4 / Priv 167.6 / PrivWS 157.9 MB | **WS 133.6 / Priv 66.0 / PrivWS 58.0 MB** | WS 217.9 / Priv 177.6 |
+| 线程 / 句柄 | 458 / 4670 | 317 / 4512 | 400 / 5568 |
+| CPU（20s 采样） | 单核 10.24% | 单核 10.86% = 全核 0.494% | 单核 13.05%（该次含音乐/鼠标活动，需 5 分钟静置复测） |
+| GPU Engine | avg 0.002% | avg 0% / max 0% | ≈0% |
+
+进程分解（M1 实测，Private）：host 66.0、GPU 160.7、renderer 103.0、browser 40.1、utility 11.4+8.0、crashpad 3.6、service 3.6 = 396.4 MB。
+- 主进程内存大幅下降（WS -96 MB / Private -102 MB）与剪贴板管理器、Session 预热线程的启动分配消失一致；剪贴板按需初始化后未做真实剪贴板调用验证，需在剪贴板组件验收时补测。
+- 日志确认 `LazyRune was not initialized` 启动报错消失；`@seelen/quick-settings` 触发后正常显示（`backup/v3/v2-stage2-qs.png`），弹窗关闭后 renderer 仍为 1。
+- 仍存在：`notifications` WinRT 处理器注册失败（0x80070490，Dock 为应用未读角标初始化通知管理器）与启动时一次 `HRESULT 0x800710DF`（设备未就绪，待定位）。
+- **新目标差距**：新指令要求空闲整个进程树 <150 MB；当前 Private 396.4 MB，其中 WebView2 子树仍占约 327 MB Private（GPU 160.7 + renderer 103.0 + browser 40.1 + utility 19.4 + crashpad 3.6）。即使 host 降到 66 MB，**只要常驻 WebView2 存在就不可能达到 150 MB**；必须按 `docs/aevora-independent-refactor.md` 执行原生共享宿主迁移，移除常驻 WebView2 后才可能达标。
+- 实验记录（临时环境变量 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`，未持久化）：`--disable-gpu-rasterization`（Private 491.1 MB）、`--enable-low-end-device-mode`（513.8 MB）、`--in-process-gpu`（501.7 MB）均比共享基线更差，不采纳。

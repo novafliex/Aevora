@@ -1,6 +1,7 @@
 ﻿import { invoke, PluginList, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
 import type { UserAppWindowColors } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
+import { policy } from "./policy.svelte";
 
 export const currentMonitorId = Widget.getCurrent().decoded.monitorId!;
 
@@ -19,14 +20,6 @@ export const monitors = lazyRune(() => invoke(SeelenCommand.SystemGetMonitors));
 subscribe(SeelenEvent.SystemMonitorsChanged, monitors.setByPayload);
 
 export const mousePos = lazyRune(() => invoke(SeelenCommand.GetMousePosition));
-import { policy } from "./policy.svelte";
-subscribe(SeelenEvent.GlobalMouseMove, e => {
-  const [x, y] = e.payload;
-  // Reveal only near the physical work-area edge. Avoid a reactive mouse update
-  // on every movement inside an ordinary window, and cover multi-monitor edges.
-  const edge = 4 * (monitors.value[0]?.scaleFactor ?? 1);
-  if (policy.value === "edge" || monitors.value.some(m => x >= m.rect.left && x <= m.rect.right && (y <= m.rect.top + edge || y >= m.rect.bottom - 1 - edge))) mousePos.setByPayload(e);
-});
 
 export const settings = lazyRune(() => Settings.getAsync());
 Settings.onChange((s) => (settings.value = s));
@@ -65,5 +58,23 @@ await Promise.all([
   toolbarItems.init(),
   plugins.init(),
 ]);
+
+// Subscribe after lazy runes are initialized, otherwise the first global mouse event can
+// race the initial requests and throw "LazyRune was not initialized" on every startup.
+subscribe(SeelenEvent.GlobalMouseMove, e => {
+  const [x, y] = e.payload;
+  // Reveal only near the physical work-area edge. Avoid a reactive mouse update
+  // on every movement inside an ordinary window, and cover multi-monitor edges.
+  const edge = 4 * (monitors.value[0]?.scaleFactor ?? 1);
+  if (
+    policy.value === "edge" ||
+    monitors.value.some(m =>
+      x >= m.rect.left && x <= m.rect.right &&
+      (y <= m.rect.top + edge || y >= m.rect.bottom - 1 - edge)
+    )
+  ) {
+    mousePos.setByPayload(e);
+  }
+});
 
 

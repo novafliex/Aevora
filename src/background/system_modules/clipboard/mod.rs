@@ -25,13 +25,6 @@ fn get_manager() -> &'static ClipboardManager {
     ClipboardManager::instance()
 }
 
-/// Starts the clipboard manager (history restore + capture) without registering
-/// the webview bridge, which still happens lazily on first command access.
-/// Called at startup so history is captured even if no widget requests it.
-pub fn init_clipboard_manager() {
-    ClipboardManager::instance();
-}
-
 impl crate::tauri_handlers::Handlers {
     pub fn clipboard_get_data() -> ClipboardData {
         get_manager().data()
