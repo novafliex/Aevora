@@ -263,10 +263,16 @@ Si();
   if (dt) {
     dt.style.cursor = "pointer";
     dt.title = CLOCK_UI_ZH ? "打开日历" : "Open calendar";
-    dt.addEventListener("click", function () {
-      clockInvoke("trigger_widget", { payload: { id: "@seelen/calendar-popup" } }).catch(console.warn);
-    });
   }
+  // Delegate from the document: the date element can be crossed by transparent layout
+  // edges, while any left click on the clock header should open the calendar.
+  document.addEventListener("click", function (e) {
+    if (e.button !== 0) return;
+    var target = e.target;
+    if (target && target.closest && target.closest("header")) {
+      clockInvoke("trigger_widget", { payload: { id: "@seelen/calendar-popup" } }).catch(console.warn);
+    }
+  });
 }
 
 document.addEventListener("contextmenu", function (e) {

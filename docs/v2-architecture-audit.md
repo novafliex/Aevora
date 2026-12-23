@@ -137,3 +137,38 @@
 3. GPU/browser 进程 flags 实验（不默认禁用 GPU 加速）；评估 `--in-process-gpu` 等只在节能模式下的取舍。
 4. 逐组件 renderer 归属与空闲 CPU 5 分钟基线（暂停音乐）测量；歌词/进度只在 Dock 可见且播放时刷新。
 5. 评估把时钟/状态栏/Workspaces 迁到共享原生渲染宿主（沿用 `source/prototypes/aevora-native-lab` 的 P0–P2 验证结果）或继续共享 WebView；任何取舍以实测为准。
+
+## 9. 共享渲染器部署与回归结果（2026-12-23 20:12–20:30）
+
+- 构建：`fliex/build.ps1 -SkipUi`（增量 Release，20:11:26 完成；未重建前端 dist）。
+- 部署：`tools/deploy-elevated.ps1 -Wait` 返回 exit 0；`runtime/seelen-ui.exe` 已替换为 20:11 构建；`settings.json` 中 `unstableOptimizations=true`。
+- 进程：8 个进程 = `seelen-ui.exe` + `slu-service.exe` + 6 个 `msedgewebview2.exe`（1 browser、1 gpu-process、2 utility、1 crashpad、**1 renderer**）；browser 命令行带 `--process-per-site`。
+- 20 秒实测（`tools/v2-measure.ps1 -Seconds 20 -Label shared-renderer-deployed -IncludeGpu`，已写入 `backup/v2-metrics.csv` / `backup/v2-metrics-summary.csv`）：
+
+| 指标 | 改动前基线 | 共享 renderer 部署后 | 变化 |
+|---|---:|---:|---:|
+| 进程数 | 11 | 8 | -3 |
+| `msedgewebview2.exe` | 9 | 6 | -3 |
+| renderer | 4 | 1 | -3 |
+| Working Set | 1005.9–1019.3 MB | 777.3 MB | 约 -229 ~ -242 MB |
+| Private | 618.5–642.0 MB | 463.2 MB | 约 -155 ~ -179 MB |
+| Private WS | 444.7 MB | 381.7 MB | -63.0 MB |
+| 线程 / 句柄 | 400 / 5568 | 458 / 4670 | 线程 +58（待查） |
+| 空闲 CPU（20s，音乐播放中） | 13.05% 单核 / 0.593% 全核 | 10.24% 单核 / 0.465% 全核 | 下降但仍高于 0.2% 目标 |
+| GPU Engine | 0%（0.004% 平均） | avg 0.002% / max 0.065% | ≈0 |
+
+- 功能验证（共享 renderer 下真实点击/截图）：
+  - 四个桌面组件（Dock、状态栏、Workspaces、时钟）正常显示与交互；
+  - Wi‑Fi 面板打开并显示真实已连接/可用网络（截图 `backup/v3/v2-shared-wifi.png`）；
+  - 控制中心打开，显示真实 Wi‑Fi/蓝牙/移动热点/HDR/深色模式开关、P41Q 亮度 20%、Realtek 输出设备与音量（截图 `backup/v3/v2-shared-qs.png`）；
+  - Workspaces 右键菜单打开（截图 `backup/v3/v2-shared-current.png`）；
+  - 时钟右键菜单打开，12 小时制切换写入 `clock.json`（`08:21 PM` 截图 `backup/v3/v2-shared-calendar-cli.png`）；
+  - 点击时钟日期打开日历（修复后：`backup/v3/v2-shared-calendar-open.png`，日志 `Emitting pending trigger for @seelen/calendar-popup`）；
+  - 弹窗关闭后 renderer 仍为 1。
+- 本轮发现并记录：
+  1. 时钟日期点击原先绑定在 `#date` 上，实测未触发；改为 `document` 上对 `header` 的事件委托后正常。仅更新了 AppData 用户组件（`widgets/fliex-clock/index.js`，未进入 exe）。
+  2. 上下文菜单 Esc/点击外部关闭不稳定：当弹窗未获得键盘焦点或点击桌面时菜单保持打开（共享 renderer 之前也存在）；需在下一阶段统一修复 context-menu 的关闭逻辑。
+  3. 新构建仍有启动告警/错误：`HRESULT 0x800710DF`（设备未就绪）、WinRT 通知处理器注册失败 0x80070490、fancy-toolbar `LazyRune was not initialized`（global-mouse-move 监听）。
+  4. 20:14 与 20:31 采样中主进程线程数 253–273（基线 120），需确认是启动瞬态还是本轮构建/共享 renderer 引入；不得忽略。
+  5. 后续改前端源码时必须去掉 `-SkipUi` 重新构建 UI；本轮构建只包含 Rust 变更。
+- 性能目标差距：Private 463.2 MB 仍高于第一阶段 350 MB 目标（差约 113 MB）；下一步按 §8 顺序从主进程懒初始化/线程、GPU/browser 进程 flags 与空闲 CPU 来源入手。
