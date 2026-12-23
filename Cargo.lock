@@ -5351,9 +5351,9 @@ dependencies = [
 
 [[package]]
 name = "scc"
-version = "3.9.3"
+version = "3.9.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e861fed1e7de8e481d9a1c05bb8f8a08eceb8d172dca86ddfbfb28f0376fe43f"
+checksum = "f0fe5d19bbaf51efb574382660134222aae37c9038fe4644ba78f22b2f209131"
 dependencies = [
  "saa",
  "sdd",
