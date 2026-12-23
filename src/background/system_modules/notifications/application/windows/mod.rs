@@ -36,7 +36,11 @@ use crate::{
 };
 
 /// Interval of the polling used when the change notifications are not available.
-const POLL_INTERVAL: Duration = Duration::from_secs(1);
+// WinRT notification change events are unavailable to unpackaged Win32 apps, so this
+// fallback polls. 1s polling was a constant background wake-up; 5s keeps Dock badges
+// responsive while cutting the WinRT work fivefold, and skipping when the Aevora desktop
+// is not active stops it entirely in Windows-desktop/tray mode.
+const POLL_INTERVAL: Duration = Duration::from_secs(5);
 
 type EventCallback = Arc<dyn Fn(NotificationsSysEvent) + Send + Sync>;
 
@@ -263,8 +267,11 @@ fn spawn_polling(on_event: EventCallback) -> Result<Arc<AtomicBool>> {
     spawn_named_thread("Notification Manager", move || -> Result<()> {
         while flag.load(Ordering::Acquire) {
             std::thread::sleep(POLL_INTERVAL);
-            // Pause when session is not interactive to reduce CPU usage
-            if !crate::platform::session::is_interactive() {
+            // Pause when session is not interactive or the Aevora desktop (and its Dock
+            // badges) is not shown; switching back refreshes within one interval.
+            if !crate::platform::session::is_interactive()
+                || !crate::aevora_tray::is_aevora_desktop_active()
+            {
                 continue;
             }
             let Some(current) = UserNotificationListener::Current()

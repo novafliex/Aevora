@@ -77,6 +77,12 @@ Aevora host (Rust / Tauri, 单一进程)
 - 完整构建（含前端）21:39 完成并部署（exit 0）。实测：进程 8 / renderer 1；WS 777.3→**723.9 MB**；Private 463.2→**396.4 MB**；PrivateWS 381.7→**312.3 MB**；主进程 Private 167.6→**66.0 MB**；启动 `LazyRune` 报错消失；控制中心触发正常（`backup/v3/v2-stage2-qs.png`）。CPU 采样 0.494% 全核（含音乐/可能鼠标活动，需静置复测）。
 - 仍存问题：`0x800710DF`、WinRT 通知注册警告、context-menu 关闭逻辑；线程/句柄与 CPU 需在无输入、无音乐条件下做 5 分钟基线。
 
+### M2（已部署 22:34，CPU/GPU 事件驱动优化）
+- GPU_ARGS 去零拷贝/去 OOP 光栅化/去视频解码加速；部署后实测 Private 396.4→**352.5 MB**（20s 首次采样；30s 后续 379.8 MB，随活动波动），PrivateWS 312.3→**248.7 MB**，WS 723.9→**666.3 MB**。
+- 全局鼠标跟踪仅在存在订阅者时 10 Hz 轮询；fancy-toolbar 仅在 edge/Always 隐藏策略下订阅；通知 WinRT 回退轮询 1s→5s 且 Aevora 桌面未激活时跳过。
+- CPU 采样 0.352–0.606% 全核（受音乐/用户活动影响，尚未完成受控 5 分钟静置基线）。
+- 待办：定位/修复启动 `0x800710DF`（疑 BluetoothState 初始化失败）、WinRT 通知注册警告、重启时 Taskbar guard/NIM_ADD 瞬态；实现 context-menu 关闭；开始原生宿主迁移（下一个大阶段）。
+
 ### M2（下一步）
 - 定位并修复 `0x800710DF`（启动错误）与 WinRT 通知处理器警告；定位空闲 CPU 的主进程来源（测试 Windows 桌面/托盘模式对比）。
 - 按组件归因 renderer/主进程内存与 CPU；修复 context-menu Esc/点击外部关闭。

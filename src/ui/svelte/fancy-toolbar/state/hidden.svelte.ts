@@ -1,9 +1,66 @@
+import { SeelenEvent, subscribe } from "@seelen-ui/lib";
 import { HideMode } from "@seelen-ui/lib/types";
 import { isThisWebviewFocused, isTouchPrimary } from "libs/ui/svelte/utils/signals.svelte.ts";
-import { virtualDesktops } from "./getters.svelte.ts";
+import { monitors, mousePos, virtualDesktops } from "./getters.svelte.ts";
+import { policy } from "./policy.svelte";
 import { settingsState } from "./settings.svelte.ts";
 import { systemState } from "./system.svelte.ts";
 import { windowsState } from "./windows.svelte.ts";
+
+// Only listen to global mouse moves while edge-reveal or auto-hide actually needs them.
+// The default "always visible" toolbar has no subscription, so the host cursor tracker
+// can stay asleep instead of broadcasting every pointer move at 10 Hz.
+$effect.root(() => {
+  let unsubscribe: (() => void) | undefined;
+  let generation = 0;
+
+  $effect(() => {
+    const needMouse =
+      policy.value === "edge" || settingsState.hideMode === HideMode.Always;
+    const token = ++generation;
+
+    const detach = () => {
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = undefined;
+      }
+    };
+
+    if (!needMouse) {
+      detach();
+      return;
+    }
+
+    let canceled = false;
+    void subscribe(SeelenEvent.GlobalMouseMove, (e) => {
+      const [x, y] = e.payload;
+      const edge = 4 * (monitors.value[0]?.scaleFactor ?? 1);
+      if (
+        policy.value === "edge" ||
+        monitors.value.some(m =>
+          x >= m.rect.left && x <= m.rect.right &&
+          (y <= m.rect.top + edge || y >= m.rect.bottom - 1 - edge)
+        )
+      ) {
+        mousePos.setByPayload(e);
+      }
+    }).then((fn) => {
+      if (canceled || token !== generation) {
+        fn();
+      } else {
+        unsubscribe = fn;
+      }
+    });
+
+    return () => {
+      canceled = true;
+      if (token === generation) {
+        generation++;
+      }
+      detach();
+    };
+  });
+});
 
 const isSwitchingWorkspace = $derived(virtualDesktops.value.switching);
 

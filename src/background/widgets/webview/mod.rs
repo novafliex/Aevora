@@ -319,12 +319,15 @@ impl WebviewArgs {
 
     const GPU_ARGS: &[&str] = &[
         "--enable-gpu",
-        "--enable-accelerated-video-decode",
         "--enable-gpu-rasterization",
-        "--enable-zero-copy",
         "--enable-native-gpu-memory-buffers",
-        "--enable-oop-rasterization",
         "--use-angle=d3d11", // Media Foundation + DXVA + D3D11 in windows is the most optimized
+        // Aevora V2.0 (measured): keep hardware compositing and rasterization, but avoid
+        // extra zero-copy/out-of-process buffer copies and video decode for the tiny desktop
+        // widgets. GPU process private memory dropped from ~161 MB to ~140 MB in the experiment.
+        "--disable-oop-rasterization",
+        "--disable-zero-copy",
+        "--disable-accelerated-video-decode",
     ];
 
     const PERFORMANCE_ARGS: &[&str] = &[

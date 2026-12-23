@@ -200,4 +200,29 @@
 - 日志确认 `LazyRune was not initialized` 启动报错消失；`@seelen/quick-settings` 触发后正常显示（`backup/v3/v2-stage2-qs.png`），弹窗关闭后 renderer 仍为 1。
 - 仍存在：`notifications` WinRT 处理器注册失败（0x80070490，Dock 为应用未读角标初始化通知管理器）与启动时一次 `HRESULT 0x800710DF`（设备未就绪，待定位）。
 - **新目标差距**：新指令要求空闲整个进程树 <150 MB；当前 Private 396.4 MB，其中 WebView2 子树仍占约 327 MB Private（GPU 160.7 + renderer 103.0 + browser 40.1 + utility 19.4 + crashpad 3.6）。即使 host 降到 66 MB，**只要常驻 WebView2 存在就不可能达到 150 MB**；必须按 `docs/aevora-independent-refactor.md` 执行原生共享宿主迁移，移除常驻 WebView2 后才可能达标。
-- 实验记录（临时环境变量 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`，未持久化）：`--disable-gpu-rasterization`（Private 491.1 MB）、`--enable-low-end-device-mode`（513.8 MB）、`--in-process-gpu`（501.7 MB）均比共享基线更差，不采纳。
+- 实验记录（临时环境变量 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`，未持久化）：`--disable-gpu-rasterization`（Private 491.1 MB）、`--enable-low-end-device-mode`（513.8 MB）、`--in-process-gpu`（501.7 MB）均比共享基线更差，不采纳；`--disable-oop-rasterization --disable-zero-copy --disable-accelerated-video-decode` 组合有效（GPU Private 160.7→139.9 MB，总计 376.9 MB）。
+
+## 11. M2 事件驱动 / GPU 参数优化部署结果（2026-12-23 22:34–22:45）
+
+本轮代码改动（完整 UI + Rust 构建 22:34:05 完成，`deploy-elevated.ps1` exit 0）：
+- `src/background/widgets/webview/mod.rs`：`GPU_ARGS` 保留 `--enable-gpu`、`--enable-gpu-rasterization`、`--enable-native-gpu-memory-buffers`、`--use-angle=d3d11`，移除 zero-copy/oop-rasterization/视频解码加速。部署后 browser 命令行确认带 `--disable-oop-rasterization --disable-zero-copy --disable-accelerated-video-decode --process-per-site`。
+- `src/background/platform/cursor/windows.rs`：无 `GlobalMouseMove` 订阅者时不再以 10 Hz 轮询 `GetCursorPos`，改为 1s 低功耗休眠。
+- `src/ui/svelte/fancy-toolbar/state/hidden.svelte.ts`：仅当 policy 为 `edge` 或 `hideMode` 为 `Always` 时订阅 `GlobalMouseMove`，默认“始终显示”不订阅（同时消除了上一轮把订阅移到初始化之后仍存在的鼠标事件唤醒）。
+- `src/background/system_modules/notifications/application/windows/mod.rs`：WinRT 事件不可用时的轮询回退从 1s 放宽到 5s，并在 Aevora 桌面未激活时跳过（Windows 桌面/托盘模式不轮询通知）。
+
+部署后实测（`tools/v2-measure.ps1`）：
+
+| 指标 | M1（21:41） | M2 部署后（22:35, 20s） | M2 后续（22:47, 30s） |
+|---|---:|---:|---:|
+| 进程 / renderer | 8 / 1 | 8 / 1 | 8 / 1 |
+| Working Set | 723.9 MB | **666.3 MB** | 628.4 MB |
+| Private | 396.4 MB | **352.5 MB** | 379.8 MB |
+| Private WS | 312.3 MB | **248.7 MB** | 294.7 MB |
+| 线程 / 句柄 | 317 / 4512 | 454 / 4670 | 316 / 4603 |
+| CPU（全核） | 0.494%（20s） | 0.352%（20s，avg GPU 0.014%） | 0.606%（30s，桌面/音乐有活动） |
+
+- 首次 20s 采样进程分解（Private）：host 66.4、GPU 152.3、renderer 66.9、browser 40.1、utility 19.6、crashpad 3.5、service 3.7。
+- 后续 30s 采样内存回升（renderer 92.8、GPU 161.8）与期间用户/音乐/弹窗活动有关；内存随缓存与交互波动约 ±25 MB，报告需取同条件静置基线。
+- 功能：`@seelen/quick-settings` 触发/关闭正常，关闭后 renderer 仍为 1；`LazyRune` 报错未再出现。
+- 启动日志仍有：`notifications` WinRT 处理器注册失败（0x80070490，回退轮询）、启动后一次 `HRESULT 0x800710DF`（疑为 BluetoothState 设备枚举初始化失败，待修复为延迟重试/降级）；部署重启时另见一次 `Taskbar window did not acknowledge taskbar guard attach` 与 `Shell_NotifyIconW(NIM_ADD) failed`，需确认是否为重启瞬态。
+- CPU 仍高于 0.2% 目标（0.35–0.61% 全核，随活动变化），需在无音乐、无窗口事件/鼠标输入的条件下做 5 分钟静置采样；当前仍未达到 150 MB 目标：Private 约 352–397 MB，其中 WebView2 子树仍占约 280–310 MB，下一步必须进行原生共享宿主迁移。
