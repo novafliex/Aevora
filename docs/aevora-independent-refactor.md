@@ -100,6 +100,12 @@ Aevora host (Rust / Tauri, 单一进程)
 - 完整构建 09:14 完成并手工部署（UAC 失败）；右键菜单 guard 已包含。
 - 下一步：设置中心 7 分类重构、WinRT 通知警告、长时运行内存观察。
 
+### M6 设置中心重构（已部署 13:17）
+- 侧边栏改为 Aevora 7 分类：外观 / 桌面 / Dock / 组件 / 系统 / 性能 / 关于；移除 Seelen 首页、账户、逐项小组件入口，旧路由保留可访问。
+- 新增 Appearance / Dock / Components / System / Performance / About 页面，桌面复用 Aevora 组件布局页；新文案使用本地 zh/en 映射，不修改非英文 i18n。
+- 实测 7 个分类全部渲染（截图 `dec24-settings-sheet.png`），设置窗口打开/关闭正常；打开 Private 364.3 MB → 关闭 346.7 MB。
+- 下一步：设置内容区视觉统一（极简玻璃）、外观增加透明度/玻璃/字体/圆角设置、归类旧页面、WinRT 通知警告清理。
+
 ### M2（下一步）
 - 定位并修复 `0x800710DF`（启动错误）与 WinRT 通知处理器警告；定位空闲 CPU 的主进程来源（测试 Windows 桌面/托盘模式对比）。
 - 按组件归因 renderer/主进程内存与 CPU；修复 context-menu Esc/点击外部关闭。

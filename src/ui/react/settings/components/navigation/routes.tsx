@@ -12,6 +12,12 @@ export enum RoutePath {
   SettingsByApplication = "/specific_apps",
   DevTools = "/developer",
   Extras = "/extras",
+  // Aevora settings center (independent information architecture)
+  Dock = "/dock",
+  Components = "/components",
+  System = "/system",
+  Performance = "/performance",
+  About = "/about",
 }
 
 export const RouteIcons: { [key in RoutePath]?: React.ReactNode } = {
@@ -25,4 +31,9 @@ export const RouteIcons: { [key in RoutePath]?: React.ReactNode } = {
   [RoutePath.Shortcuts]: <Icon iconName="MdLaunch" />,
   [RoutePath.Extras]: <Icon iconName="PiInfoFill" />,
   [RoutePath.DevTools]: <Icon iconName="PiCodeBold" />,
+  [RoutePath.Dock]: <Icon iconName="TbApps" />,
+  [RoutePath.Components]: <Icon iconName="BiSolidWidget" />,
+  [RoutePath.System]: <Icon iconName="RiSettings3Fill" />,
+  [RoutePath.Performance]: <Icon iconName="MdSpeed" />,
+  [RoutePath.About]: <Icon iconName="PiInfoFill" />,
 };

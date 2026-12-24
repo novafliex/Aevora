@@ -265,3 +265,20 @@
   - 隐藏后 3.6s：窗口已从枚举中消失（WebView 窗口销毁，下次按需重建）；网络弹窗同样验证销毁。
   - 内存对比（4s 采样，同一进程树）：快速设置打开时 WS 730.0 / Private 458.8 / Private WS 344.0 MB；隐藏并销毁后 WS 638.6 / Private 362.7 / Private WS 266.7 MB（约释放 91 MB WS / 96 MB Private / 77 MB Private WS）。此前该内存要等 30s 才释放。
 - 当次其余 10s 采样（popup 销毁后）：8 进程 / 1 renderer；WS 642.1 / Private 355.0 / Private WS 271.3 MB；线程 325 / 句柄 4599；CPU 0.483% 全核（刚交互过，非静置）。
+
+## 15. Aevora 自有设置中心（第一阶段）部署与验证（2026-12-24 13:15–13:30）
+
+- 按“独立设计”要求重构设置中心信息架构：侧边栏仅保留 7 个一级分类——**外观 / 桌面 / Dock / 组件 / 系统 / 性能 / 关于**；移除 Seelen 首页、账户头像、小组件逐项列表和独立 DevTools 入口（旧路由仍保留可访问，避免功能丢失）。
+- 新增页面（`src/ui/react/settings/modules/aevora/`）：
+  - `Appearance`：强调色 + 主题/图标包/壁纸等资源管理（复用现有资源页）；
+  - `Desktop`（路由 `/aevora_components`）：Aevora 桌面组件布局与原生时钟设置；
+  - `Dock`（`/dock`）：复用 `SeelenWegSettings`/`WidgetConfiguration`；
+  - `Components`（`/components`）：可选桌面组件卡片列表，点击进入现有组件配置；
+  - `System`（`/system`）：开机启动、语言、日期格式、每周起始日、全局快捷键（复用 `Shortcuts`）；
+  - `Performance`（`/performance`）：共享 WebView 渲染进程开关、硬件加速、游戏模式暂停、系统轮询间隔、性能模式；
+  - `About`（`/about`）：版本、项目链接、AGPL 许可证、上游 Seelen UI 致谢。
+- 导航与标题：`components/navigation/index.tsx` 重写为 7 项；`header` 增加本地 zh/en 标题映射（未修改非英文 i18n 文件）；`router.tsx` 首页重定向到“外观”，旧页面路由保留。
+- 构建与部署：完整 UI+Rust 构建 13:15:30 完成（exit 0），仍以手工方式替换 `runtime/seelen-ui.exe`（备份 `backup/v3/seelen-ui-09-14-build6.exe`；static/SHA256SUMS 未变）。
+- 验证（真实打开设置窗口并逐项点击，截图 `backup/v3/dec24-settings.png`、`dec24-settings-sheet.png`）：7 个分类均正常渲染；外观显示强调色与资源卡片；桌面显示 Aevora Classic 布局与原生时钟状态；Dock 显示宽度/位置/边距/自动隐藏；组件显示壁纸管理器/窗口管理器/浮出面板/精美工具栏/任务切换器/停靠栏/桌面时钟/Aevora Workspaces/Desktop M…/FLIEX clock/FLIEX music 卡片；系统显示启动/语言/日期/快捷键；性能显示共享渲染器/硬件加速/游戏模式/轮询间隔；关于显示版本与许可证。关闭按钮关闭窗口正常。
+- 资源影响：设置窗口打开时 Private 364.3 MB / WS 653.2 MB，关闭后 346.7 MB / 642.2 MB（5s 采样，差约 18 MB Private），CPU 打开时 0.014% 全核、关闭后 0.085%（刚交互）。
+- 待完善：设置内容区仍是 AntD 组件样式，下一步按 Aevora 视觉语言统一细边框/圆角/间距；外观中的透明度/玻璃材质/字体/圆角自定义尚未实现；显示器/应用专属/安全/开发者等旧页面未在侧边栏露出（功能仍在，后续决定归类）；设置窗口关闭后确认其 WebView 已销毁（当前共享 renderer 下窗口已关闭）。

@@ -11,10 +11,20 @@ import cs from "./index.module.css";
 import { themes as themeList, widgets as widgetList } from "../../state/resources.ts";
 import { hasChanges, needRestart, restoreToLastSaved, saveSettings } from "../../state/mod.ts";
 
+const AEVORA_HEADER: Record<string, [string, string]> = {
+  resources: ["外观", "Appearance"],
+  aevora_components: ["桌面", "Desktop"],
+  dock: ["Dock", "Dock"],
+  components: ["组件", "Components"],
+  system: ["系统", "System"],
+  performance: ["性能", "Performance"],
+  about: ["关于", "About"],
+};
+
 export const Header = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const SaveOrQuit = async () => {
     if (hasChanges.value) {
@@ -45,18 +55,23 @@ export const Header = () => {
       parts = ["resources", "wallpaper", "config"];
     }
 
-    label = parts.map((part, idx) => (
-      <React.Fragment key={part}>
-        {idx !== parts.length - 1
-          ? (
-            <NavLink to={`/${parts.slice(0, idx + 1).join("/")}`} className={cs.part}>
-              {t(`header.labels.${part}`)}
-            </NavLink>
-          )
-          : <span className={cs.part}>{t(`header.labels.${part}`)}</span>}
-        {++idx < parts.length ? ">" : ""}
-      </React.Fragment>
-    ));
+    const aevoraLabel = parts.length === 1 && parts[0] ? AEVORA_HEADER[parts[0]] : undefined;
+    if (aevoraLabel) {
+      label = <span className={cs.part}>{i18n.language.startsWith("zh") ? aevoraLabel[0] : aevoraLabel[1]}</span>;
+    } else {
+      label = parts.map((part, idx) => (
+        <React.Fragment key={part}>
+          {idx !== parts.length - 1
+            ? (
+              <NavLink to={`/${parts.slice(0, idx + 1).join("/")}`} className={cs.part}>
+                {t(`header.labels.${part}`)}
+              </NavLink>
+            )
+            : <span className={cs.part}>{t(`header.labels.${part}`)}</span>}
+          {++idx < parts.length ? ">" : ""}
+        </React.Fragment>
+      ));
+    }
   }
 
   const ExtraInfo = RouteExtraInfo[location.pathname];
