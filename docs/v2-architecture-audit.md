@@ -318,3 +318,26 @@
   - 截图中的特殊窗口重叠问题仍待按窗口样式调查。
   - 构建 11/12 手动部署时仅替换 `seelen-ui.exe`（`slu.exe`/`slu-service.exe`/`sluhk.dll` 的源码改动仅编译时间戳/hash 差异，功能代码未变，仍沿用 runtime 旧文件）；后续正式部署仍应走 `deploy.ps1`（需 UAC）。
   - 锁屏时采样（设置窗口仍在后台打开）8 进程 / 1 renderer，WS 694.1 MB / Private 398.1 MB / Private WS 298.9 MB，CPU 0.099% 全核（5s），非静置基线。
+
+## 18. 桌面组件叠压修复与壁纸备份/恢复加固（2026-12-24 23:40）
+
+- **截图叠压问题定位（已修复并实测）**：现象为普通压缩包窗口（资源管理器 `CabinetWClass`）被时钟/Workspaces 盖住。实测根因不是特殊窗口样式，而是 z-order 插入位置：
+  - 桌面组件使用 Tauri `always_on_bottom(true)`，tao 只在窗口自身 `WM_WINDOWPOSCHANGING` 时强制 `HWND_BOTTOM`，并不持续保持在最底层。
+  - 当资源管理器窗口由后台进程/不抢前台的方式创建时（如脚本 `Start-Process explorer.exe xxx.zip`，或别的程序后台打开压缩包），新窗口被插到普通窗口带底部、**低于**桌面组件，于是组件显示在压缩包窗口之上。激活该窗口后（标题栏获得焦点）它回到组件上方，所以普通记事本点击测试看起来“正常”。
+  - 修复：`src/background/widgets/webview/windows.rs` 新增 `start_desktop_z_order_guard()`（由 `start_z_order_guard()` 启动）：监听 `HookManager` 的 `Created / Shown / Uncloaked / Foregrounded / Unminimized` 事件（忽略自身桌面组件），按当前 z-order 顺序对可见的 Desktop 预设组件（通过 base64 label 解析组件定义）重新执行 `SetWindowPos(HWND_BOTTOM, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER)`，保持组件间相对顺序。
+  - 真实复现验证（构建 13）：设置窗口在前台时后台打开新 zip 窗口（`aevora-zip-test3.zip`），z-order（索引越小越靠上）：设置 40 → zip-test2 86 → zip-test3 334 → FLIEX clock 335 → Aevora Workspaces 336，即桌面组件已位于所有普通窗口之下（修复前同场景 zip 窗口在组件之下）。截图 `backup/v3/build13-after-zip.png`、`build13-after-zip.png` 等。
+- **壁纸测试中发现并修复的问题**：首次测试“恢复默认”时发现：若原壁纸文件已被其他程序（如华硕 OLED Shifter 轮换）删除/改名，旧实现只还原填充方式并静默删除备份记录，没有恢复图片，导致“恢复默认”看似成功但壁纸未还原，且备份记录丢失。
+  - `src/background/aevora_wallpaper.rs` 加固：
+    - 备份记录新增可选 `copy_path`，首次修改壁纸时把原图另存为 `data/aevora-wallpaper-original.<ext>` 私有副本（旧备份 JSON 无该字段也能正常反序列化）；
+    - 恢复默认优先使用仍存在的原路径，否则回退到私有副本；使用副本时先移动到稳定文件 `data/aevora-wallpaper-restored.<ext>` 再设为壁纸（避免删除正在使用的壁纸源文件造成重启后壁纸丢失），随后才删除备份记录；
+    - 原路径与副本都不可用时返回错误并保留备份记录，不再静默删记录；
+    - 设置新壁纸时若旧备份已失效（无可用文件）会用当前壁纸重新建立备份。
+  - 真实点击验证（构建 14，设置窗口真实文件对话框）：选择 `backup/v3/wallpaper-test2.png` → 写入备份（原路径+私有副本）并应用（注册表 `WallPaper` 指向测试图、`WallpaperStyle=10` 填充）；填充方式切为拉伸（注册表 `WallpaperStyle=2`，界面显示“拉伸”）；随后将备份 JSON 的原路径改为不存在以模拟原图被移走，点击“恢复默认” → 注册表恢复指向 `data/aevora-wallpaper-restored.jpg`（真实存在，3840×2160）、`WallpaperStyle=10`、备份 JSON 与私有副本清理完成、界面预览恢复且“恢复默认”按钮禁用（截图 `backup/v3/b14-wallpaper-fallback-restored.png`）。
+- **华硕 OLED Shifter 干扰与原始壁纸恢复记录**：
+  - 测试期间发现 `AsusOLEDShifter.exe` 会监听壁纸变化并把新壁纸采纳为轮换源；它会删除/轮换自己的 `Shift-<monitor>-*.jpg`，导致测试“恢复默认”时原路径失效。其日志中也出现把设备路径从 `SDC416E…` 切到 `HKC2441…` 的情况。测试中我们替换了其配置/缓存文件以恢复原图；当前已停止该进程，`config.ini` 指向 `%APPDATA%\com.seelen.seelen-ui\data\aevora-wallpaper-restored.jpg`，`Origin/Shift` 缓存也已写回恢复后的原图。用户下次登录/华硕服务重新拉起它时，它会继续基于恢复后的壁纸做像素轮换。
+  - 用户原始壁纸已恢复：从 Windows 主题转码缓存中保留的原始 3840×2160 副本保存为 `data/aevora-original-wallpaper.jpg`（657,810 字节）并生成稳定文件 `data/aevora-wallpaper-restored.jpg`，当前桌面壁纸即该图；桌面预览与真实壁纸截图见 `backup/v3/b13-wallpaper-emergency-fixed.png`。
+- **构建/部署**：
+  - 构建 13：`fliex/build.ps1 -SkipUi`，22:52:40 产出 `seelen-ui.exe`（64,225,792 字节），部署方式同前（停计划任务 → 备份为 `backup/v3/seelen-ui-18-30-build12.exe` → 替换 `runtime/seelen-ui.exe` → 启动任务 → `slu.exe desktop aevora` 切换桌面；未提权，UAC 部署脚本仍未完成）。
+  - 构建 14：`fliex/build.ps1 -SkipUi`，23:35:15 产出 `seelen-ui.exe`（63,925,248 字节，SHA256 `D841F16D035B51DA8632A511DC71C757C7AE7E42C42222333F4D193A60C3A12F`），已手工替换 `runtime/seelen-ui.exe`（备份 `backup/v3/seelen-ui-22-52-build13.exe`）并启动任务、切回 Aevora 桌面；`slu.exe`/`slu-service.exe`/`sluhk.dll` 仍未随部署脚本整体替换。
+  - 备注：计划任务重启后应用默认以托盘模式驻留（仅 2 个进程，不创建桌面），需执行 `runtime\slu.exe desktop aevora` 才会切到 Aevora 桌面；这是既有设计，不是启动卡死。
+- **仍未完成（沿用前文）**：桌面右键菜单（编辑桌面/添加组件/更换壁纸/设置）与可视化桌面编辑模式、更多真实组件库项、玻璃透明度/字体/圆角外观变量、完整 UAC 部署与其余长期内存高水位问题。

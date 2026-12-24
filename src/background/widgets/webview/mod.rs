@@ -142,6 +142,7 @@ impl WidgetWebview {
 /// losing their topmost effect because of third-party apps).
 pub fn start_z_order_guard() {
     imp::start_topmost_guard();
+    imp::start_desktop_z_order_guard();
 }
 
 pub fn listen_for_shell_restart() {

@@ -2,6 +2,7 @@ use std::{collections::HashMap, sync::LazyLock};
 
 use seelen_core::{
     Rect,
+    state::WidgetPreset,
     system_state::{AppBarEdge, ZOrder},
 };
 use slu_utils::windows::{AppBarData, AppBarEdge as NativeEdge};
@@ -11,7 +12,10 @@ use windows::Win32::{
     Graphics::Gdi::{
         RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow,
     },
-    UI::WindowsAndMessaging::{GW_HWNDNEXT, GetTopWindow, GetWindow, SWP_ASYNCWINDOWPOS},
+    UI::WindowsAndMessaging::{
+        GW_HWNDNEXT, GetTopWindow, GetWindow, HWND_BOTTOM, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos,
+    },
 };
 
 use crate::{
@@ -21,9 +25,12 @@ use crate::{
         hook::{HookManager, WindowEvent},
         window::Window,
     },
+    resources::RESOURCES,
     utils::spawn_named_thread,
     windows_api::WindowsApi,
 };
+
+use super::WidgetWebviewLabel;
 
 const WINUI_WINDOW_CLASS: &str = "WinUIDesktopWin32WindowClass";
 
@@ -139,6 +146,105 @@ fn restore_broken_topmost() {
     // bottom to top, so the originally highest one ends on top again
     for hwnd in ordered.into_iter().rev() {
         Window::from(hwnd).set_z_order(ZOrder::TopMost).log_error();
+    }
+}
+
+/// Keeps the desktop widgets below every normal app window.
+///
+/// `always_on_bottom` is applied by Windows only when our own widget changes its position.
+/// A normal window created or shown without activation (for example an archive opened in the
+/// background from another app) is inserted at the bottom of the normal band, below those
+/// widgets, so the widgets end up drawn on top of it until it is activated. Re-asserting
+/// `HWND_BOTTOM` whenever another window appears keeps the desktop widgets underneath.
+pub fn start_desktop_z_order_guard() {
+    HookManager::subscribe(|(event, origin)| {
+        if !matches!(
+            event,
+            WindowEvent::Created
+                | WindowEvent::Shown
+                | WindowEvent::Uncloaked
+                | WindowEvent::Foregrounded
+                | WindowEvent::Unminimized
+        ) {
+            return;
+        }
+        if is_desktop_widget_window(&origin) {
+            return;
+        }
+        restore_desktop_widgets_bottom();
+    });
+}
+
+fn is_desktop_widget_window(window: &Window) -> bool {
+    let origin = window.handle();
+    get_app_handle().webview_windows().values().any(|webview| {
+        is_desktop_widget_label(webview.label())
+            && hwnd(webview)
+                .map(|handle| Window::from(handle).handle() == origin)
+                .unwrap_or(false)
+    })
+}
+
+fn is_desktop_widget_label(raw: &str) -> bool {
+    let Ok(label) = WidgetWebviewLabel::try_from_raw(raw) else {
+        return false;
+    };
+    RESOURCES
+        .widgets
+        .read_sync(&label.widget_id, |_, widget| {
+            widget.preset == WidgetPreset::Desktop
+        })
+        .unwrap_or(false)
+}
+
+fn restore_desktop_widgets_bottom() {
+    let mut pending: Vec<HWND> = get_app_handle()
+        .webview_windows()
+        .into_iter()
+        .filter_map(|(label, webview)| {
+            if !is_desktop_widget_label(&label) {
+                return None;
+            }
+            let hwnd = hwnd(&webview).ok()?;
+            Window::from(hwnd).is_visible().then_some(hwnd)
+        })
+        .collect();
+
+    if pending.is_empty() {
+        return;
+    }
+
+    // Walk the current z-order (top to bottom) so the relative order among the desktop
+    // widgets is kept after each one is sent to the bottom.
+    let mut ordered = Vec::with_capacity(pending.len());
+    let mut current = unsafe { GetTopWindow(None) }.ok();
+    while let Some(hwnd) = current {
+        if hwnd.is_invalid() {
+            break;
+        }
+        if let Some(index) = pending.iter().position(|item| *item == hwnd) {
+            pending.swap_remove(index);
+            ordered.push(hwnd);
+            if pending.is_empty() {
+                break;
+            }
+        }
+        current = unsafe { GetWindow(hwnd, GW_HWNDNEXT) }.ok();
+    }
+    ordered.extend(pending);
+
+    for hwnd in ordered {
+        unsafe {
+            let _ = SetWindowPos(
+                hwnd,
+                Some(HWND_BOTTOM),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            );
+        }
     }
 }
 

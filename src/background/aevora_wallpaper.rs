@@ -32,6 +32,22 @@ struct WallpaperInfo {
 struct WallpaperBackup {
     path: String,
     position: i32,
+    /// Private copy of the original image so restoring still works if another app
+    /// (wallpaper rotators, photo managers, cleanup tools) removes or moves the source.
+    copy_path: Option<String>,
+}
+
+impl WallpaperBackup {
+    /// Returns the best existing restore target: the original path first, then the private copy.
+    fn restore_target(&self) -> Option<PathBuf> {
+        if Path::new(&self.path).is_file() {
+            return Some(PathBuf::from(&self.path));
+        }
+        self.copy_path
+            .as_deref()
+            .map(PathBuf::from)
+            .filter(|path| path.is_file())
+    }
 }
 
 fn backup_file() -> PathBuf {
@@ -41,6 +57,27 @@ fn backup_file() -> PathBuf {
 fn read_backup() -> Option<WallpaperBackup> {
     let bytes = fs::read(backup_file()).ok()?;
     serde_json::from_slice(&bytes).ok()
+}
+
+fn save_private_copy(original: &Path) -> Option<PathBuf> {
+    if !original.is_file() {
+        return None;
+    }
+    let extension = original
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_ascii_lowercase())
+        .filter(|value| matches!(value.as_str(), "jpg" | "jpeg" | "png" | "bmp" | "gif" | "webp"))
+        .unwrap_or_else(|| "jpg".to_string());
+    let target = SEELEN_COMMON
+        .app_data_dir()
+        .join("data")
+        .join(format!("aevora-wallpaper-original.{extension}"));
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).ok()?;
+    }
+    fs::copy(original, &target).ok()?;
+    Some(target)
 }
 
 fn take_pwstr(ptr: PWSTR) -> String {
@@ -122,22 +159,24 @@ impl crate::tauri_handlers::Handlers {
             let api: IDesktopWallpaper = Com::create_instance(&DesktopWallpaper)?;
             current(&api)
         });
+        let backup = read_backup();
+        let backup_path = backup.as_ref().and_then(|item| {
+            item.restore_target()
+                .map(|target| target.to_string_lossy().to_string())
+        });
         let info = match result {
-            Ok((path, position)) => {
-                let backup = read_backup();
-                WallpaperInfo {
-                    path,
-                    position: position_name(position).to_string(),
-                    has_backup: backup.is_some(),
-                    backup_path: backup.map(|b| b.path),
-                    error: None,
-                }
-            }
+            Ok((path, position)) => WallpaperInfo {
+                path,
+                position: position_name(position).to_string(),
+                has_backup: backup_path.is_some(),
+                backup_path,
+                error: None,
+            },
             Err(error) => WallpaperInfo {
                 path: String::new(),
                 position: "fill".into(),
-                has_backup: read_backup().is_some(),
-                backup_path: read_backup().map(|b| b.path),
+                has_backup: backup_path.is_some(),
+                backup_path,
                 error: Some(error.to_string()),
             },
         };
@@ -161,11 +200,21 @@ impl crate::tauri_handlers::Handlers {
         Com::run_with_context(|| -> Result<()> {
             let api: IDesktopWallpaper = Com::create_instance(&DesktopWallpaper)?;
 
-            // Keep the first original wallpaper as the restore target.
-            if read_backup().is_none() {
+            // Keep the first original wallpaper as the restore target. A stale record with
+            // no surviving file is replaced instead of blocking future restores.
+            let has_valid_backup = read_backup()
+                .is_some_and(|backup| backup.restore_target().is_some());
+            if !has_valid_backup {
                 let (original_path, original_position) = current(&api)?;
-                if !original_path.is_empty() && Path::new(&original_path).is_file() {
-                    let backup = WallpaperBackup { path: original_path, position: original_position };
+                let original_file = Path::new(&original_path);
+                if !original_path.is_empty() && original_file.is_file() {
+                    let copy_path = save_private_copy(original_file)
+                        .map(|target| target.to_string_lossy().to_string());
+                    let backup = WallpaperBackup {
+                        path: original_path,
+                        position: original_position,
+                        copy_path,
+                    };
                     if let Some(parent) = backup_file().parent() {
                         let _ = fs::create_dir_all(parent);
                     }
@@ -186,18 +235,54 @@ impl crate::tauri_handlers::Handlers {
         let Some(backup) = read_backup() else {
             return Ok(());
         };
+        // Prefer the original file. If another app (e.g. a wallpaper rotator) removed it,
+        // fall back to the private copy and keep that copy alive as the new wallpaper file:
+        // deleting a file that the desktop currently points to would leave it blank later.
+        let original = PathBuf::from(&backup.path);
+        let (target, cleanup_copy): (PathBuf, Option<PathBuf>) = if original.is_file() {
+            (original, backup.copy_path.as_deref().map(PathBuf::from))
+        } else if let Some(copy) = backup
+            .copy_path
+            .as_deref()
+            .map(PathBuf::from)
+            .filter(|path| path.is_file())
+        {
+            let extension = copy
+                .extension()
+                .and_then(|value| value.to_str())
+                .map(|value| value.to_ascii_lowercase())
+                .unwrap_or_else(|| "jpg".to_string());
+            let stable = SEELEN_COMMON
+                .app_data_dir()
+                .join("data")
+                .join(format!("aevora-wallpaper-restored.{extension}"));
+            if let Some(parent) = stable.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            match fs::rename(&copy, &stable) {
+                Ok(_) => (stable, None),
+                Err(_) => (copy, None), // keep the copy where it is
+            }
+        } else {
+            return Err(
+                "Original wallpaper file is no longer available; the backup record was kept.".into()
+            );
+        };
+        let target_str = target.to_string_lossy().to_string();
         Com::run_with_context(|| -> Result<()> {
             let api: IDesktopWallpaper = Com::create_instance(&DesktopWallpaper)?;
             unsafe {
                 api.SetPosition(DESKTOP_WALLPAPER_POSITION(backup.position))?;
-                if Path::new(&backup.path).is_file() {
-                    let wide_path = WindowsString::from_str(&backup.path);
-                    api.SetWallpaper(PCWSTR::null(), wide_path.as_pcwstr())?;
-                }
+                let wide_path = WindowsString::from_str(&target_str);
+                api.SetWallpaper(PCWSTR::null(), wide_path.as_pcwstr())?;
             }
             Ok(())
         })?;
+        // The backup is only dropped once Windows accepted the restore.
         let _ = fs::remove_file(backup_file());
+        if let Some(copy_path) = cleanup_copy {
+            let _ = fs::remove_file(copy_path);
+        }
         Ok(())
     }
 }
