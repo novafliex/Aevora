@@ -5,12 +5,12 @@ import { SettingsByMonitor } from "./modules/ByMonitor/infra/index.tsx";
 import { DeveloperTools } from "./modules/developer/infra.tsx";
 import { Information } from "./modules/extras/infrastructure.tsx";
 import { General } from "./modules/general/infra/index.tsx";
-import { ResourcesView } from "./modules/resources/infra.tsx";
 import { Security } from "./modules/security/infra.tsx";
 import { Shortcuts } from "./modules/shortcuts/infrastructure.tsx";
 
 import { Appearance } from "./modules/aevora/Appearance.tsx";
 import { Dock } from "./modules/aevora/Dock.tsx";
+import { Desktop } from "./modules/aevora/Desktop.tsx";
 import { Components } from "./modules/aevora/Components.tsx";
 import { System } from "./modules/aevora/System.tsx";
 import { Performance } from "./modules/aevora/Performance.tsx";
@@ -18,7 +18,6 @@ import { About } from "./modules/aevora/About.tsx";
 
 import { Layout } from "./components/layout/index.tsx";
 import { RoutePath } from "./components/navigation/routes.tsx";
-import { AevoraComponents } from "./modules/aevoraComponents/index.tsx";
 import { ThemeView } from "./modules/resources/Theme/View.tsx";
 import { SingleWallpaperView } from "./modules/resources/Wallpapers/View.tsx";
 import { WidgetView } from "./modules/resources/Widget/View.tsx";
@@ -32,7 +31,7 @@ export function Routing() {
 
         {/* Aevora settings center */}
         <Route path={RoutePath.Resource + "/*"} Component={Appearance} />
-        <Route path={RoutePath.AevoraComponents} Component={AevoraComponents} />
+        <Route path={RoutePath.AevoraComponents} Component={Desktop} />
         <Route path={RoutePath.Dock} Component={Dock} />
         <Route path={RoutePath.Components} Component={Components} />
         <Route path={RoutePath.System} Component={System} />

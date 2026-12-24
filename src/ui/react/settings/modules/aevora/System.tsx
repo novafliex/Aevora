@@ -2,6 +2,7 @@ import { SupportedLanguages } from "@seelen-ui/lib";
 import { Input, Select, Switch } from "antd";
 import { useTransition } from "react";
 import { useTranslation } from "react-i18next";
+import { NavLink } from "react-router";
 
 import { autostart } from "../../state/system.ts";
 import { startup } from "../shared/tauri/infra.ts";
@@ -14,8 +15,9 @@ import {
   setStartOfWeek,
 } from "../general/application.ts";
 
-import { SettingsGroup, SettingsOption } from "../../components/SettingsBox/index.tsx";
+import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
 import { Shortcuts } from "../shortcuts/infrastructure.tsx";
+import cs from "./aevora.module.css";
 
 /** Aevora System: startup, language/date and global shortcuts. */
 export function System() {
@@ -95,6 +97,19 @@ export function System() {
       </SettingsGroup>
 
       <Shortcuts />
+
+      <SettingsGroup>
+        <SettingsSubGroup label={navigator.language.startsWith("zh") ? "高级设置" : "Advanced settings"}>
+          <div className={cs.links}>
+            <NavLink className={cs.link} to="/security">
+              {navigator.language.startsWith("zh") ? "安全与隐私" : "Security & privacy"}
+            </NavLink>
+            <NavLink className={cs.link} to="/developer">
+              {navigator.language.startsWith("zh") ? "开发者工具" : "Developer tools"}
+            </NavLink>
+          </div>
+        </SettingsSubGroup>
+      </SettingsGroup>
     </>
   );
 }

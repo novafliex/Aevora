@@ -7,10 +7,10 @@ body {
 #root {
   width: 100%;
   height: 100%;
+  /* Aevora: neutral glass surface instead of the saturated Seelen gradients. */
   background:
-    linear-gradient(217deg, var(--color-red-100), rgba(255, 0, 0, 0) 70%),
-    linear-gradient(127deg, var(--color-blue-100), rgba(0, 0, 255, 0) 70%),
-    linear-gradient(336deg, var(--color-cyan-100), rgba(0, 255, 0, 0) 70%);
+    radial-gradient(120% 90% at 18% 0%, light-dark(rgba(255, 255, 255, 0.9), rgba(52, 60, 78, 0.32)) 0%, transparent 62%),
+    linear-gradient(160deg, light-dark(#f4f5f7, #171a21) 0%, light-dark(#eef0f3, #121419) 100%);
 }
 
 /* Todo remove this after allowing the use of themes feature on settings */

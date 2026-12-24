@@ -103,8 +103,11 @@ impl NotificationsSystem for WindowsNotifications {
         )) {
             Ok(token) => self.changed_token = Some(token),
             Err(error) => {
-                log::warn!("Failed to register winrt notification change handler: {error}");
-                // instead we poll the notifications
+                // Unpackaged Win32 apps cannot receive UserNotificationListener change events;
+                // polling below is the intended fallback, so this is informational only.
+                log::info!(
+                    "WinRT notification change events unavailable; using the notification polling fallback: {error}"
+                );
                 self.polling = Some(spawn_polling(on_event.clone())?);
             }
         }

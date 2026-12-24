@@ -282,3 +282,14 @@
 - 验证（真实打开设置窗口并逐项点击，截图 `backup/v3/dec24-settings.png`、`dec24-settings-sheet.png`）：7 个分类均正常渲染；外观显示强调色与资源卡片；桌面显示 Aevora Classic 布局与原生时钟状态；Dock 显示宽度/位置/边距/自动隐藏；组件显示壁纸管理器/窗口管理器/浮出面板/精美工具栏/任务切换器/停靠栏/桌面时钟/Aevora Workspaces/Desktop M…/FLIEX clock/FLIEX music 卡片；系统显示启动/语言/日期/快捷键；性能显示共享渲染器/硬件加速/游戏模式/轮询间隔；关于显示版本与许可证。关闭按钮关闭窗口正常。
 - 资源影响：设置窗口打开时 Private 364.3 MB / WS 653.2 MB，关闭后 346.7 MB / 642.2 MB（5s 采样，差约 18 MB Private），CPU 打开时 0.014% 全核、关闭后 0.085%（刚交互）。
 - 待完善：设置内容区仍是 AntD 组件样式，下一步按 Aevora 视觉语言统一细边框/圆角/间距；外观中的透明度/玻璃材质/字体/圆角自定义尚未实现；显示器/应用专属/安全/开发者等旧页面未在侧边栏露出（功能仍在，后续决定归类）；设置窗口关闭后确认其 WebView 已销毁（当前共享 renderer 下窗口已关闭）。
+
+## 16. 设置中心视觉统一与旧页面入口（2026-12-24 15:02–15:10）
+
+- 视觉：`settings/styles/global.css` 移除高饱和三色渐变，改为中性深/浅色玻璃基底；`SettingsBox` 改为细边框、柔和圆角、无阴影表面，标签字重 600→500；内容区间距放大；新增 `aevora.module.css` 链接/卡片样式。
+- 入口：桌面页新增“显示器与壁纸 / 应用专属设置”链接；系统页新增“安全与隐私 / 开发者工具”高级入口；旧页面路由均保留。
+- 日志：WinRT 通知事件不可用（0x80070490）从 WARN 改为 INFO（明确说明回退到 5s 轮询），启动日志不再出现该 WARN。
+- 构建/部署：完整 UI+Rust 构建 15:02:56 完成（exit 0）；手工替换 runtime/seelen-ui.exe（备份 `backup/v3/seelen-ui-13-15-build7.exe`，static/SHA256SUMS 未变）。
+- 验证：设置窗口新视觉截图 `backup/v3/dec24-settings-v2.png`、桌面页 `dec24-settings-desktop.png`、系统页 `dec24-settings-system.png`；关闭设置窗口正常；日志 15:05:05 仅 INFO 通知回退，无 WARN/ERROR。
+- **新发现的问题（后续处理）**：
+  1. 用户截图（`backup` 外 15:08）：普通压缩包窗口（文旅数字护照.zip）上桌面时钟/Workspaces 出现重叠显示；实测普通 Notepad 窗口 z-order 正常（desktop 组件在普通窗口下方），疑似该归档窗口为透明/分层窗口或特殊层级，后续需按具体窗口样式判断并在窗口遮挡时隐藏/降级桌面组件。
+  2. 共享 renderer 下设置页多次打开后内存高水位不回落到原基线：13:17 设置开/关 364/347 MB Private；15:05 视觉版打开并浏览后关闭仍为 478.9 MB（renderer 239.1 MB Private、GPU 210.1 MB），重复加载重量级 React 设置页使共享 renderer/GPU 常驻高水位；下一步将设置窗口隔离到独立 WebView2 数据目录/进程，关闭时释放环境（开始实施）。
