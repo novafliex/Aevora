@@ -94,6 +94,12 @@ Aevora host (Rust / Tauri, 单一进程)
 - 完整构建 08:12 完成；实测 10s 安静窗口：**WS 601.9 MB / Private 337.7 MB / Private WS 247.4 MB**，线程 306 / 句柄 4465，CPU **0.107% 全核**，8 进程 / 1 renderer。
 - 下一步：Aevora 自有设置中心重构（7 分类，按需 WebView 关闭释放）与原生共享宿主迁移评估；WinRT 通知警告清理。
 
+### M5（已部署 09:17）
+- 懒加载大面板关闭后 2s 销毁 WebView（quick-settings/network/bluetooth/media/calendar），apps-menu 5s；tooltip/preview/context-menu 保持 30s 复用。`libs/core` 新增 `closeOnHideDelayMs` 选项并替换全局 debounce。
+- 实测快速设置面板：打开 Private 458.8 MB → 隐藏销毁后 362.7 MB（约释放 96 MB Private / 91 MB WS），窗口在隐藏 3.6s 后确认从窗口枚举消失；此前需等 30s。
+- 完整构建 09:14 完成并手工部署（UAC 失败）；右键菜单 guard 已包含。
+- 下一步：设置中心 7 分类重构、WinRT 通知警告、长时运行内存观察。
+
 ### M2（下一步）
 - 定位并修复 `0x800710DF`（启动错误）与 WinRT 通知处理器警告；定位空闲 CPU 的主进程来源（测试 Windows 桌面/托盘模式对比）。
 - 按组件归因 renderer/主进程内存与 CPU；修复 context-menu Esc/点击外部关闭。

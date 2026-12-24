@@ -9,6 +9,7 @@ const root = document.getElementById("root")!;
 const widget = Widget.getCurrent();
 await widget.init({
   autoSizeByContent: root,
+  closeOnHideDelayMs: 2000,
 });
 
 // Esc closes the popup immediately, complementing click-outside/focus-loss dismissal.

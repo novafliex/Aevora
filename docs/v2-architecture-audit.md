@@ -249,3 +249,19 @@
 - **构建与部署**：build5 完整构建（UI+Rust）08:12:10 完成 exit 0；UAC 提权失败，手工停服务 → 备份旧 exe（`backup/v3/seelen-ui-07-19-build4.exe`）→ 替换 `runtime/seelen-ui.exe`（static/SHA256SUMS 未变，`slu.exe`/`slu-service.exe` 仅重编译时间戳变化，功能代码未变故未替换）→ 启动计划任务；完整性校验通过。
 - **实测（10s，Chrome 最小化后的安静桌面）**：8 进程 / 1 renderer / 6 WebView2；**WS 601.9 MB / Private 337.7 MB / Private WS 247.4 MB**；线程 306 / 句柄 4465；CPU 234.3 ms/10s = 单核 2.35% = **全核 0.107%**。安静窗口 Private 稳定在约 336–338 MB。
 - 仍未做：WinRT 通知注册警告（已降级 5s 轮询回退）、Aevora 设置中心重做、原生共享宿主迁移。
+
+## 14. 懒加载面板及时释放与快速设置/网络弹窗验证（2026-12-24 08:35–09:20）
+
+- 发现问题：`libs/core` 对所有 `lazy` 弹窗统一用 30 秒 debounce 才关闭窗口；关闭控制中心/网络等大面板后 DOM 与 WebView 仍驻留 30 秒，频繁使用会在共享 renderer 内累积内存（前一晚 8 小时运行 Private 从 336 MB 涨到约 402 MB 的可能原因之一）。
+- 改动：
+  - `libs/core/src/state/widget/abstractions/4_visibility.ts`：移除全局 30s debounce，改为每个 widget 实例的 `_closeTimer`（`show()` 取消、`hide()` 按 `_closeOnHideDelayMs` 延迟 `window.close()`，仍保留“不可见才关闭”安全判断）；`interfaces.ts` 新增 `closeOnHideDelayMs`；`mod.ts::init` 读取该选项。
+  - 大面板：`quick-settings`、`network-popup`、`bluetooth-popup`、`media-popup`、`calendar-popup` 使用 `closeOnHideDelayMs: 2000`；`apps-menu` 5000；`tooltip`/`weg-preview`/`context-menu` 保持默认 30s（高频悬停/右键复用，避免频繁重建 WebView）。
+  - 重新生成 `libs/core` JS 并同步到 `node_modules/@seelen-ui/lib/dist` 供 UI 构建使用（`dist` 与 `node_modules` 不入库，源码以 `libs/core/src` 为准）。
+  - 同步包含上一轮右键菜单打开瞬间保护 guard。
+- 构建/部署：完整 UI+Rust 构建 09:14:34 完成（exit 0）；仍因 UAC 未通过，手工停服务→备份旧 exe（`backup/v3/seelen-ui-08-12-build5.exe`）→替换 `runtime/seelen-ui.exe`（static/SHA256SUMS 未变）→重启计划任务。
+- 验证（真实窗口枚举 `enum_windows visible_only=False`）：
+  - 触发 `@seelen/quick-settings`：窗口 `快速设置` 可见；
+  - 再次触发隐藏后 0.8s：窗口仍在但已 Hidden；
+  - 隐藏后 3.6s：窗口已从枚举中消失（WebView 窗口销毁，下次按需重建）；网络弹窗同样验证销毁。
+  - 内存对比（4s 采样，同一进程树）：快速设置打开时 WS 730.0 / Private 458.8 / Private WS 344.0 MB；隐藏并销毁后 WS 638.6 / Private 362.7 / Private WS 266.7 MB（约释放 91 MB WS / 96 MB Private / 77 MB Private WS）。此前该内存要等 30s 才释放。
+- 当次其余 10s 采样（popup 销毁后）：8 进程 / 1 renderer；WS 642.1 / Private 355.0 / Private WS 271.3 MB；线程 325 / 句柄 4599；CPU 0.483% 全核（刚交互过，非静置）。

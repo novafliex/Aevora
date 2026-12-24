@@ -84,6 +84,15 @@ export interface InitWidgetOptions {
   closeOnHide?: boolean;
 
   /**
+   * Delay in milliseconds before a `lazy` widget is closed after `hide()`.
+   * Smaller values release the WebView memory sooner for heavy panels; keep the
+   * default for frequently hovered widgets (tooltip, dock previews).
+   *
+   * @default 30000
+   */
+  closeOnHideDelayMs?: number;
+
+  /**
    * Disables CSS animations when performance mode is set to "Extreme".
    *
    * Helps reduce rendering overhead on low-end systems or heavy workloads.

@@ -1,26 +1,41 @@
-import { debounce } from "../../../utils/async.ts";
 import { Widget_3 } from "./3_autosize.ts";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /** Max time given to widgets to play their hide animation before the window is really hidden */
 const HIDE_ANIMATION_MAX_MS = 200;
-
-const debouncedClose = debounce(async () => {
-  const window = getCurrentWindow();
-  // safety net, never close a window that the user is looking at
-  if (!(await window.isVisible())) {
-    await window.close();
-  }
-}, 30_000);
+/** Default delay before closing a hidden lazy widget (frequently hovered widgets reuse it) */
+const DEFAULT_CLOSE_ON_HIDE_DELAY_MS = 30_000;
 
 export class Widget_4 extends Widget_3 {
   protected _destroyOnHide = false;
+  protected _closeOnHideDelayMs = DEFAULT_CLOSE_ON_HIDE_DELAY_MS;
+  private _closeTimer: ReturnType<typeof window.setTimeout> | undefined;
   /**
    * Incremented on every show/hide call, so any in-flight call can detect it was superseded
    * by a newer one after each `await` and bail out.
    */
   private _visibilityToken = 0;
   protected _visible = false;
+
+  private cancelScheduledClose(): void {
+    if (this._closeTimer !== undefined) {
+      window.clearTimeout(this._closeTimer);
+      this._closeTimer = undefined;
+    }
+  }
+
+  private scheduleClose(): void {
+    this.cancelScheduledClose();
+    const delay = Math.max(0, this._closeOnHideDelayMs);
+    this._closeTimer = window.setTimeout(async () => {
+      this._closeTimer = undefined;
+      const window = getCurrentWindow();
+      // safety net, never close a window that the user is looking at
+      if (!(await window.isVisible())) {
+        await window.close();
+      }
+    }, delay);
+  }
 
   protected get visibilityToken(): number {
     return this._visibilityToken;
@@ -55,7 +70,7 @@ export class Widget_4 extends Widget_3 {
   public async show(): Promise<void> {
     const token = ++this._visibilityToken;
     this.setVisible(true);
-    debouncedClose.cancel();
+    this.cancelScheduledClose();
     await this.window.show();
     // a hide() was called while showing, it already owns the attribute.
     if (token === this._visibilityToken) {
@@ -75,7 +90,7 @@ export class Widget_4 extends Widget_3 {
     await this.window.hide();
     // a show() may have been called while the window was hiding, don't schedule the close.
     if (this._destroyOnHide && token === this._visibilityToken) {
-      debouncedClose();
+      this.scheduleClose();
     }
   }
 

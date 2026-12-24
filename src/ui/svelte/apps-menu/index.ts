@@ -8,7 +8,7 @@ import "@seelen-ui/lib/styles/reset.css";
 
 const widget = Widget.getCurrent();
 
-await widget.init({ hideOnFocusLoss: true });
+await widget.init({ hideOnFocusLoss: true, closeOnHideDelayMs: 5000 });
 await widget.window.setFocusable(true);
 
 widget.onTrigger(async (args) => {

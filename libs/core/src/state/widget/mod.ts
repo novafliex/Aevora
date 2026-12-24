@@ -279,6 +279,9 @@ export class Widget extends WidgetBasics {
     await this.prepare();
 
     this._destroyOnHide = options.closeOnHide ?? this.def.lazy;
+    if (options.closeOnHideDelayMs !== undefined) {
+      this._closeOnHideDelayMs = options.closeOnHideDelayMs;
+    }
 
     if (options.normalizeDevicePixelRatio) {
       await this.normalizeDevicePixelRatio();
