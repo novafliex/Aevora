@@ -3,7 +3,7 @@
   height: 100%;
   display: grid;
   grid-template-columns: min-content 1fr;
-  grid-template-rows: 50px 1fr;
+  grid-template-rows: 44px 1fr;
 
   .content {
     height: 100%;

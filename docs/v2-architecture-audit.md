@@ -293,3 +293,28 @@
 - **新发现的问题（后续处理）**：
   1. 用户截图（`backup` 外 15:08）：普通压缩包窗口（文旅数字护照.zip）上桌面时钟/Workspaces 出现重叠显示；实测普通 Notepad 窗口 z-order 正常（desktop 组件在普通窗口下方），疑似该归档窗口为透明/分层窗口或特殊层级，后续需按具体窗口样式判断并在窗口遮挡时隐藏/降级桌面组件。
   2. 共享 renderer 下设置页多次打开后内存高水位不回落到原基线：13:17 设置开/关 364/347 MB Private；15:05 视觉版打开并浏览后关闭仍为 478.9 MB（renderer 239.1 MB Private、GPU 210.1 MB），重复加载重量级 React 设置页使共享 renderer/GPU 常驻高水位；下一步将设置窗口隔离到独立 WebView2 数据目录/进程，关闭时释放环境（开始实施）。
+
+## 17. 四分类紧凑设置中心 + 原生壁纸/自动保存/配置导入导出（2026-12-24 16:00–18:20）
+
+- **隔离设置 WebView 环境实验（已撤销）**：构建 9 给 `@seelen/settings` 使用独立 WebView2 数据目录（`gpu/settings`）。实测打开设置时出现 6 个额外 WebView2 进程（独立 browser/GPU/renderer/utility/crashpad），关闭窗口后这些进程**持续驻留不退出**（Tauri/wry 缓存环境/进程），总进程 8→14、Private 约 +300 MB；立即回退该改动，恢复共享环境。后续如需隔离必须在 wry/WebView2 层显式释放环境，当前不做。
+- **设置中心信息架构按新规范压缩为 4 个分类**（侧边栏仅 桌面 / 组件 / Dock / 通用）：
+  - 桌面（`/aevora_components`）：原生壁纸（选择本地图片、实时预览、填充方式、恢复默认）、主题开关列表、强调色、Aevora 组件布局与显示器/应用专属旧页链接；移除大型主题/壁纸/图标包入口卡片。
+  - 组件（`/components`）：真实组件库列表（来自已加载 widgets，不显示未实现组件），每项含启用开关（写入 byWidget 配置）与配置入口。
+  - Dock（`/dock`）：复用现有停靠栏配置。
+  - 通用（`/common`）：开机启动、语言/日期格式/每周起始日、性能模式、共享渲染器/硬件加速/游戏模式暂停/轮询间隔、配置导入/导出、版本与上游链接、更多设置（快捷键/安全/显示器/应用专属/开发者）链接。
+- **自动保存**：`state/mod.ts` 新增 450ms debounce effect，任何设置变化自动调用 `saveSettings()` 写回；顶部只保留“关闭”（及需要时的“重启生效”），移除取消/保存按钮。
+- **原生壁纸后端**：新增 `aevora_wallpaper.rs`（`IDesktopWallpaper` COM）：`aevora_wallpaper_get/set/reset`；首次修改前把原壁纸路径+填充方式保存到 `data/aevora-wallpaper.json`，恢复默认还原并删除备份；不写注册表。填充方式支持 fill/fit/stretch/center/tile/span。首版 `GetWallpaper(NULL)` 返回空；构建 12 增加逐显示器枚举与 Transcodes 壁纸预览回退。
+- **配置导出**：新增 `aevora_config.rs` 的 `aevora_settings_export(path, content)`（仅 .json、大小上限 4MB），通用页导出按钮经保存对话框写出当前 `settings.json`；导入复用现有 `LoadCustomConfigFile`。
+- **视觉规范**：侧边栏 10rem、导航项 28px/0.78rem、图标 17px、选中态改为低对比背景+强调色左侧细线（不再大面积饱和蓝）；标题 1rem、顶栏 44px；`aevora.module.css` 新增紧凑列表/行/壁纸预览/链接样式；新页面保持细边框与低饱和表面。
+- **构建记录**：构建 10（完整 UI+Rust）UI 成功、Rust 14 处 i32/u32 类型错误已修复；构建 11（`-SkipUi`）17:41:25 完成（error 0，exe 64,207,360 bytes）手工部署；构建 12（`-SkipUi`）含壁纸路径回退修复，正在/待部署验证。
+- **已验证**：
+  - 四个分类页面真实渲染（截图 `backup/v3/dec24-settings-v3.png`、`dec24-v3-sheet.png`、`dec24-common-now.png`）；壁纸/主题/强调色/组件列表/Dock/通用均正常。
+  - 自动保存：桌面页切换“气泡”主题开关后 1.5 秒内 `settings.json` 的 `activeThemes` 自动变为 `['@default/theme','@local/editorial','@eythaann/bubbles']`，再切回后自动恢复为 `['@default/theme','@local/editorial']`（未点击任何保存按钮）。
+- **待验证/未完成**：
+  - 壁纸选择文件对话框 → 应用 → 预览 → 填充方式 → 恢复默认的真实点击验收：构建 12 已部署含路径回退（`runtime/seelen-ui.exe` 18:30:29，63,863,296 bytes；`SHA256SUMS`/static 未变），但验证时 Windows 进入默认锁屏（前台窗口 `Windows 默认锁屏界面`），无法操作文件对话框；解锁后需补测并确认预览/备份/恢复。
+  - 通用页导入/导出文件对话框真实保存测试（同上，待解锁）。
+  - 桌面编辑模式（桌面右键菜单：编辑桌面/添加组件/更换壁纸/设置；拖动/缩放手柄、网格吸附、边缘对齐、撤销/重做、恢复默认、退出自动保存）尚未实现。
+  - 组件库扩展组件（日历、文件收集、快捷入口、音乐、系统状态、天气、待办等）仅展示已有真实组件，尚未新增未实现组件；玻璃透明度/字体/圆角外观设置尚无真实可写入的渲染变量，未放占位控件。
+  - 截图中的特殊窗口重叠问题仍待按窗口样式调查。
+  - 构建 11/12 手动部署时仅替换 `seelen-ui.exe`（`slu.exe`/`slu-service.exe`/`sluhk.dll` 的源码改动仅编译时间戳/hash 差异，功能代码未变，仍沿用 runtime 旧文件）；后续正式部署仍应走 `deploy.ps1`（需 UAC）。
+  - 锁屏时采样（设置窗口仍在后台打开）8 进程 / 1 renderer，WS 694.1 MB / Private 398.1 MB / Private WS 298.9 MB，CPU 0.099% 全核（5s），非静置基线。

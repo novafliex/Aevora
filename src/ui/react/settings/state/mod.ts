@@ -73,6 +73,18 @@ export async function saveSettings() {
   }
 }
 
+let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+// Aevora: settings auto-save shortly after any change; the header no longer needs explicit save.
+effect(() => {
+  if (!hasChanges.value) return;
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => {
+    autoSaveTimer = undefined;
+    void saveSettings();
+  }, 450);
+});
+
 const defaultMonitorConfig = await invoke(SeelenCommand.StateGetDefaultMonitorSettings);
 effect(() => {
   const sanitized = settings.peek();

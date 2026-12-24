@@ -12,9 +12,7 @@ import { Appearance } from "./modules/aevora/Appearance.tsx";
 import { Dock } from "./modules/aevora/Dock.tsx";
 import { Desktop } from "./modules/aevora/Desktop.tsx";
 import { Components } from "./modules/aevora/Components.tsx";
-import { System } from "./modules/aevora/System.tsx";
-import { Performance } from "./modules/aevora/Performance.tsx";
-import { About } from "./modules/aevora/About.tsx";
+import { Common } from "./modules/aevora/Common.tsx";
 
 import { Layout } from "./components/layout/index.tsx";
 import { RoutePath } from "./components/navigation/routes.tsx";
@@ -27,18 +25,16 @@ export function Routing() {
   return (
     <Routes>
       <Route Component={Layout}>
-        <Route index element={<Navigate to={RoutePath.Resource} replace />} />
+        <Route index element={<Navigate to={RoutePath.AevoraComponents} replace />} />
 
-        {/* Aevora settings center */}
-        <Route path={RoutePath.Resource + "/*"} Component={Appearance} />
+        {/* Aevora settings center (four compact categories) */}
         <Route path={RoutePath.AevoraComponents} Component={Desktop} />
         <Route path={RoutePath.Dock} Component={Dock} />
         <Route path={RoutePath.Components} Component={Components} />
-        <Route path={RoutePath.System} Component={System} />
-        <Route path={RoutePath.Performance} Component={Performance} />
-        <Route path={RoutePath.About} Component={About} />
+        <Route path={RoutePath.Common} Component={Common} />
 
-        {/* Legacy Seelen pages kept reachable for compatibility (not in the Aevora sidebar) */}
+        {/* Legacy pages kept reachable for compatibility (not in the Aevora sidebar) */}
+        <Route path={RoutePath.Resource + "/*"} Component={Appearance} />
         <Route path={RoutePath.General} Component={General} />
         <Route path={RoutePath.Security} Component={Security} />
         <Route path={RoutePath.Shortcuts} Component={Shortcuts} />

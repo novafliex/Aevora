@@ -413,6 +413,16 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         aevora_layout_apply(expected_revision: u64, operation: String) -> String,
+    AevoraWallpaperGet = aevora_wallpaper_get() -> String,
+    AevoraWallpaperSet =
+        @fallible()
+        aevora_wallpaper_set(path: String, position: String),
+    AevoraWallpaperReset =
+        @fallible()
+        aevora_wallpaper_reset(),
+    AevoraSettingsExport =
+        @fallible()
+        aevora_settings_export(path: String, content: String),
     // Widgets
     DebugGetWidgetsStatuses = debug_get_widgets_statuses() -> Vec<WidgetDebugInfo>,
     DebugOpenDevTools =

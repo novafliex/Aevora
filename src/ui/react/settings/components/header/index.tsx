@@ -9,13 +9,14 @@ import { NavLink, useLocation, useSearchParams } from "react-router";
 import { RouteExtraInfo } from "./ExtraInfo.tsx";
 import cs from "./index.module.css";
 import { themes as themeList, widgets as widgetList } from "../../state/resources.ts";
-import { hasChanges, needRestart, restoreToLastSaved, saveSettings } from "../../state/mod.ts";
+import { hasChanges, needRestart, saveSettings } from "../../state/mod.ts";
 
 const AEVORA_HEADER: Record<string, [string, string]> = {
   resources: ["外观", "Appearance"],
   aevora_components: ["桌面", "Desktop"],
   dock: ["Dock", "Dock"],
   components: ["组件", "Components"],
+  common: ["通用", "General"],
   system: ["系统", "System"],
   performance: ["性能", "Performance"],
   about: ["关于", "About"],
@@ -29,12 +30,15 @@ export const Header = () => {
   const SaveOrQuit = async () => {
     if (hasChanges.value) {
       await saveSettings();
-      if (needRestart.value) {
-        await invoke(SeelenCommand.AppRestart);
-      }
-    } else {
-      await getCurrentWebviewWindow().close();
     }
+    await getCurrentWebviewWindow().close();
+  };
+
+  const RestartNow = async () => {
+    if (hasChanges.value) {
+      await saveSettings();
+    }
+    await invoke(SeelenCommand.AppRestart);
   };
 
   const saveBtnLabel = needRestart.value ? t("save_and_restart") : t("save");
@@ -83,22 +87,13 @@ export const Header = () => {
         {ExtraInfo && <ExtraInfo />}
       </div>
       <div className={cs.actions}>
-        <Button
-          style={{ minWidth: 60 }}
-          type="default"
-          danger
-          disabled={!hasChanges.value}
-          onClick={restoreToLastSaved}
-        >
-          {t("cancel")}
-        </Button>
-        <Button
-          style={{ minWidth: 60 }}
-          type="primary"
-          danger={!hasChanges.value}
-          onClick={SaveOrQuit}
-        >
-          {hasChanges.value ? saveBtnLabel : t("close")}
+        {needRestart.value && (
+          <Button style={{ minWidth: 60 }} size="small" type="primary" onClick={RestartNow}>
+            {saveBtnLabel}
+          </Button>
+        )}
+        <Button style={{ minWidth: 54 }} size="small" type="text" onClick={SaveOrQuit}>
+          {t("close")}
         </Button>
       </div>
     </div>

@@ -3,7 +3,9 @@
 #![feature(never_type)]
 
 mod app;
+mod aevora_config;
 mod aevora_tray;
+mod aevora_wallpaper;
 mod backups;
 mod cli;
 mod error;

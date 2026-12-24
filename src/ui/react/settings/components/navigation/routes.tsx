@@ -15,6 +15,7 @@ export enum RoutePath {
   // Aevora settings center (independent information architecture)
   Dock = "/dock",
   Components = "/components",
+  Common = "/common",
   System = "/system",
   Performance = "/performance",
   About = "/about",
@@ -33,6 +34,7 @@ export const RouteIcons: { [key in RoutePath]?: React.ReactNode } = {
   [RoutePath.DevTools]: <Icon iconName="PiCodeBold" />,
   [RoutePath.Dock]: <Icon iconName="TbApps" />,
   [RoutePath.Components]: <Icon iconName="BiSolidWidget" />,
+  [RoutePath.Common]: <Icon iconName="RiSettings3Fill" />,
   [RoutePath.System]: <Icon iconName="RiSettings3Fill" />,
   [RoutePath.Performance]: <Icon iconName="MdSpeed" />,
   [RoutePath.About]: <Icon iconName="PiInfoFill" />,

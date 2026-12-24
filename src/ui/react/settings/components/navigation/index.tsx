@@ -8,13 +8,10 @@ import { RouteIcons, RoutePath } from "./routes.tsx";
 import cs from "./index.module.css";
 
 const NAV_ITEMS: { route: RoutePath; zh: string; en: string }[] = [
-  { route: RoutePath.Resource, zh: "外观", en: "Appearance" },
   { route: RoutePath.AevoraComponents, zh: "桌面", en: "Desktop" },
-  { route: RoutePath.Dock, zh: "Dock", en: "Dock" },
   { route: RoutePath.Components, zh: "组件", en: "Components" },
-  { route: RoutePath.System, zh: "系统", en: "System" },
-  { route: RoutePath.Performance, zh: "性能", en: "Performance" },
-  { route: RoutePath.About, zh: "关于", en: "About" },
+  { route: RoutePath.Dock, zh: "Dock", en: "Dock" },
+  { route: RoutePath.Common, zh: "通用", en: "General" },
 ];
 
 export const Navigation = memo(() => {
