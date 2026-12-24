@@ -239,3 +239,13 @@
 - 实测日志（23:30:05）：启动主错误消失，改为 `[WARN] Bluetooth is not ready yet; initialization will be retried: ... 0x800710DF`；后因无线电仍关闭重试线程最终记录一次 WARN。测试过程中此前误将系统蓝牙关闭，已将蓝牙重新开启（快速设置显示 Bluetooth 开启，音频默认输出恢复为 `耳机 (Baseus Bowie M3s)`）。
 - 复测（10 秒，阶段 4，`v2-measure.ps1`）：8 进程 / 1 renderer / 6 WebView2；**WS 612.6 MB / Private 336.1 MB / Private WS 227.7 MB**；线程 302 / 句柄 4465；CPU 140.6 ms/10s = 单核 1.41% = **全核 0.064%**（该 10 秒窗口无鼠标/弹窗活动，音乐处于切歌间隙，仅作记录，仍需 5 分钟受控静置基线）。Private 首次低于 350 MB（旧目标），但距离 150 MB 仍需原生迁移。
 - 仍待处理：WinRT 通知注册警告（0x80070490，已降为 5s 轮询回退）、context-menu 点击外部/Esc 关闭、原生组件迁移、设置中心重做。
+
+## 13. 右键菜单关闭修复与时钟定时器清理（2026-12-24 08:12–08:20）
+
+- **右键菜单**：根因是 context-menu 弹窗可能未取得键盘焦点，且点击桌面空白不触发 GlobalFocusChanged，导致 `hideOnFocusLoss`/窗口内 Esc 监听收不到。修改 `src/ui/svelte/context-menu/app.svelte`：菜单打开期间每 50ms 通过 `GetKeyState` 检查左键(0x01)/右键(0x02)/Esc(0x1B)，左/右键新按下且光标在 `Widget.self.rect` 之外、或 Esc 按下时 `state.clear()` 关闭菜单并清理定时器（关闭后无轮询）。
+  - 真实桌面验证（08:17）：右键时钟菜单打开 → 按 Esc 关闭；再次打开 → 点击桌面空白关闭（截图 `backup/v3/dec24-menu-open2.png`、`dec24-menu-esc.png`、`dec24-menu-outside.png`），renderer 保持 1。
+  - 构建后又在源码加入打开后 150ms 保护并忽略触发菜单的初始按键状态（待下一次构建部署）。
+- **时钟常驻定时器清理**：`fliex/desktop-widgets/fliex-clock/index.js`（与 AppData 用户组件）移除每 60 秒的 `setInterval(async()=>{await Ii(),await $t()},6e4)`；该定时器每分钟读取硬编码个人壁纸路径做明暗分析并重算窗口位置，现已移除；时钟仅按分钟更新（`Si`），启动时仍做一次 zoom/定位。
+- **构建与部署**：build5 完整构建（UI+Rust）08:12:10 完成 exit 0；UAC 提权失败，手工停服务 → 备份旧 exe（`backup/v3/seelen-ui-07-19-build4.exe`）→ 替换 `runtime/seelen-ui.exe`（static/SHA256SUMS 未变，`slu.exe`/`slu-service.exe` 仅重编译时间戳变化，功能代码未变故未替换）→ 启动计划任务；完整性校验通过。
+- **实测（10s，Chrome 最小化后的安静桌面）**：8 进程 / 1 renderer / 6 WebView2；**WS 601.9 MB / Private 337.7 MB / Private WS 247.4 MB**；线程 306 / 句柄 4465；CPU 234.3 ms/10s = 单核 2.35% = **全核 0.107%**。安静窗口 Private 稳定在约 336–338 MB。
+- 仍未做：WinRT 通知注册警告（已降级 5s 轮询回退）、Aevora 设置中心重做、原生共享宿主迁移。

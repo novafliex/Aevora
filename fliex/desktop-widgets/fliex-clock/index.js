@@ -280,4 +280,4 @@ document.addEventListener("contextmenu", function (e) {
   e.stopPropagation();
   openClockMenu();
 }, true);
-await document.fonts.ready;await Ii();await $t();await Bt.ready();setInterval(async()=>{await Ii(),await $t()},6e4);screen.orientation.addEventListener("change",$t);
+await document.fonts.ready;await Ii();await $t();await Bt.ready();/* Aevora: avoid 60s wallpaper decode + self-repositioning; layout is fixed by the Aevora engine. */screen.orientation.addEventListener("change",$t);

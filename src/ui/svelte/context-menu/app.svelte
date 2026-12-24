@@ -1,11 +1,59 @@
 ﻿<script lang="ts">
   import { listen } from "@tauri-apps/api/event";
+  import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
   import { onMount } from "svelte";
   import { state } from "./state.svelte";
   import MenuItem from "./MenuItem.svelte";
   import Submenu from "./Submenu.svelte";
   import { nextMenuIndex } from "../weg/appManagement/menuGeometry";
   let menu: HTMLElement;
+
+  // The context menu can open while another popup or a background window keeps the
+  // foreground, so its own keydown/pointer listeners never see outside clicks or Esc.
+  // Poll global input only while the menu is actually open and dismiss on:
+  // - left/right mouse press outside this menu's window rect (click-away),
+  // - Escape pressed while the menu window does not have keyboard focus.
+  $effect(() => {
+    if (!state.data) return;
+    let disposed = false;
+    let wasPressed = true; // ignore the click that just opened the menu
+    let wasEsc = false;
+    const openedAt = performance.now();
+    const timer = window.setInterval(async () => {
+      if (disposed) return;
+      try {
+        const [left, right, esc] = await Promise.all([
+          invoke<boolean>(SeelenCommand.GetKeyState, { key: "0x01" }),
+          invoke<boolean>(SeelenCommand.GetKeyState, { key: "0x02" }),
+          invoke<boolean>(SeelenCommand.GetKeyState, { key: "0x1B" }),
+        ]);
+        if (disposed || !state.data) return;
+        const pressed = left || right;
+        if (pressed && !wasPressed && performance.now() - openedAt >= 150) {
+          const [x, y] = await invoke<[number, number]>(SeelenCommand.GetMousePosition);
+          if (disposed || !state.data) return;
+          const r = Widget.self.rect;
+          const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+          if (!inside) {
+            state.clear();
+            return;
+          }
+        }
+        wasPressed = pressed;
+        if (esc && !wasEsc) {
+          state.clear();
+          return;
+        }
+        wasEsc = esc;
+      } catch {
+        // Ignore transient IPC failures; the menu can still be closed by its own UI.
+      }
+    }, 50);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
+  });
 
   function focusNext(event: KeyboardEvent) {
     if (!state.data || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
