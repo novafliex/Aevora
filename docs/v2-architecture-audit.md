@@ -377,3 +377,21 @@
 - **后端命令**：`libs/core/src/handlers/commands.rs` 新增 `AevoraDesktopEditStart = @webview() @fallible() aevora_desktop_edit_start()`；`aevora_desktop.rs` 实现校验仅 `@seelen/settings` 可调用后启动编辑模式。
 - **构建/部署**：构建 19 为完整 UI + Rust 构建（UI 17:50–17:54 成功，Cargo 17:54–18:39:13 完成，exit 0），产出 `seelen-ui.exe`（63,896,576 字节，SHA256 `FC64535316F3F39D664B460BBD8C3FDF9D808545B5A747E336EA34100D11892F`）；手工替换 `runtime/seelen-ui.exe`（备份 `backup/v3/seelen-ui-10-36-build18.exe`），启动任务后 `slu.exe desktop aevora`；桌面恢复默认布局 `[154,181,741,404]` / `[154,426,745,911]`。
 - **仍未做**：玻璃透明度/字体/圆角（暂无安全的真实渲染变量，未放占位控件）、更多真实组件（日历/便签/文件架等原生宿主组件尚未实现）、UAC 整包部署（`slu.exe`/`slu-service.exe`/`sluhk.dll` 仍为旧构建手工替换策略）。
+
+## 21. 新增真实桌面组件：便签与月历（2026-12-25 21:45–22:10）
+
+- **新增两个真实可用的 Desktop 组件**（不依赖 Rust 重新编译；使用与 Aevora Workspaces 相同的 `@seelen-ui/lib` 第三方 Widget 打包路径，esbuild 输出为 `fliex/desktop-widgets/<name>`，部署到 `%APPDATA%\com.seelen.seelen-ui\widgets\<name>`）：
+  - **便签** `@local/aevora-notes`（源码 `fliex/desktop-widget-source/notes/`，构建产物 `fliex/desktop-widgets/aevora-notes/`）：
+    - 桌面玻璃卡片（与时钟/Workspaces 一致的低饱和深色玻璃 + 细高光边）；标题输入 + 多行正文，输入 420ms 防抖自动保存，右上角状态“保存中…/已保存/保存失败”；失焦/页面隐藏立即保存；
+    - 数据通过 `SeelenCommand.ReadFile/WriteFile` 保存在组件专属数据目录 `data/local-aevora-notes/notes.json`（`title`/`body`），不写全局配置、不联网、无常驻定时器；
+    - 悬停时调用 `setFocusable(true)`（离开/失焦恢复），单击后 `RequestFocus` 并聚焦输入框，因此在桌面组件默认 `focusable(false)` 下也能输入文字；
+    - 默认物理位置由 `screen.avail*` 与 `devicePixelRatio` 计算（右上区域 300×236 逻辑像素）；编辑模式覆盖 rect 仍由 `set_self_position` 拦截生效。
+  - **月历** `@local/aevora-calendar`（源码 `fliex/desktop-widget-source/calendar/`，构建产物 `fliex/desktop-widgets/aevora-calendar/`）：
+    - 周一开头的 6×7 月历，今天以强调色圆角块高亮，非本月日期弱化，周末区分；上/下月与“今天”按钮；纯前端日期计算，无外部请求、无后台任务；
+    - 默认位置左侧偏中（逻辑 `left=520, top=availTop+248`，264×248 逻辑像素）。
+- **验证（真实加载/渲染，受全屏前台窗口限制未做真实点击输入）**：
+  - 将两个组件目录放入用户组件目录后，资源监听自动记录 `Widgets changed`，组件出现在设置中心“组件库”；在 `settings.json` 的 `byWidget` 启用两项后重启应用并执行 `slu.exe desktop aevora`，窗口枚举出现：`便签 [2020,195,2515,584]`（随后随 `availTop` 重算为 `[2020,238,2515,627]`）、`月历 [858,409,1294,818]`，与时钟/Workspaces 并存；
+  - `PrintWindow` 抓取窗口内容（无需抢前台）：月历显示“2026年12月”，12 月 1 日位于周二列、12 月 25 日（周五）高亮正确（`backup/v3/widget-calendar.png`）；便签成功读取含中文的 `notes.json` 并渲染标题“学习计划”和两行正文（`backup/v3/notes-printwindow-loaded2.png`），空状态显示“便签 / 写点什么…（自动保存）”（`backup/v3/notes-printwindow.png`）；
+  - **未完成验证**：验证期间用户前台是全屏 Chrome，桌面组件按设计始终位于普通窗口下方且 tao 强制 `ALWAYS_ON_BOTTOM`（无法被临时置顶），因此没有向便签发送真实键盘输入来端到端验证 `WriteFile` 的输入保存路径；该路径代码与已实测的 `ReadFile` 同权限通道，待下次桌面可见时可补测（点击便签输入文字 → `notes.json` 更新 → 重启后恢复）。
+  - 测试写入的示例便签内容已清空为默认 `{"title":"便签","body":""}`；两个组件保持启用状态。
+- **构建/仓库**：本轮无 Rust/UI 主程序改动，`runtime/seelen-ui.exe` 仍为构建 19（63,896,576 字节，SHA256 `FC645353…D11892F`）。新增源码与构建产物已提交；后续部署组件只需 `node fliex/desktop-widget-source/<notes|calendar>/build.mjs` 并把 `fliex/desktop-widgets/<name>/*` 复制到 `%APPDATA%\com.seelen.seelen-ui\widgets\<name>`，然后在设置中心组件库启用。
