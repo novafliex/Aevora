@@ -4,6 +4,7 @@
 
 mod app;
 mod aevora_config;
+mod aevora_desktop;
 mod aevora_tray;
 mod aevora_wallpaper;
 mod backups;

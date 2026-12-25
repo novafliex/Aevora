@@ -341,3 +341,28 @@
   - 构建 14：`fliex/build.ps1 -SkipUi`，23:35:15 产出 `seelen-ui.exe`（63,925,248 字节，SHA256 `D841F16D035B51DA8632A511DC71C757C7AE7E42C42222333F4D193A60C3A12F`），已手工替换 `runtime/seelen-ui.exe`（备份 `backup/v3/seelen-ui-22-52-build13.exe`）并启动任务、切回 Aevora 桌面；`slu.exe`/`slu-service.exe`/`sluhk.dll` 仍未随部署脚本整体替换。
   - 备注：计划任务重启后应用默认以托盘模式驻留（仅 2 个进程，不创建桌面），需执行 `runtime\slu.exe desktop aevora` 才会切到 Aevora 桌面；这是既有设计，不是启动卡死。
 - **仍未完成（沿用前文）**：桌面右键菜单（编辑桌面/添加组件/更换壁纸/设置）与可视化桌面编辑模式、更多真实组件库项、玻璃透明度/字体/圆角外观变量、完整 UAC 部署与其余长期内存高水位问题。
+
+## 19. 桌面右键菜单与可视化桌面编辑模式（2026-12-25 09:50–10:40）
+
+- **桌面右键菜单（原生 Win32 弹出菜单，无 WebView 常驻）**：
+  - 新增 `src/background/aevora_desktop.rs`。在独立线程安装 `WH_MOUSE_LL` 低级鼠标钩子：仅当 `aevora_tray::is_aevora_desktop_active()` 为真且右键按下位置是桌面空白区（`WindowFromPoint` 类名为 `SHELLDLL_DefView`/`Progman`/`WorkerW`）时才吞掉右键事件；桌面图标（`SysListView32`）、窗口、组件上的右键保持原行为。tray 模式下不拦截。
+  - 弹出原生命令菜单：**编辑桌面 / 添加组件… / 更换壁纸… / 设置…**；`添加组件…` 打开设置中心 `/components`，`更换壁纸…` 打开 `/aevora_components`，`设置…` 打开默认设置页；`编辑桌面` 进入可视化编辑模式。
+  - 菜单显示前在需要时用 Alt 键解锁 + `SetForegroundWindow`，验证点击外部/菜单项可正常关闭（不在前台时菜单不会残留）。
+- **可视化桌面编辑模式（原生分层窗口 + Direct2D 绘制，仅在编辑期间存在）**：
+  - 编辑对象：`preset == Desktop` 且真实存在的组件窗口（当前为 `@local/fliex-clock` 与 `@local/developer-shortcuts`，即 FLIEX clock / Aevora Workspaces）。通过 base64 label 解析组件 ID + `RESOURCES.widgets` 判定，不包含未实现组件。
+  - 覆盖层：独立线程创建 `WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE` 全屏窗口（覆盖虚拟屏幕），D2D `ID2D1DCRenderTarget` + 32bpp DIB + `UpdateLayeredWindow` 逐像素 alpha 绘制；全屏像素 alpha≈0 处鼠标穿透到桌面/任务栏/Dock（编辑期间 Dock/工具栏仍可用）。覆盖层退出时销毁并释放 DIB/DC/渲染目标，无常驻 WebView 或后台轮询；仅编辑期间每 30ms 轮询 Esc/Ctrl+Z/Ctrl+Y 及窗口存活。
+  - 交互：未选中组件显示 1px 主色细边；选中组件显示 2px 边 + 8 个白色缩放手柄；拖动组件移动、拖动边/角缩放（最小 120×60）；移动/缩放均做 8px 网格吸附，并与屏幕边缘及其它组件边缘/中心做 8px 边缘对齐（对齐时绘制细引导线）；单击不会因微小抖动产生位移/写入。
+  - 右键组件或编辑模式下右键桌面空白：原生菜单含 **完成编辑 / 撤销 (Ctrl+Z) / 重做 (Ctrl+Y)（可用时显示）/ 恢复默认布局 / 隐藏组件：<组件名>（选中时）/ 添加组件… / 更换壁纸… / 设置…**；`Esc` 退出编辑并自动保存（每次提交也立即原子写入）。
+  - 隐藏组件调用现有设置状态（`by_widget.set_enabled(false)` + `write_settings`），会停止该组件并从编辑目标中移除；之后可在设置中心组件库重新启用。实测隐藏 Workspaces 后 `settings.json` 中 `@local/developer-shortcuts.enabled=false`、窗口销毁；测试后已重新启用。
+  - 持久化：`%APPDATA%\com.seelen.seelen-ui\aevora-desktop-edit.json`：`{version, overrides: {widgetId: rect}, defaults: {widgetId: rect}}`。首次进入编辑模式时为未定制组件记录当前默认 rect；首次拖动提交时也记录起始默认 rect。`恢复默认布局` 将各组件设回记录的默认 rect（不再 reload WebView，避免 Workspaces 因 `availTop` 变化位移 +43px 的漂移），并作为一次可撤销操作。
+  - 几何应用：`WidgetWebview::create` 在构建窗口后立即应用 override rect；`Handlers::set_self_position` 在非编辑状态下对已编辑组件强制回到 override rect（防止组件 JS 重新布局覆盖用户位置），编辑期间忽略组件自身位置请求（`恢复默认/撤销` 移除 override 时使用 1.5 秒 grace 允许组件自定位）。应用重启后 override 由 `aevora_desktop_edit.json` 加载并生效（已实测重启后时钟仍在拖动后的位置）。
+- **真实交互验证（构建 17/18，全部使用真实鼠标/键盘事件）**：
+  - 桌面空白右键 → 出现 4 项原生菜单（截图 `backup/v3/b16-desk-menu-crop.png`）；点击外部后菜单消失（`#32768` 枚举为 0）；菜单 `编辑桌面` → 出现全屏编辑覆盖层（`b16-edit-mode.png`：两组件细边 + 顶部提示条）；
+  - 拖动时钟 `(450,300)→(700,480)` → 窗口 rect `[154,181,741,404]` → `[408,360,995,583]`（8px 吸附），选中/手柄/移动正常（`b16-edit-dragged.png`）；拖右下角手柄 → `[408,360,1120,664]`（`b16-edit-resized.png`）；
+  - Ctrl+Z/Ctrl+Y → rect 在 `[408,360,995,583]` 与 `[408,360,1120,664]` 间切换、JSON 同步；右键组件菜单（`b16-edit-menu.png`）恢复默认布局 → 时钟回 `[154,181,741,404]`；菜单动作后再次右键仍能打开菜单（修复 Alt 键强抢前台导致二次菜单立即消失的问题，`b17-menu-repeat.png`）；
+  - 单击不移动不产生 override（jitter 阈值）；拖动记录 `defaults`/`overrides`（`b17` 验证）；Esc 退出自动保存；重启应用后时钟仍在 `[408,360,995,583]`（`b17-restart-persist.png`）；
+  - 构建 18 修复编辑开始即捕获默认 rect：恢复默认后时钟 `[154,181,741,404]`、Workspaces `[154,426,745,911]`，无 +43px 漂移（`b18-after-restore.png`）；编辑器菜单隐藏 Workspaces → `settings.json` enabled=false 且窗口销毁（`b18-hide-menu.png`），随后已重新启用；
+  - 菜单 `添加组件…` → 真实打开设置中心“组件”页（`b18-settings-from-menu.png`），关闭正常。
+  - 测试结束已清空编辑 override 文件（`{"version":1,"overrides":{},"defaults":{}}`）并重启应用，桌面恢复原始布局 `[154,181,741,404]` / `[154,426,745,911]`，当前壁纸仍为 `data/aevora-wallpaper-restored.jpg`（`final-desktop-1025.png`）。
+- **构建/部署**：构建 18：`fliex/build.ps1 -SkipUi`，10:36:50 产出 `seelen-ui.exe`（63,848,448 字节，SHA256 `D47D2BA1649A2BE95807E965839E8F5EF243960353AADC348F5DA7990C3555A5`），手工替换 `runtime/seelen-ui.exe`（备份 `backup/v3/seelen-ui-10-21-build17.exe`），启动计划任务后执行 `slu.exe desktop aevora`；UAC 整包部署仍未完成。
+- **说明/边界**：编辑覆盖层当前管理 WebView 桌面组件（时钟/Workspaces）；原生时钟（如启用）与 Dock/工具栏不在编辑对象内；多显示器下覆盖层覆盖整个虚拟屏幕，但组件移动吸附以虚拟屏幕边缘与其它组件为基准；组件的“添加”通过设置中心组件库完成，没有在原生菜单里另做选择器。

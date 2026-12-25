@@ -340,6 +340,20 @@ impl crate::tauri_handlers::Handlers {
     }
 
     pub fn set_self_position(webview: tauri::WebviewWindow, rect: Rect) -> Result<()> {
+        if let Ok(label) = WidgetWebviewLabel::try_from_raw(webview.label()) {
+            let widget_id = label.widget_id.to_string();
+            if crate::aevora_desktop::is_editable_widget(&widget_id) {
+                // While the visual edit mode owns the geometry the widgets must not snap back,
+                // except for the short grace window after an override was removed on purpose.
+                if crate::aevora_desktop::edit_active() {
+                    if !crate::aevora_desktop::self_position_allowed(&widget_id) {
+                        return Ok(());
+                    }
+                } else if let Some(saved) = crate::aevora_desktop::override_rect(&widget_id) {
+                    return webview::set_position(&webview, &saved);
+                }
+            }
+        }
         webview::set_position(&webview, &rect)
     }
 

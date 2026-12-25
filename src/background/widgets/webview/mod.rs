@@ -121,6 +121,12 @@ impl WidgetWebview {
             .additional_browser_args(&args.to_string())
             .build()?;
 
+        // Restore the geometry saved by the visual desktop edit mode before the widget
+        // gets a chance to paint at its default position.
+        if let Some(saved) = crate::aevora_desktop::override_rect(&label.widget_id.to_string()) {
+            imp::set_position(&window, &saved).log_error();
+        }
+
         // Widgets handle their own show/hide animations, avoid the ones from the system.
         imp::disable_system_transitions(&window).log_error();
         Ok(Self(window))

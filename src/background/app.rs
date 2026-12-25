@@ -87,6 +87,7 @@ impl SeelenUI {
         rust_i18n::set_locale(state.locale());
 
         crate::aevora_tray::start().log_error();
+        crate::aevora_desktop::start().log_error();
 
         if crate::aevora_tray::is_aevora_desktop_active() {
             if state.is_weg_enabled() {
