@@ -216,6 +216,18 @@ fn is_editable_label(raw_label: &str) -> Option<WidgetWebviewLabel> {
     is_editable_widget(&parsed.widget_id.to_string()).then_some(parsed)
 }
 
+impl crate::tauri_handlers::Handlers {
+    /// Lets Aevora Settings open the visual desktop editor and then close itself.
+    pub fn aevora_desktop_edit_start(webview: tauri::WebviewWindow) -> crate::error::Result<()> {
+        let label = WidgetWebviewLabel::try_from_raw(webview.label())?;
+        if label.widget_id.to_string() != "@seelen/settings" {
+            return Err("Desktop edit mode may only be started from Aevora Settings".into());
+        }
+        start_edit_mode();
+        Ok(())
+    }
+}
+
 // =============================================================================
 // Right click desktop menu (global low level mouse hook)
 

@@ -366,3 +366,14 @@
   - 测试结束已清空编辑 override 文件（`{"version":1,"overrides":{},"defaults":{}}`）并重启应用，桌面恢复原始布局 `[154,181,741,404]` / `[154,426,745,911]`，当前壁纸仍为 `data/aevora-wallpaper-restored.jpg`（`final-desktop-1025.png`）。
 - **构建/部署**：构建 18：`fliex/build.ps1 -SkipUi`，10:36:50 产出 `seelen-ui.exe`（63,848,448 字节，SHA256 `D47D2BA1649A2BE95807E965839E8F5EF243960353AADC348F5DA7990C3555A5`），手工替换 `runtime/seelen-ui.exe`（备份 `backup/v3/seelen-ui-10-21-build17.exe`），启动计划任务后执行 `slu.exe desktop aevora`；UAC 整包部署仍未完成。
 - **说明/边界**：编辑覆盖层当前管理 WebView 桌面组件（时钟/Workspaces）；原生时钟（如启用）与 Dock/工具栏不在编辑对象内；多显示器下覆盖层覆盖整个虚拟屏幕，但组件移动吸附以虚拟屏幕边缘与其它组件为基准；组件的“添加”通过设置中心组件库完成，没有在原生菜单里另做选择器。
+
+## 20. 设置中心组件/桌面分类收尾与设置内“编辑桌面”入口（2026-12-25 18:40–18:50）
+
+- **桌面页（`/aevora_components`）**：移除原先嵌入桌面的旧“Aevora 原生布局编辑器”（长列表/组件目录/布局导入导出），页面收敛为：壁纸（本地图片/填充方式/恢复默认）、主题开关、强调色、桌面布局、更多桌面设置链接；新增“桌面布局 → 可视化编辑桌面” `编辑桌面` 按钮，调用新命令 `aevora_desktop_edit_start` 后关闭设置窗口，直接进入原生编辑覆盖层（实测：设置窗口消失、`AevoraDesktopEditOverlay` 出现、Esc 退出后覆盖层销毁；截图 `backup/v3/b19-desktop-edit-button.png`、`b19-edit-from-settings.png`）。
+- **组件页（`/components`）按 4 分类规范拆分**：
+  - **已启用组件**：真实已启用组件列表（精美工具栏、停靠栏/任务栏、Aevora Workspaces、FLIEX clock），每项含配置入口与启停开关；
+  - **组件库**：未启用组件列表（壁纸管理器、窗口管理器、浮出面板、任务切换器、桌面时钟、Desktop Media Player、FLIEX music 等），可开启/配置；
+  - **基础配置（原生布局与时钟）**：默认折叠的 `<details>` 区域，保留原 AevoraComponents 的原生时钟/布局 JSON/组件目录等高级功能（已验证展开后 `aevora_layout_state` 等设置专属命令仍正常加载；截图 `backup/v3/b19-settings-components.png`、`b19-settings-components-bottom.png`、`b19-settings-basic-config2.png`）。
+- **后端命令**：`libs/core/src/handlers/commands.rs` 新增 `AevoraDesktopEditStart = @webview() @fallible() aevora_desktop_edit_start()`；`aevora_desktop.rs` 实现校验仅 `@seelen/settings` 可调用后启动编辑模式。
+- **构建/部署**：构建 19 为完整 UI + Rust 构建（UI 17:50–17:54 成功，Cargo 17:54–18:39:13 完成，exit 0），产出 `seelen-ui.exe`（63,896,576 字节，SHA256 `FC64535316F3F39D664B460BBD8C3FDF9D808545B5A747E336EA34100D11892F`）；手工替换 `runtime/seelen-ui.exe`（备份 `backup/v3/seelen-ui-10-36-build18.exe`），启动任务后 `slu.exe desktop aevora`；桌面恢复默认布局 `[154,181,741,404]` / `[154,426,745,911]`。
+- **仍未做**：玻璃透明度/字体/圆角（暂无安全的真实渲染变量，未放占位控件）、更多真实组件（日历/便签/文件架等原生宿主组件尚未实现）、UAC 整包部署（`slu.exe`/`slu-service.exe`/`sluhk.dll` 仍为旧构建手工替换策略）。

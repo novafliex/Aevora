@@ -423,6 +423,10 @@ slu_commands_declaration! {
     AevoraSettingsExport =
         @fallible()
         aevora_settings_export(path: String, content: String),
+    AevoraDesktopEditStart =
+        @webview()
+        @fallible()
+        aevora_desktop_edit_start(),
     // Widgets
     DebugGetWidgetsStatuses = debug_get_widgets_statuses() -> Vec<WidgetDebugInfo>,
     DebugOpenDevTools =

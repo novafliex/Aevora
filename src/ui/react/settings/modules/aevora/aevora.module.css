@@ -137,3 +137,16 @@
   font-size: 0.75rem;
   color: var(--color-red-500);
 }
+
+.advanced {
+  margin-top: var(--spacing-s);
+
+  summary {
+    cursor: pointer;
+    padding: 6px 2px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-gray-600);
+    user-select: none;
+  }
+}
