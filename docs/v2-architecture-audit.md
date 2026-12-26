@@ -451,3 +451,14 @@
 - **便签真实输入/保存已由用户操作验证**：用户此前启用便签并输入中文内容，`data/local-aevora-notes/notes.json` 已包含 `{"title":"便签","body":"天天开心\n"}`，说明聚焦切换、键盘输入、防抖 `WriteFile` 保存路径实际可用；随后用户在设置中心组件库停用了便签/月历/待办清单（`settings.json` 中三项 `enabled:false`），本会话尊重用户设置未重新启用，便签数据保留。当前桌面启用组件为：停靠栏、精美工具栏、FLIEX clock、Aevora Workspaces。
 - **日志情况**：构建 22 启动（12:22）后日志无 `no translation found` ERROR 刷屏，仅有 1 条 `Liveness prove failed for @local/developer-shortcuts` 热重载瞬态 WARN；`aevora-appearance.json` 当前为 100。
 - **仓库**：组件 metadata/构建产物与本审计节提交（`chore: polish widget icons and document live glass verification`）。
+
+## 26. 新增“性能监视”桌面组件（2026-12-26 12:55–13:15）
+
+- **新增真实桌面组件“性能监视” `@local/aevora-performance`**（源码 `fliex/desktop-widget-source/performance/`，构建产物 `fliex/desktop-widgets/aevora-performance/`，已复制到 `%APPDATA%\com.seelen.seelen-ui\widgets\aevora-performance`，处于组件库未启用状态）：
+  - 使用现有 Seelen 系统信息 API：`GetSystemCores` / `GetSystemMemory` 读取初值，`subscribe(SeelenEvent.SystemCoresChanged / SystemMemoryChanged)` 接收后端系统轮询推送，实时显示 CPU 平均使用率（%）、核心数与平均频率、内存使用率（%）与“已用/总量 GB”双进度条；无数据时显示不可用占位而非伪造数据；
+  - 仅当页面可见时以 15s 低频率兜底刷新（防止推送暂停后数值停滞），无网络、无其他后台任务；
+  - 玻璃卡片沿用 `--aevora-glass` 变量、20px 圆角、细高光边与便签/月历/待办统一视觉；悬停/指针事件无输入控件，无需聚焦切换；
+  - 默认位置逻辑 `left=availLeft+900, top=248`（264×190），避开月历槽（左 520..784）、便签/待办（右上 x≈1380+）和 Dock（底部），实测窗口 `[1485,409,1921,723]`。
+- **验证**：临时在 `settings.json` 启用并重启后，窗口 `性能监视 [1485,409,1921,723]` 正常创建；`PrintWindow` 抓取显示真实运行数据：`CPU 6% / 22 核心 · 1.2 GHz`、`内存 57% / 17.9 / 31.5 GB`（`backup/v3/widget-performance.png`），无日志报错；随后按桌面整洁偏好恢复为 `enabled:false`（组件库可见，用户可随时开启）。设置中心组件库截图 `backup/v3/b26-components-with-performance.png` 可见 性能监视（LuActivity）、月历（LuCalendarDays）、便签（BiSolidNote）、待办清单（LuListTodo）四项均带独立图标、描述与配置/开关。
+- **当前桌面状态**：仅停靠栏、精美工具栏、FLIEX clock、Aevora Workspaces 启用；便签/月历/待办清单/性能监视在组件库中可随时开启；设置窗口已关闭，`aevora-appearance.json` 为 100。
+- **仓库**：本轮无 Rust/UI 主程序改动，`runtime/seelen-ui.exe` 仍为构建 22（SHA256 `ABD8A07C…D90E2`）；新增组件源码/产物与文档提交。
