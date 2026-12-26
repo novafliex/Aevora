@@ -7,6 +7,7 @@ import { useSearchParams } from "react-router";
 import {
   getMonitorWidgetConfig,
   getWidgetConfig,
+  isWidgetEnabled,
   patchWidgetConfig as patchWidget,
   patchWidgetInstanceConfig as patchInstance,
   patchWidgetMonitorConfig as patchMonitor,
@@ -50,7 +51,7 @@ function RootWidgetConfiguration({ widgetId, children }: Omit<Props, "monitorId"
   const widget = widgets.value.find((t) => t.id === widgetId);
 
   const rootConfig = getWidgetConfig(widgetId) || {
-    enabled: widget?.id.startsWith("@seelen/") && widget?.loader !== "Legacy",
+    enabled: isWidgetEnabled(widgetId),
   };
   const instanceConfig = selectedInstance ? rootConfig.$instances?.[selectedInstance] : undefined;
 
@@ -196,7 +197,7 @@ function WidgetConfigOnMonitor({ widgetId, monitorId }: MonitorProps) {
   const widget = widgets.value.find((t) => t.id === widgetId);
 
   const rootConfig = getWidgetConfig(widgetId) || {
-    enabled: widget?.id.startsWith("@seelen/") && widget?.loader !== "Legacy",
+    enabled: isWidgetEnabled(widgetId),
   };
   const monitorConfig = getMonitorWidgetConfig(monitorId, widgetId) || { enabled: true };
 
