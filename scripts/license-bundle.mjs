@@ -1353,7 +1353,12 @@ function addSupplementalTexts(ctx, root) {
       text: normalizeLicenseText(entry.text),
     });
     if (entry.review) {
-      addReview(ctx, ...id, 'companion-package', 'Verify the platform binary against ' + entry.source);
+      addReview(
+        ctx,
+        ...id,
+        entry.reviewIssue || 'companion-package',
+        entry.reviewDetail || 'Verify the platform binary against ' + entry.source,
+      );
     }
   }
 }
@@ -1590,7 +1595,10 @@ function renderTextBundle(inventory, internalDocuments) {
     '- License and NOTICE files are copied from installed package sources; line endings are normalized to LF and duplicate text is included once.',
   );
   push(
-    '- No license text is fetched from the network or reconstructed. See the missing and manual review lists before redistribution.',
+    '- Packages that ship no license file receive supplemental texts from scripts/license-sources.json (pinned upstream files or official standard license texts). Items that need manual verification are listed in section 2.',
+  );
+  push(
+    '- Texts supplied for packages that omitted a license file are not a substitute for verifying that the notice applies to the distributed version. See the missing and manual review lists before redistribution.',
   );
   push(
     '- This generated bundle is not legal advice and is not a substitute for review by counsel.',
