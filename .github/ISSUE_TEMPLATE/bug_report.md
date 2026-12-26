@@ -1,34 +1,40 @@
 ---
-name: Bug report 🐛
-about: Create a report to help us improve
-title: "Short description of the issue"
-type: Bug
+name: Bug report
+about: Report a defect in Aevora
+title: "bug: "
+labels: ["bug"]
 assignees: ""
 ---
 
-### Description of the issue
+### Description
 
-A clear and concise description of what's wrong.
+A clear and concise description of the problem.
 
-### To reproduce
+### Environment
 
-Steps to reproduce the behavior:
+- **Aevora version/build:** (for example `2.8.13-aevora.2`, commit or build artifact)
+- **Install source:** GitHub release / built from source / other
+- **Windows version:** (for example Windows 11 24H2 x64)
+- **WebView2 version:** (if relevant)
+- **Display setup:** resolution, scaling, multi-monitor if relevant
 
-1. Go to '...'
-2. Click on '....'
-3. Scroll to '....'
-4. See error
+### Steps to reproduce
 
-### Expected behavior
+1.
+2.
+3.
 
-Explain what you expected to happen.
+**Expected behavior:**
+
+**Actual behavior:**
 
 ### Evidence
 
-- **Screenshots/Videos**: If applicable, add visual proof
-- **Log File**: Please attach the latest log file from: `%LocalAppdata%\com.seelen.seelen-ui\logs` (This helps us
-  diagnose the issue)
+- Screenshots or videos (remove personal wallpapers, desktop icons, user names and file paths first).
+- Relevant log lines (redact personal data, tokens and credentials):
+  `%LOCALAPPDATA%\com.seelen.seelen-ui\logs\Aevora.log` and `Aevora Service.log`.
 
 ### Additional context
 
-Add any other relevant information here.
+Did this happen after upgrading from Seelen UI or another Aevora build? Any compatible widget/theme/plugin enabled? Do
+not attach personal configuration dumps unless you have reviewed and redacted them.

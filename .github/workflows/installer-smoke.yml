@@ -39,7 +39,7 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP 'Aevora-smoke'
           $process = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
-          foreach ($file in @('seelen-ui.exe','slu.exe','slu-service.exe','sluhk.dll','uninstall.exe')) {
+          foreach ($file in @('seelen-ui.exe','slu.exe','slu-service.exe','sluhk.dll','uninstall.exe','LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','static/fliex/qrc2lrc-LICENSE')) {
             if (!(Test-Path (Join-Path $installDir $file))) { throw "Missing installed file $file" }
           }
           foreach ($name in @('aevora-calendar','aevora-notes','aevora-todo','aevora-performance','aevora-focus')) {

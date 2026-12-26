@@ -2,25 +2,42 @@
 
 ## Supported Versions
 
-At Seelen UI, we always recommend using the latest available version, as all versions are kept secure and up to date.
+Aevora is an independently maintained derivative of Seelen UI. Security fixes are applied to the latest published
+release and the active development branch; older builds are not maintained.
 
-| Version | Support            |
-| ------- | ------------------ |
-| Latest  | :white_check_mark: |
+| Version                                      | Security support |
+| -------------------------------------------- | ---------------- |
+| Latest GitHub release / active `main` branch | Supported        |
+| Older releases, forks and repackaged builds  | Not supported    |
 
 ## Reporting a Vulnerability
 
-If you discover a vulnerability in Seelen UI, we appreciate you reporting it promptly.
+Please do **not** report vulnerabilities to the upstream Seelen UI maintainers or use upstream support channels; they do
+not maintain Aevora.
 
-### How to Report
+- Preferred: use GitHub's private vulnerability reporting for
+  [`novafliex/Aevora`](https://github.com/novafliex/Aevora/security/advisories/new) (Security → Advisories → Report a
+  vulnerability) if it is enabled for the repository.
+- If private reporting is unavailable, open a minimal GitHub issue asking the maintainer for a private channel. Do not
+  include exploit details, credentials, personal data or other sensitive information in a public issue.
 
-- **Email:** Send an email to [support@seelen.io](mailto:support@seelen.io).
-- **Discord:** Send a message to the project staff on our official Discord server.
+Useful details include the Aevora version/build, Windows version, WebView2 version, steps to reproduce, impact, and
+whether the issue is in Aevora-added code, inherited upstream code, or a third-party dependency.
 
-### What to Expect
+## What to Expect
 
-- **Acknowledgment:** You will receive a confirmation of receipt within 48 hours.
-- **Updates:** We will keep you informed about the status of the investigation and any actions taken.
-- **Resolution:** If the report is accepted, we will work on a solution and implement it in the next update.
+This is a small, maintainer-led project. Reports are handled on a best-effort basis: the maintainer will acknowledge
+receipt when possible, investigate, and coordinate disclosure after a fix is available. No fixed response or resolution
+deadline is promised.
 
-Thank you for helping us keep Seelen UI secure for all users.
+## Security-Relevant Project Notes
+
+- Aevora's local build (`fliex-local`) disables upstream telemetry, cloud backup, account login, Discord RPC, official
+  update checks and official resource-store downloads. See `docs/architecture.md`.
+- Release installers are currently unsigned. Verify downloaded files against the SHA-256 values in the GitHub release.
+- Aevora keeps the upstream application identifier (`com.seelen.seelen-ui`), user data directories, process names and
+  startup task for compatibility. It should not be run side by side with Seelen UI or another derivative sharing the
+  same identifiers.
+- Custom widgets, themes and plugins are executable resources. Only install resources from sources you trust.
+- Never attach real credentials, tokens or private keys to a public issue or pull request. Redact personal paths,
+  desktop screenshots, wallpapers, logs and configuration files before sharing them.
