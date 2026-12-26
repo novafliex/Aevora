@@ -1,4 +1,4 @@
-﻿param([switch]$SkipUi, [switch]$LowPriority)
+﻿param([switch]$SkipUi, [switch]$LowPriority, [switch]$Bundle, [switch]$InternalTest)
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $source
@@ -26,6 +26,14 @@ function Invoke-Logged([string]$label, [string]$commandLine) {
     if ($code -ne 0) {
         Get-Content $log -Tail 50
         throw "$label failed with exit code $code"
+    }
+}
+
+if ($Bundle -and $SkipUi) { throw 'Packaging requires a fresh UI build.' }
+if ($Bundle) {
+    Invoke-Logged 'Widget SDK' 'npm.cmd run build:lib'
+    foreach ($name in 'notes','todo','calendar','performance','focus') {
+        Invoke-Logged "Widget $name" "node fliex/desktop-widget-source/$name/build.mjs"
     }
 }
 
@@ -102,6 +110,12 @@ foreach ($file in $outputs) {
 }
 if (!(Test-Path (Join-Path $source 'target/release/static'))) {
     throw 'Expected embedded static resources are missing in target/release/static'
+}
+if ($Bundle) {
+    $mode = if ($InternalTest) { '' } else { '--strict' }
+    Invoke-Logged 'Dependency notices' "node scripts/license-bundle.mjs $mode"
+    Invoke-Logged 'Resource verification' 'node scripts/verify-release.mjs'
+    Invoke-Logged 'Unsigned NSIS bundle' 'node_modules\.bin\tauri.cmd bundle --bundles nsis --features custom-protocol,fliex-local --no-sign --no-binary-patching --ci'
 }
 "=== Build finished $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
 Get-Content $log -Tail 8
