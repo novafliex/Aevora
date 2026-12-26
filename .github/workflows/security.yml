@@ -1,50 +1,102 @@
-name: Dependency security
+name: Dependency Security
 
 on:
-  pull_request:
   push:
-    branches: [main, "aevora/**"]
+    branches:
+      - main
+      - "aevora/**"
+  pull_request:
   schedule:
-    - cron: "45 3 * * 2"
+    # Re-check the locked dependencies against newly published advisories.
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  changes:
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Audit npm lockfile
+        run: npm audit --audit-level=low
+
+  cargo-audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # cargo-audit only reads the lockfile; avoid installing the nightly
+      # toolchain pinned in rust-toolchain.toml just to dispatch the subcommand.
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: cargo-audit@0.23.0
+
+      - name: Audit Cargo.lock
+        run: cargo audit --file Cargo.lock
+
+  cargo-deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # cargo-deny only needs Cargo metadata; the runner's stable Cargo is
+      # sufficient and avoids downloading the pinned nightly toolchain.
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Check advisories, bans, sources and licenses
+        run: cargo deny --all-features --manifest-path Cargo.toml check advisories bans sources licenses
+
+  dependency-review:
+    name: Dependency review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
-      - uses: actions/dependency-review-action@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fail-on-severity: moderate
-  npm:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          node-version: 24
-      - run: npm audit --audit-level=moderate
-  rust:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        check: [audit, deny]
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - if: matrix.check == 'audit'
-        run: |
-          cargo +stable install --locked cargo-audit --version 0.23.0
-          cargo +stable audit
-      - if: matrix.check == 'deny'
-        run: |
-          cargo +stable install --locked cargo-deny --version 0.22.3
-          cargo +stable deny --locked check advisories bans licenses sources
+          fail-on-severity: low
+          fail-on-scopes: runtime, development
+          license-check: true

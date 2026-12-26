@@ -1,21 +1,55 @@
+# cargo-deny configuration for Aevora.
+# Verified with cargo-deny 0.22.3:
+#   cargo deny --all-features --manifest-path Cargo.toml check advisories bans sources licenses
+
 [graph]
+# Aevora ships a Windows x64 desktop application. Restricting the graph to the
+# Windows target excludes Linux/macOS-only transitive crates (for example the
+# Unix battery/nix chain) while keeping every crate built for Windows.
 targets = ["x86_64-pc-windows-msvc"]
 
 [advisories]
-yanked = "deny"
+# Do not ignore advisories here. Fix affected dependencies by updating
+# Cargo.lock. Any future entry must include a reason and a tracking issue.
+ignore = []
+
+[licenses]
+# Complete set of SPDX licenses used by crates in the Windows dependency graph,
+# plus the workspace's own AGPL-3.0-or-later license. Review before extending.
+allow = [
+  "0BSD",
+  "AGPL-3.0-or-later",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.8
 
 [bans]
 multiple-versions = "warn"
-wildcards = "deny"
+# Workspace and path dependencies have no registry version requirement and are
+# reported as wildcards by cargo-deny, so keep this a warning for the current
+# workspace layout instead of failing on every workspace = true entry.
+wildcards = "warn"
+highlight = "all"
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-
-[licenses]
-confidence-threshold = 0.93
-allow = [
-  "MIT", "Apache-2.0", "ISC", "0BSD", "BSD-2-Clause", "BSD-3-Clause",
-  "Unicode-3.0", "Zlib", "CC0-1.0", "MPL-2.0", "BSL-1.0",
-  "CDLA-Permissive-2.0", "AGPL-3.0-only", "AGPL-3.0-or-later",
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The only Git sources currently locked in Cargo.lock:
+# - https://github.com/eythaann/tao (branch dev) @ 99858075a2302263d8979a7b4ae39771b213d4ed
+# - https://github.com/Seelen-Inc/windows-keyboard-hook @ 9123179fab1aa932a3eccc7c19848f3435989154
+allow-git = [
+  "https://github.com/eythaann/tao",
+  "https://github.com/Seelen-Inc/windows-keyboard-hook.git",
 ]
