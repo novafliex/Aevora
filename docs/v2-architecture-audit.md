@@ -412,3 +412,19 @@
   - 09:47–10:16 生产构建（UI 09:47:55 开始，Cargo 09:50:59–10:15:16，`sluhk` 至 10:16:37，exit 0），后续增量重链至 10:30:35；因 runtime 仍是 09:12 旧版且 Codex 会话忙碌未部署，本会话于 10:40 手工替换 `runtime/seelen-ui.exe`（64,050,688 字节，SHA256 `1FFBD1ED98BF53FE4CFBD3B03CA82ED357C4306AEBDDA94C56DE4393CDCCF4F6`，与 `target/release/seelen-ui.exe` 哈希一致；旧 exe 备份 `backup/v3/seelen-ui-09-12-build21a.exe`），启动任务并执行 `slu desktop aevora`；桌面组件（时钟/Workspaces/便签/月历）、Dock 与工具栏正常加载。
   - 09:14 Codex 会话已用 `fliex/deploy.ps1` 完成一次整包部署（`backup/deploy.log`，备份 `backup/deploy-backup-20261226091400751`，含 `slu.exe`/`slu-service.exe`/`sluhk.dll`/static）；之后源码又经 UI 修正并重编，本次仅手工替换了 `seelen-ui.exe`。
 - **仓库**：Codex 会话已提交并推送 `ea634b81b feat: glass appearance settings, compact settings center and Dock auto-hide recovery`（包含本会话的 `aevora_appearance.rs`、GlassSection、组件 CSS/JS 以及全部新设置 UI 改动）；本审计节随后单独提交。但仍遗留：滑块真实点击→实时 eval 路径实测、便签键盘输入保存端到端实测、`slu.exe`/服务等附属文件与 10:30 `seelen-ui.exe` 的完全同步。
+
+## 23. 新增待办清单组件与运行目录附属文件同步（2026-12-26 11:22–11:35）
+
+- **新增桌面组件“待办清单” `@local/aevora-todo`**（源码 `fliex/desktop-widget-source/todo/`，构建产物 `fliex/desktop-widgets/aevora-todo/`，已复制到 `%APPDATA%\com.seelen.seelen-ui\widgets\aevora-todo` 并在 `settings.json` 启用）：
+  - 玻璃卡片风格与便签/月历一致（`--aevora-glass` 玻璃变量、20px 圆角、细高光边）；头部计数“未完成/总数 + 保存状态”；
+  - 列表项：自定义勾选框（完成态蓝色 ✓ + 删除线 + 文本弱化）、点击文本/勾选框切换完成、悬停显示删除 ×；输入框 + “+” 按钮（回车添加）；空状态“暂无待办，添加一项吧”；
+  - 数据用 `SeelenCommand.ReadFile/WriteFile` 持久化到组件数据目录 `data/local-aevora-todo/todo.json`（`{items:[{id,text,done}]}`），输入 350ms 防抖保存，页面隐藏时立即保存；无网络/无轮询；
+  - 悬停切换窗口可聚焦（同便签的 `setFocusable` + `RequestFocus` 策略），默认位置在右上便签下方（逻辑 `left=availWidth-328, top=availTop+118+250+24`，300×250 逻辑像素）；作为 Desktop 组件自动被桌面编辑模式管理。
+- **验证（真实加载/渲染；因前台全屏视频未做真实点击）**：
+  - 重启后窗口枚举包含 `待办清单 [2020,647,2515,1059]`，与时钟/Workspaces/便签/月历并存；
+  - `PrintWindow` 抓取：空态显示“待办清单 / 0 项 / 已保存 / 暂无待办，添加一项吧 / 添加待办，回车确认 +”（`backup/v3/todo-empty.png`）；
+  - 预置 `todo.json`（3 项，其中 1 项已完成）后资源监听触发重载，抓取显示“1/3 已保存”、未完成项空心勾选框、已完成项蓝色 ✓ 与删除线、文本与计数正确（`backup/v3/todo-loaded.png`）；随后 `todo.json` 已清空为 `{items:[]}`；
+  - 期间日志有一次 `Liveness prove failed for @local/aevora-todo (attempt 1/5), reloading webview`（热重载瞬态），后续重载无告警；
+  - **未完成验证**：点击勾选/删除/回车添加与 `WriteFile` 输入保存路径未做真实点击端到端（与便签相同，待桌面不被全屏窗口遮挡时补测）。
+- **运行目录附属文件同步**：将 `source/target/release` 的 `slu.exe`（10,736,128 字节）、`slu-service.exe`（2,036,224 字节）、`sluhk.dll`（389,632 字节）同步到 `runtime/`，旧文件备份为 `backup/v3/slu-08-49.exe`、`slu-service-08-50.exe`、`sluhk-09-13.dll`；`runtime/seelen-ui.exe` 仍与 target 哈希一致（`1FFBD1ED…F4F6`）。重启任务并 `slu desktop aevora` 后全部组件与 Dock/工具栏正常。
+- **仓库**：新增组件源码与构建产物提交（`feat(todo): add desktop todo list widget`）；当前环境 `aevora-appearance.json` 为 100，便签/待办内容为空，桌面共启用 5 个 Aevora 自有桌面组件（时钟、Workspaces、便签、月历、待办清单）。
