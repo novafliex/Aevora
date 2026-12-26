@@ -12,7 +12,7 @@ if (!$out) {
 }
 function Sample {
   $all = Get-CimInstance Win32_Process -Property Name,ProcessId,ParentProcessId,KernelModeTime,UserModeTime,PrivatePageCount,WorkingSetSize,ReadTransferCount,WriteTransferCount,ThreadCount
-  $tree = @($all | Where-Object Name -in 'seelen-ui.exe','slu-service.exe')
+  $tree = @($all | Where-Object Name -in 'aevora.exe','aevora-service.exe')
   do { $n = $tree.Count; $tree += @($all | Where-Object { $_.ParentProcessId -in $tree.ProcessId -and $_.ProcessId -notin $tree.ProcessId }) } while ($tree.Count -gt $n)
   $tree
 }
@@ -44,7 +44,7 @@ do {
     writeKB = [int]($wr / 1024 / $dt)
     processes = $cur.Count
     threads = ($cur | Measure-Object ThreadCount -Sum).Sum
-    root = ($cur | Where-Object Name -eq 'seelen-ui.exe' | Select-Object -First 1).ProcessId
+    root = ($cur | Where-Object Name -eq 'aevora.exe' | Select-Object -First 1).ProcessId
   } | Export-Csv $out -Append -NoTypeInformation
   $last = $cur; $begin = $end
 } while (($end - $t).TotalSeconds -lt $seconds)

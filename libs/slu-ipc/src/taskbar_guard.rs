@@ -1,4 +1,4 @@
-//! What Seelen UI and the taskbar guard component of `sluhk.dll` agree on.
+//! What Seelen UI and the taskbar guard component of `aevora_hook.dll` agree on.
 //!
 //! When Seelen hides the native Windows taskbar (`Shell_TrayWnd` and `Shell_SecondaryTrayWnd`),
 //! Explorer can still try to show the taskbar on bottom-edge hover or window attention events.
@@ -6,12 +6,12 @@
 //! in-process subclass suppresses `SWP_SHOWWINDOW` in `WM_WINDOWPOSCHANGING` while Seelen is
 //! alive.
 
-/// Name of the hook procedure exported by `sluhk.dll` for the taskbar guard.
+/// Name of the hook procedure exported by `aevora_hook.dll` for the taskbar guard.
 pub const HOOK_PROC: &str = "TaskbarGuardCallWndProc";
 
 /// Registered window message (`RegisterWindowMessageW`) that attaches the guard to a taskbar
 /// window. `wParam` is the Seelen UI process ID so the guard can fail open if Seelen exits.
-pub const ATTACH_MESSAGE: &str = "SeelenUI.TaskbarGuard.Attach";
+pub const ATTACH_MESSAGE: &str = "Aevora.TaskbarGuard.Attach";
 
 /// Registered window message that detaches the guard from a taskbar window.
-pub const DETACH_MESSAGE: &str = "SeelenUI.TaskbarGuard.Detach";
+pub const DETACH_MESSAGE: &str = "Aevora.TaskbarGuard.Detach";

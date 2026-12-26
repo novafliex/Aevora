@@ -14,12 +14,37 @@ use super::{
 
 const PING_INTERVAL: Duration = Duration::from_secs(30);
 
+fn valid_origin(origin: Option<&str>, dev: bool) -> bool {
+    matches!(
+        origin,
+        Some("http://tauri.localhost" | "https://tauri.localhost")
+    ) || (dev && origin == Some("http://localhost:3579"))
+}
+
+#[test]
+fn strict_event_origin() {
+    for origin in [
+        None,
+        Some("null"),
+        Some("http://tauri.localhost.example"),
+        Some("http://localhost:3579"),
+    ] {
+        assert!(!valid_origin(origin, false));
+    }
+    assert!(valid_origin(Some("http://localhost:3579"), true));
+    assert!(valid_origin(Some("http://tauri.localhost"), false));
+}
+
 /// `GET /events?token=<uuid>`
 ///
 /// Global events channel for the webviews. The token is obtained via the `GetSelfToken`
 /// command and identifies the webview, so the client never sends its label.
 #[handler]
 pub async fn events_ws(req: &mut Request, res: &mut Response) -> Result<(), StatusError> {
+    let origin = req.headers().get("origin").and_then(|v| v.to_str().ok());
+    if !valid_origin(origin, tauri::is_dev()) {
+        return Err(StatusError::forbidden());
+    }
     // never log the query, it contains the token
     let label = req
         .query::<String>("token")

@@ -14,12 +14,8 @@ use tauri::webview_version;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::{
-    error::Result,
     is_local_dev,
-    platform::{
-        info::{has_fixed_runtime, is_running_as_appx},
-        shell,
-    },
+    platform::info::{has_fixed_runtime, is_running_as_appx},
 };
 
 #[derive(Debug)]
@@ -65,11 +61,6 @@ pub fn print_initial_information() {
 
     log::info!("Build Profile    : {}", if cfg!(debug_assertions) { "debug" } else { "release" });
     log::info!("  Bundled with   : {}", if is_running_as_appx() { "APPX/MSIX" } else { "NSIS" });
-}
-
-pub fn restart_as_appx() -> Result<!> {
-    shell::open(r"shell:AppsFolder\Seelen.SeelenUI_p6yyn03m1894e!App")?;
-    std::process::exit(0);
 }
 
 /// Warns the user when the app was explicitly started with administrator rights.

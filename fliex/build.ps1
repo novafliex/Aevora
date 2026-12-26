@@ -88,12 +88,12 @@ $env:CARGO_PROFILE_RELEASE_DEBUG = '0'
 # The build runs at normal priority by default. Pass -LowPriority to lower it
 # when you need the interactive desktop to stay responsive during a long compile.
 
-"=== Cargo release (seelen-ui, slu, slu-service) $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
+"=== Cargo release (aevora, aevora-cli, aevora-service) $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
 Invoke-Logged 'Cargo build (Aevora binaries)' ('"' + $cargo + '" build --release --locked -j 2 -p seelen-ui --bins --features custom-protocol,fliex-local')
 "=== Cargo release (sluhk taskbar guard) $(Get-Date -Format o) ===" | Out-File -Encoding utf8 -Append $log
 Invoke-Logged 'Cargo build (sluhk)' ('"' + $cargo + '" build --release --locked -j 2 -p sluhk')
 
-$outputs = 'seelen-ui.exe', 'slu.exe', 'slu-service.exe', 'sluhk.dll', 'SHA256SUMS', 'SHA256SUMS.sig', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'
+$outputs = 'aevora.exe', 'aevora-cli.exe', 'aevora-service.exe', 'aevora_hook.dll', 'SHA256SUMS', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'
 foreach ($file in $outputs) {
     $p = Join-Path $source "target/release/$file"
     if (!(Test-Path $p)) {

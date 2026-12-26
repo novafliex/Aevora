@@ -1,4 +1,4 @@
-//! Loads the `taskbar_guard` component of `sluhk.dll` into `explorer.exe` for
+//! Loads the `taskbar_guard` component of `aevora_hook.dll` into `explorer.exe` for
 //! `Shell_TrayWnd` and `Shell_SecondaryTrayWnd`. See `src/hook_dll/src/taskbar_guard.rs` and
 //! `slu_ipc::taskbar_guard` for the in-process subclass and protocol.
 
@@ -39,7 +39,7 @@ use crate::{
     windows_api::WindowsApi,
 };
 
-const DLL_NAME: &str = "sluhk.dll";
+const DLL_NAME: &str = "aevora_hook.dll";
 const DLL_FOLDER: &str = "taskbar-guard";
 const SEND_TIMEOUT_MS: u32 = 1500;
 /// Checks run after every attach request, even if the first one succeeded: explorer can create
@@ -145,7 +145,7 @@ enum GuardCommand {
     Detach(mpsc::Sender<bool>),
 }
 
-/// Registered messages shared with `sluhk.dll`.
+/// Registered messages shared with `aevora_hook.dll`.
 struct Messages {
     attach: u32,
     detach: u32,
@@ -399,7 +399,7 @@ fn prepare_dll() -> Result<(PathBuf, File)> {
     }
     let content = std::fs::read(&source)?;
     let hash = calculate_sha256(&content);
-    let primary_name = format!("sluhk-{hash}.dll");
+    let primary_name = format!("aevora_hook-{hash}.dll");
 
     let dir = SEELEN_COMMON.app_temp_dir().join(DLL_FOLDER);
     std::fs::create_dir_all(&dir)?;
@@ -424,7 +424,7 @@ fn prepare_dll() -> Result<(PathBuf, File)> {
     // sharing the file for read-only DLL loading.
     let pid = std::process::id();
     for idx in 0u32..8 {
-        let name = format!("sluhk-{hash}-{pid}-{idx}.dll");
+        let name = format!("aevora_hook-{hash}-{pid}-{idx}.dll");
         let candidate = dir.join(&name);
         if write_exclusive(&candidate, &content).is_ok()
             && let Some(locked) = open_verified_dll(&candidate, &content)
@@ -492,7 +492,7 @@ fn remove_old_copies(dir: &Path, keep: &str) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name != keep && name.starts_with("sluhk-") && name.ends_with(".dll") {
+        if name != keep && name.starts_with("aevora_hook-") && name.ends_with(".dll") {
             let _ = std::fs::remove_file(entry.path());
         }
     }
@@ -530,8 +530,8 @@ mod tests {
     #[test]
     fn verified_dll_is_locked_against_writes_while_held() {
         let dir = TempDir::new("lock");
-        let path = dir.0.join("sluhk-test.dll");
-        let bytes = b"valid-sluhk-payload";
+        let path = dir.0.join("aevora_hook-test.dll");
+        let bytes = b"valid-aevora_hook-payload";
         write_exclusive(&path, bytes).expect("write exclusive");
 
         let locked = open_verified_dll(&path, bytes).expect("matching cached DLL opens");
@@ -546,7 +546,7 @@ mod tests {
     #[test]
     fn tampered_cached_dll_is_rejected() {
         let dir = TempDir::new("tampered");
-        let path = dir.0.join("sluhk-test.dll");
+        let path = dir.0.join("aevora_hook-test.dll");
         write_exclusive(&path, b"planted-bytes").expect("write planted");
 
         assert!(open_verified_dll(&path, b"expected-bytes").is_none());

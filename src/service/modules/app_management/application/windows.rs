@@ -5,8 +5,7 @@ use crate::{
     error::Result, modules::app_management::domain::AppManagementSystem, windows_api::WindowsApi,
 };
 
-const APP_EXE_NAME: &str = "seelen-ui.exe";
-const APP_MSIX_AUMID: &str = "Seelen.SeelenUI_p6yyn03m1894e!App";
+use slu_ipc::identity::APP_EXE as APP_EXE_NAME;
 
 pub struct WindowsAppManagement;
 
@@ -16,14 +15,7 @@ impl AppManagementSystem for WindowsAppManagement {
     }
 
     fn launch_app(&self) -> Result<()> {
-        let path = if WindowsApi::was_installed_using_msix() {
-            format!("shell:AppsFolder\\{APP_MSIX_AUMID}")
-        } else {
-            std::env::current_exe()?
-                .with_file_name(APP_EXE_NAME)
-                .to_string_lossy()
-                .to_string()
-        };
+        let path = std::env::current_exe()?.with_file_name(APP_EXE_NAME);
         // Use explorer.exe to spawn the app de-elevated (with the interactive user's token),
         // since the service runs elevated (TASK_RUNLEVEL_HIGHEST). ShellExecuteExW called
         // from an elevated process inherits the elevated token, causing an infinite restart loop.
@@ -36,10 +28,11 @@ impl AppManagementSystem for WindowsAppManagement {
     fn kill_app_instances(&self) -> Result<()> {
         let current_session = WindowsApi::current_session_id();
 
+        let own_app = std::env::current_exe()?.with_file_name(APP_EXE_NAME);
         let mut sys = sysinfo::System::new();
         sys.refresh_processes(ProcessesToUpdate::All, true);
         let instances = sys.processes().values().filter(|p| {
-            if !p.exe().is_some_and(|path| path.ends_with(APP_EXE_NAME)) {
+            if p.exe() != Some(own_app.as_path()) {
                 return false;
             }
             let mut session_id = 0u32;

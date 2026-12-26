@@ -28,10 +28,15 @@ use crate::{
     widgets::{show_settings_at, trigger_dialog_backend},
 };
 
-pub const URI: &str = "seelen-ui.uri:";
+pub const URI: &str = "aevora:";
 
 pub async fn process_uri(uri: &str) -> Result<()> {
-    log::trace!("Loading URI: {uri}");
+    if matches!(uri, "aevora://settings" | "aevora://settings/") {
+        return crate::widgets::show_settings();
+    }
+    if cfg!(feature = "fliex-local") && uri.starts_with(URI) {
+        return Err("Unsupported Aevora URI".into());
+    }
 
     if !uri.starts_with(URI) {
         let path = PathBuf::from(uri);

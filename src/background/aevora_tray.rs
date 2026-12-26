@@ -13,7 +13,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::error::Result;
+use crate::error::{Result, ResultLogExt};
 
 static AEVORA_DESKTOP_ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -36,6 +36,7 @@ pub fn set_aevora_desktop(active: bool) -> Result<()> {
         return Ok(());
     }
 
+    crate::aevora_desktop::sync_menu_hook().log_error();
     if active {
         crate::widgets::weg::SeelenWeg::hide_native_taskbar();
         crate::widgets::manager::WIDGET_MANAGER.resume_all()?;

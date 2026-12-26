@@ -19,7 +19,7 @@ fn absolute_override(value: Option<OsString>, default: &Path) -> PathBuf {
 
 /// Opt-in relocation of the local cache only; never moves or deletes an
 /// existing profile. An explicit absolute path avoids any conflict with the
-/// official application. Without the variable the upstream cache path is used.
+/// official application. Without the variable the independent cache path is used.
 pub fn cache_override(default: &Path) -> PathBuf {
     absolute_override(std::env::var_os("AEVORA_CACHE_DIR"), default)
 }
@@ -42,11 +42,11 @@ mod tests {
     fn brand_is_not_internal_identifier() {
         assert_eq!(branded_label("Seelen UI"), "Aevora");
         assert_eq!(branded_label("Seelen UI Service"), "Aevora Service");
-        assert_eq!("com.seelen.seelen-ui", "com.seelen.seelen-ui");
+        assert_eq!(slu_ipc::identity::APP_ID, "com.novafliex.aevora");
     }
     #[test]
     fn overrides_require_absolute_and_distinct_paths() {
-        let default = Path::new(r"C:\Users\example\AppData\Local\com.seelen.seelen-ui");
+        let default = Path::new(r"C:\Users\example\AppData\Local\com.novafliex.aevora");
         assert_eq!(absolute_override(None, default), default);
         assert_eq!(absolute_override(Some("relative".into()), default), default);
         assert_eq!(absolute_override(Some(default.as_os_str().to_owned()), default), default);

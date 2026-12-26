@@ -134,7 +134,7 @@ fn start_end_session_listener(on_event: Arc<EventCallback>) -> Result<()> {
 unsafe fn create_end_session_window(done: &crossbeam_channel::Sender<()>) -> Result<()> {
     unsafe {
         let title = WindowsString::from_str("Aevora Service Shutdown Window");
-        let class = WindowsString::from_str("SeelenServiceShutdownWindow");
+        let class = WindowsString::from_str("AevoraServiceShutdownWindow");
 
         let h_module = GetModuleHandleW(None)?;
 

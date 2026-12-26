@@ -101,7 +101,7 @@ impl TrayHookLoader {
             .ok_or("Failed to get executable directory")?;
 
         // Read the packaged bytes so an MSIX on another volume can use the same cache.
-        let content = fs::read(exe_dir.join("sluhk.dll"))?;
+        let content = fs::read(exe_dir.join("aevora_hook.dll"))?;
         cache_tray_dll(SEELEN_COMMON.app_temp_dir(), &content)
     }
 
@@ -148,7 +148,7 @@ fn cache_tray_dll(dir: &Path, content: &[u8]) -> Result<PathBuf> {
     // Explorer can keep a DLL mapped after Seelen exits. Give each version its
     // own path and reuse an intact copy without opening it for writing.
     let hash = slu_utils::checksums::calculate_sha256(content);
-    let path = dir.join(format!("sluhk-{hash}.dll"));
+    let path = dir.join(format!("aevora_hook-{hash}.dll"));
     match fs::read(&path) {
         Ok(bytes) if bytes == content => {
             remove_stale_tray_dlls(dir, &path);
@@ -178,7 +178,7 @@ fn remove_stale_tray_dlls(dir: &Path, current: &Path) {
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
-        if path != current && name.starts_with("sluhk") && name.ends_with(".dll") {
+        if path != current && name.starts_with("aevora_hook") && name.ends_with(".dll") {
             let _ = fs::remove_file(&path);
         }
     }
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn restart_and_upgrade_while_old_tray_files_are_locked() -> Result<()> {
         let dir = TestDir::new();
-        let legacy = dir.0.join("sluhk.dll");
+        let legacy = dir.0.join("aevora_hook.dll");
         fs::write(&legacy, b"old")?;
         let _legacy_lock = lock_for_read(&legacy)?;
         let first = cache_tray_dll(&dir.0, b"first")?;
@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn removes_unlocked_stale_copies() -> Result<()> {
         let dir = TestDir::new();
-        let legacy = dir.0.join("sluhk.dll");
+        let legacy = dir.0.join("aevora_hook.dll");
         fs::write(&legacy, b"old")?;
         let first = cache_tray_dll(&dir.0, b"first")?;
         let next = cache_tray_dll(&dir.0, b"next")?;

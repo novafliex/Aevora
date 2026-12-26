@@ -7,7 +7,7 @@
     - unmanage
 - name: Aevora
   identifier:
-    id: seelen-ui.exe
+    id: aevora.exe
     kind: Exe
     matchingStrategy: Equals
   options:

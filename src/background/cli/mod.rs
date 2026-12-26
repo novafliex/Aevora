@@ -22,9 +22,9 @@ use crate::{
     },
 };
 
-/// WARNING: seelen-ui.exe CLI commands are deprecated.
+/// WARNING: aevora.exe CLI commands are deprecated.
 ///
-/// Use `slu` instead.
+/// Use `aevora-cli` instead.
 #[derive(Debug, clap::Parser)]
 #[command(version, name = "Aevora")]
 struct MainCli {

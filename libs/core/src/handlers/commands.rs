@@ -551,6 +551,8 @@ slu_commands_declaration! {
     // events server
     GetSelfToken =
         @webview()
+        @async()
+        @fallible()
         get_self_token() -> SelfEventsToken,
 
     // Power

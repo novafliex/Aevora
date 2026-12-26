@@ -1,59 +1,73 @@
 !macro NSIS_HOOK_PREINSTALL
-  StrCpy $1 "taskkill.exe /F /T /IM slu-service.exe"
-  DetailPrint 'Exec: $1'
-  nsExec::Exec $1
-  Pop $0
+  ; Refuse occupied destinations. Never invoke a legacy uninstaller or erase a directory tree.
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "InstallLocation"
+  ${If} $0 != ""
+  ${AndIf} $0 != '$\"$INSTDIR$\"'
+    Abort "Use the registered Aevora installation directory."
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\seelen-ui.exe"
+  ${OrIf} ${FileExists} "$INSTDIR\slu-service.exe"
+    Abort "Choose an empty folder separate from Seelen UI or legacy Aevora."
+  ${EndIf}
+  ${If} $0 == ""
+    FindFirst $1 $2 "$INSTDIR\*"
+    aevora_check_dir:
+      StrCmp $2 "" aevora_dir_done
+      StrCmp $2 "." aevora_dir_next
+      StrCmp $2 ".." aevora_dir_next
+      FindClose $1
+      Abort "Choose an empty folder for Aevora."
+    aevora_dir_next:
+      FindNext $1 $2
+      Goto aevora_check_dir
+    aevora_dir_done:
+    FindClose $1
+  ${Else}
+    nsExec::Exec '"$INSTDIR\aevora-service.exe" stop'
+    Pop $0
+  ${EndIf}
 
-  StrCpy $1 "taskkill.exe /F /T /IM seelen-ui.exe"
-  DetailPrint 'Exec: $1'
-  nsExec::Exec $1
-  Pop $0
-
-  ; Clean static folder to remove assets from previous versions
-  DetailPrint 'Cleaning static folder from previous installation...'
-  RMDir /r "$INSTDIR\static"
-
-  DetailPrint 'Cleaning webview2 runtime from previous installation...'
-  RMDir /r "$INSTDIR\runtime"
-
-  File /a "${__FILEDIR__}\..\..\sluhk.dll"
+  File /a "${__FILEDIR__}\..\..\aevora_hook.dll"
   File /a "${__FILEDIR__}\..\..\SHA256SUMS"
-  File /a "${__FILEDIR__}\..\..\SHA256SUMS.sig"
   File /a "${__FILEDIR__}\..\..\LICENSE"
   File /a "${__FILEDIR__}\..\..\NOTICE"
   File /a "${__FILEDIR__}\..\..\THIRD_PARTY_NOTICES.md"
 
   ; Evaluate at compile time so the release archive omits debug symbols.
   !ifdef AEVORA_INCLUDE_DEBUG_SYMBOLS
-    File /a "${__FILEDIR__}\..\..\seelen_ui.pdb"
+    File /a "${__FILEDIR__}\..\..\aevora.pdb"
   !endif
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
   ; Install the service
-  DetailPrint 'Exec: slu-service.exe install'
-  nsExec::Exec '"$INSTDIR\slu-service.exe" install'
+  DetailPrint 'Exec: aevora-service.exe install'
+  nsExec::Exec '"$INSTDIR\aevora-service.exe" install'
   Pop $0
-  ; Refresh file associations icons
+  ${If} $0 != 0
+    Abort "Aevora task registration failed. Repair or uninstall before use."
+  ${EndIf}
   !insertmacro UPDATEFILEASSOC
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
   ; Gracefully stop the service
-  DetailPrint 'Exec: slu-service.exe stop'
-  nsExec::Exec '"$INSTDIR\slu-service.exe" stop'
+  DetailPrint 'Exec: aevora-service.exe stop'
+  nsExec::Exec '"$INSTDIR\aevora-service.exe" stop'
   Pop $0
   ; Remove the service
-  DetailPrint 'Exec: slu-service.exe uninstall'
-  nsExec::Exec '"$INSTDIR\slu-service.exe" uninstall'
+  DetailPrint 'Exec: aevora-service.exe uninstall'
+  nsExec::Exec '"$INSTDIR\aevora-service.exe" uninstall'
   Pop $0
+  ${If} $0 != 0
+    Abort "Aevora task removal failed."
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  Delete "$INSTDIR\sluhk.dll"
+  Delete "$INSTDIR\aevora_hook.dll"
   Delete "$INSTDIR\SHA256SUMS"
-  Delete "$INSTDIR\SHA256SUMS.sig"
-  Delete "$INSTDIR\seelen_ui.pdb"
+  Delete "$INSTDIR\aevora.pdb"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"

@@ -6,7 +6,7 @@ use uuid::Uuid;
 static TOKENS: LazyLock<RwLock<WebviewTokens>> = LazyLock::new(Default::default);
 
 /// Per webview tokens used to authenticate the events websocket.
-/// Tokens are never removed: a webview reopened with the same label reuses its token.
+/// Tokens are valid only for the lifetime of the webview.
 #[derive(Default)]
 struct WebviewTokens {
     by_label: HashMap<String, Uuid>,
@@ -30,6 +30,13 @@ pub fn get_or_create(label: &str) -> Uuid {
     token
 }
 
+pub fn revoke(label: &str) {
+    let mut tokens = TOKENS.write();
+    if let Some(token) = tokens.by_label.remove(label) {
+        tokens.by_token.remove(&token);
+    }
+}
+
 /// Returns the raw label of the webview owning the token.
 pub fn resolve(token: &Uuid) -> Option<String> {
     TOKENS.read().by_token.get(token).cloned()
@@ -46,5 +53,8 @@ mod tests {
         assert_ne!(first, get_or_create("tokens-test-b"));
         assert_eq!(resolve(&first).as_deref(), Some("tokens-test-a"));
         assert_eq!(resolve(&Uuid::new_v4()), None);
+        revoke("tokens-test-a");
+        assert_eq!(resolve(&first), None);
+        assert_ne!(get_or_create("tokens-test-a"), first);
     }
 }

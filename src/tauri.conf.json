@@ -1,25 +1,24 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Aevora",
-  "identifier": "com.seelen.seelen-ui",
+  "identifier": "com.novafliex.aevora",
   "version": "../package.json",
   "app": {
     "security": {
       "assetProtocol": {
         "enable": true,
         "scope": [
-          "$RESOURCE/**/*",
-          "$TEMP/**/*",
-          "$APPDATA/**/*",
-          "$LOCALDATA/**/*",
+          "$RESOURCE/static/**",
+          "$APPDATA/**",
+          "$APPCACHE/**",
           "**/*.jpg",
           "**/*.jpeg",
           "**/*.png",
           "**/*.webp",
-          "**/*.gif",
-          "**/*.svg"
+          "**/*.gif"
         ]
-      }
+      },
+      "csp": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost https://asset.localhost data: blob: https:; font-src 'self' data:; media-src 'self' asset: http://asset.localhost https://asset.localhost blob: data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost ws://127.0.0.1:* http://asset.localhost https://asset.localhost; worker-src 'self' blob:"
     },
     "withGlobalTauri": false
   },
@@ -28,7 +27,9 @@
     "beforeBuildCommand": "npm run build:ui -- --production",
     "devUrl": "http://localhost:3579",
     "frontendDist": "../dist",
-    "features": []
+    "features": [
+      "fliex-local"
+    ]
   },
   "bundle": {
     "active": true,
@@ -58,7 +59,7 @@
         "template": "templates/installer.nsi",
         "installerHooks": "templates/installer-hooks.nsh",
         "installMode": "perMachine",
-        "startMenuFolder": "Aevora",
+        "startMenuFolder": "Aevora Desktop",
         "displayLanguageSelector": true,
         "languages": [
           "arabic",
@@ -83,30 +84,17 @@
           "vietnamese"
         ]
       }
-    },
-    "fileAssociations": [
-      {
-        "ext": [
-          ".slu"
-        ],
-        "name": "aevora.file",
-        "description": "Aevora File",
-        "mimeType": "text/plain",
-        "role": "Viewer"
-      }
-    ]
+    }
   },
   "plugins": {
-    "updater": {
-      "pubkey": ""
-    },
     "deep-link": {
       "mobile": [],
       "desktop": {
         "schemes": [
-          "seelen-ui.uri"
+          "aevora"
         ]
       }
     }
-  }
+  },
+  "mainBinaryName": "aevora"
 }

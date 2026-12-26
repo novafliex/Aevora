@@ -6,8 +6,7 @@ use windows_core::{BSTR, Interface};
 
 use crate::error::Result;
 
-const TASK_FOLDER: &str = r"\Seelen";
-const TASK_NAME: &str = "Seelen UI Service";
+use slu_ipc::identity::{TASK_FOLDER, TASK_NAME};
 
 pub fn is_enabled() -> Result<bool> {
     Com::run_with_context(|| unsafe {

@@ -41,12 +41,11 @@ use app::SeelenUI;
 use cli::{SelfPipe, ServicePipe, handle_console_client};
 use error::Result;
 use logger::SeelenLogger;
-use platform::info::{is_running_as_appx, was_installed_using_msix};
 use slu_ipc::messages::SvcAction;
 use tauri_handlers::register_invoke_handler;
 use tauri_plugins::register_plugins;
 use utils::integrity::{
-    is_already_running, print_initial_information, restart_as_appx, warn_if_elevated,
+    is_already_running, print_initial_information, warn_if_elevated,
 };
 
 use crate::{app::get_app_handle, error::ResultLogExt, utils::constants::SEELEN_COMMON};
@@ -70,7 +69,7 @@ pub fn get_tokio_handle() -> &'static tokio::runtime::Handle {
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     if let Err(err) = SeelenLogger::init() {
-        let fallback = std::env::temp_dir().join("seelen-ui-logger-error.log");
+        let fallback = std::env::temp_dir().join("aevora-logger-error.log");
         let _ = std::fs::write(&fallback, format!("Failed to initialize logger: {err:?}"));
         return std::process::ExitCode::from(1);
     }
@@ -85,10 +84,13 @@ async fn main() -> std::process::ExitCode {
         return std::process::ExitCode::from(0);
     }
 
-    if was_installed_using_msix() && !is_running_as_appx() {
-        log::info!("GUI was installed using MSIX, restarting as appx...");
-        restart_as_appx().log_error();
-        return std::process::ExitCode::from(0);
+    if slu_ipc::identity::legacy_shell_running(windows_api::WindowsApi::current_session_id()) {
+        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING};
+        use windows::core::w;
+        unsafe {
+            MessageBoxW(None, w!("Exit Seelen UI or legacy Aevora before starting Aevora.\n请先退出 Seelen UI 或旧版 Aevora。"), w!("Aevora"), MB_ICONWARNING);
+        }
+        return std::process::ExitCode::from(1);
     }
 
     TOKIO_RUNTIME_HANDLE
@@ -160,7 +162,6 @@ async fn setup(app_handle: &tauri::AppHandle<tauri::Wry>) -> Result<()> {
 
     SeelenUI::pre_start().await?;
     // before the widgets are created, so they can connect to the events websocket right away
-    server::http::start_http_server();
     SeelenUI::start().await?;
 
     warn_if_elevated(app_handle);
@@ -185,6 +186,9 @@ fn create_main_folders() -> Result<()> {
 
 fn app_callback(_: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
     match event {
+        tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
+            server::events::revoke(&label);
+        }
         tauri::RunEvent::Ready => {
             log::info!("Tauri Application is ready.");
         }

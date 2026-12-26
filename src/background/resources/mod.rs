@@ -95,6 +95,14 @@ impl ResourceManager {
                 widget.metadata.internal.bundled =
                     path.starts_with(SEELEN_COMMON.bundled_widgets_path());
 
+                // A local override must never assume the identity of a privileged system widget.
+                if !widget.metadata.internal.bundled
+                    && (widget.id.to_string().starts_with("@seelen/")
+                        || matches!(widget.loader, seelen_core::state::WidgetLoader::Internal | seelen_core::state::WidgetLoader::InternalReact))
+                {
+                    return Err("Reserved widget identity or internal loader".into());
+                }
+
                 widget
                     .plugins
                     .retain(|plugin| !plugin.metadata.internal.path.starts_with(path));
@@ -321,7 +329,7 @@ impl ResourceManager {
     }
 
     /// Activates a loaded resource the same way the "Enable" button does after installing
-    /// a resource from the marketplace (via `seelen-ui.uri:` or a dropped `.slu` file).
+    /// a resource from the marketplace (via `aevora:` or a dropped `.slu` file).
     pub fn enable_resource(&self, kind: ResourceKind, id: ResourceId) {
         let plugin_events: Vec<PluginId> = match &kind {
             ResourceKind::Plugin => vec![PluginId::from(id.clone())],

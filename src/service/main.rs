@@ -98,7 +98,7 @@ async fn main() {
     }
 
     if let Err(err) = SluServiceLogger::init() {
-        let fallback = std::env::temp_dir().join("slu-service-logger-error.log");
+        let fallback = std::env::temp_dir().join("aevora-service-logger-error.log");
         let _ = std::fs::write(&fallback, format!("Failed to initialize logger: {err:?}"));
         std::process::exit(1);
     }
@@ -108,6 +108,10 @@ async fn main() {
         std::process::exit(1);
     }
 
+    if slu_ipc::identity::legacy_shell_running(windows_api::WindowsApi::current_session_id()) {
+        log::warn!("Exit Seelen UI or legacy Aevora before starting Aevora Service.");
+        return;
+    }
     if platform::is_already_running() {
         println!("Aevora Service is already running");
         return;

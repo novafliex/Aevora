@@ -179,6 +179,6 @@ slu_events_declaration! {
 pub struct SelfEventsToken {
     /// Identifies the webview, sent as the `token` query param.
     pub token: String,
-    /// Websocket url, e.g. `ws://127.0.0.1:37074/events`.
+    /// Websocket url, e.g. `ws://127.0.0.1:49152/events`.
     pub endpoint: String,
 }

@@ -1,13 +1,13 @@
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $workspace = Split-Path $source -Parent
-$runtime = Join-Path $workspace 'runtime'
+$runtime = Join-Path $workspace 'runtime-independent'
 $compiled = Join-Path $source 'target/release'
 $backupRoot = Join-Path $workspace 'backup'
 New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
 Start-Transcript -Path (Join-Path $backupRoot 'deploy.log') -Append | Out-Null
-$taskName = 'Seelen UI Service'
-$taskPath = '\Seelen\'
+$taskName = 'Aevora Service'
+$taskPath = '\Aevora\'
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Deployment changes the startup task and must run from an elevated PowerShell. No changes were made.'
@@ -19,7 +19,7 @@ if (!$task) {
     # newest deployment backup so the runtime can still be started and rolled back safely.
     $latestBackup = Get-ChildItem -LiteralPath $backupRoot -Directory -Filter 'deploy-backup-*' -ErrorAction SilentlyContinue |
         Sort-Object Name -Descending | Select-Object -First 1
-    $taskXmlPath = if ($latestBackup) { Join-Path $latestBackup.FullName 'Seelen-UI-Service-task.xml' }
+    $taskXmlPath = if ($latestBackup) { Join-Path $latestBackup.FullName 'Aevora-Service-task.xml' }
     if (!$taskXmlPath -or !(Test-Path -LiteralPath $taskXmlPath)) {
         throw "Startup task $taskPath$taskName is missing and no backup task XML was found. No changes were made."
     }
@@ -28,11 +28,11 @@ if (!$task) {
     $task = Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction Stop
     $createdTask = $true
 }
-$serviceExe = Join-Path $runtime 'slu-service.exe'
-$currentAction = ($task.Actions | Where-Object { $_.Execute -like '*slu-service.exe' } | Select-Object -First 1)
+$serviceExe = Join-Path $runtime 'aevora-service.exe'
+$currentAction = ($task.Actions | Where-Object { $_.Execute -like '*aevora-service.exe' } | Select-Object -First 1)
 if (!$currentAction) {
     if ($createdTask) { Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false -ErrorAction SilentlyContinue }
-    throw 'No slu-service.exe action found in the startup task.'
+    throw 'No aevora-service.exe action found in the startup task.'
 }
 
 # Back up the current task definition and runtime metadata before any change.
@@ -40,9 +40,9 @@ $stamp = Get-Date -Format 'yyyyMMddHHmmssfff'
 $backup = Join-Path $backupRoot "deploy-backup-$stamp"
 $stage = Join-Path $backupRoot "deploy-stage-$stamp"
 New-Item -ItemType Directory -Force -Path $backup, $stage, $runtime | Out-Null
-Export-ScheduledTask -TaskName $taskName -TaskPath $taskPath | Out-File -Encoding utf8 (Join-Path $backup 'Seelen-UI-Service-task.xml')
+Export-ScheduledTask -TaskName $taskName -TaskPath $taskPath | Out-File -Encoding utf8 (Join-Path $backup 'Aevora-Service-task.xml')
 
-$files = @('seelen-ui.exe', 'slu-service.exe', 'slu.exe', 'sluhk.dll', 'SHA256SUMS', 'SHA256SUMS.sig', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')
+$files = @('aevora.exe', 'aevora-service.exe', 'aevora-cli.exe', 'aevora_hook.dll', 'SHA256SUMS', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')
 foreach ($file in $files) {
     $candidates = @((Join-Path $compiled $file))
     if ($file -in @('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')) {
@@ -68,14 +68,14 @@ $installed = [System.Collections.Generic.List[string]]::new()
 $movedOldTask = $false
 try {
     Stop-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction Stop
-    $running = Get-Process seelen-ui -ErrorAction SilentlyContinue
+    $running = Get-Process aevora -ErrorAction SilentlyContinue
     if ($running) {
         $oldExe = $running[0].Path
-        $oldCli = Join-Path (Split-Path $oldExe) 'slu.exe'
+        $oldCli = Join-Path (Split-Path $oldExe) 'aevora-cli.exe'
         if (Test-Path $oldCli) { & $oldCli quit | Out-Null }
-        for ($i = 0; $i -lt 40 -and (Get-Process seelen-ui -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+        for ($i = 0; $i -lt 40 -and (Get-Process aevora -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
     }
-    if (Get-Process seelen-ui -ErrorAction SilentlyContinue) { throw 'The previous desktop shell is still running.' }
+    if (Get-Process aevora -ErrorAction SilentlyContinue) { throw 'The previous desktop shell is still running.' }
 
     foreach ($entry in $entries) {
         $old = Join-Path $runtime $entry
@@ -96,7 +96,7 @@ try {
     Start-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction Stop
     $started = $false
     for ($i = 0; $i -lt 60; $i++) {
-        $p = Get-Process seelen-ui -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $runtime 'seelen-ui.exe') }
+        $p = Get-Process aevora -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $runtime 'aevora.exe') }
         if ($p) { $started = $true; break }
         Start-Sleep -Milliseconds 500
     }
@@ -119,7 +119,7 @@ try {
     }
     if ($movedOldTask) {
         try {
-            $xml = Get-Content -Raw (Join-Path $backup 'Seelen-UI-Service-task.xml')
+            $xml = Get-Content -Raw (Join-Path $backup 'Aevora-Service-task.xml')
             Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Xml $xml -Force | Out-Null
         } catch { }
     }

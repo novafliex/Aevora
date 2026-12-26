@@ -75,6 +75,14 @@ impl EventsHub {
         connection
     }
 
+    pub fn close_webview(&self, label: &str) {
+        let previous = self.connections.write().remove(label);
+        if let Some(connection) = previous {
+            self.release(&connection);
+            connection.close();
+        }
+    }
+
     pub fn disconnect(&self, label: &str, connection: &Arc<Connection>) {
         {
             let mut connections = self.connections.write();

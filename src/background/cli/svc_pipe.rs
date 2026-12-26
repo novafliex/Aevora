@@ -7,7 +7,7 @@ use crate::{
     app::get_app_handle,
     error::Result,
     get_tokio_handle,
-    platform::{info::was_installed_using_msix, paths, shell, startup},
+    platform::{shell, startup},
 };
 
 pub struct ServicePipe;
@@ -33,12 +33,7 @@ impl ServicePipe {
     }
 
     pub fn service_path() -> Result<PathBuf> {
-        let service_path = if was_installed_using_msix() {
-            paths::local_data_dir()?.join("Microsoft\\WindowsApps\\slu-service.exe")
-        } else {
-            std::env::current_exe()?.with_file_name("slu-service.exe")
-        };
-        Ok(service_path)
+        Ok(std::env::current_exe()?.with_file_name(slu_ipc::identity::SERVICE_EXE))
     }
 
     // the service should be running since installer will start it or startup task scheduler

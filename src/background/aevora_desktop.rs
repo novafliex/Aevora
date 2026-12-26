@@ -42,6 +42,7 @@ use crate::{
 };
 
 const WM_APP_SHOW_DESKTOP_MENU: u32 = WM_APP + 0x71;
+const WM_APP_SYNC_HOOK: u32 = WM_APP + 0x73;
 const WM_APP_SHOW_EDIT_MENU: u32 = WM_APP + 0x72;
 const EDIT_TIMER_ID: usize = 0x61;
 const EDIT_WINDOW_CLASS: &str = "AevoraDesktopEditOverlay";
@@ -159,15 +160,31 @@ fn persist_store() {
 // =============================================================================
 // Public API used by the widget lifecycle
 
-pub fn start() -> crate::error::Result<()> {
+/// The hook belongs to the menu thread. A queued transition always observes the
+/// latest tray state, even when two desktop switches race window creation.
+pub fn sync_menu_hook() -> crate::error::Result<()> {
+    let host = HOOK_HWND.load(Ordering::Acquire);
+    if host != 0 {
+        unsafe { PostMessageW(Some(HWND(host as *mut _)), WM_APP_SYNC_HOOK, WPARAM(0), LPARAM(0))? };
+        return Ok(());
+    }
+    if !crate::aevora_tray::is_aevora_desktop_active() {
+        return Ok(());
+    }
     if HOOK_STARTED.swap(true, Ordering::AcqRel) {
         return Ok(());
     }
     let _ = &*STORE; // load the saved overrides before any widget is created
     std::thread::Builder::new()
         .name("AevoraDesktopMenu".into())
-        .spawn(menu_hook_thread)
-        .map_err(|err| format!("Failed to spawn desktop menu thread: {err}"))?;
+        .spawn(|| {
+            menu_hook_thread();
+            HOOK_STARTED.store(false, Ordering::Release);
+        })
+        .map_err(|err| {
+            HOOK_STARTED.store(false, Ordering::Release);
+            format!("Failed to spawn desktop menu thread: {err}")
+        })?;
     Ok(())
 }
 
@@ -239,7 +256,7 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
     if msg == WM_RBUTTONDOWN {
         if crate::aevora_tray::is_aevora_desktop_active() {
             let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
-            if is_desktop_background_point(info.pt) {
+            if unsafe { is_desktop_background_point(info.pt) } {
                 RIGHT_DOWN_ON_DESKTOP.store(true, Ordering::Release);
                 return LRESULT(1);
             }
@@ -329,15 +346,36 @@ fn menu_hook_thread() {
         };
         HOOK_HWND.store(hwnd.0 as isize, Ordering::Release);
 
-        let hook = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), Some(hinstance), 0);
-        if let Err(err) = &hook {
-            log::warn!("aevora_desktop: mouse hook failed: {err}");
-        }
-
+        let mut hook = None;
         let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+        'pump: loop {
+            if crate::aevora_tray::is_aevora_desktop_active() {
+                if hook.is_none() {
+                    match SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), Some(hinstance), 0) {
+                        Ok(handle) => hook = Some(handle),
+                        Err(err) => log::warn!("Desktop menu hook failed: {err}"),
+                    }
+                }
+            } else if let Some(handle) = hook.take() {
+                RIGHT_DOWN_ON_DESKTOP.store(false, Ordering::Release);
+                if let Err(err) = UnhookWindowsHookEx(handle) {
+                    log::warn!("Desktop menu hook release failed: {err}");
+                    hook = Some(handle);
+                }
+            }
+            loop {
+                if GetMessageW(&mut msg, None, 0, 0).0 <= 0 {
+                    break 'pump;
+                }
+                if msg.message == WM_APP_SYNC_HOOK {
+                    break;
+                }
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        if let Some(handle) = hook {
+            let _ = UnhookWindowsHookEx(handle);
         }
         HOOK_HWND.store(0, Ordering::Release);
     }

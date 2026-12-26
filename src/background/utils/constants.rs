@@ -51,7 +51,7 @@ impl SeelenCommon {
             &resolver
                 .temp_dir()
                 .expect("Failed to get temp dir")
-                .join("com.seelen.seelen-ui"),
+                .join(slu_ipc::identity::APP_ID),
         );
 
         let system_dir = paths::os_root_dir().expect("Failed to get system dir");
