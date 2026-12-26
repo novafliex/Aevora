@@ -15,23 +15,24 @@
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Seelen UI 2.8.13 (upstream baseline)                                        | Copyright © 2024 eythaann and Seelen UI contributors — <https://github.com/eythaann/Seelen-UI> | **AGPL-3.0-or-later** | Root `LICENSE` is the original upstream AGPL-3.0 text and is kept unchanged. Upstream Git history is preserved.                                |
 | Aevora modifications and additions                                          | Copyright © 2026 Fliex                                                                         | **AGPL-3.0-or-later** | Redesigned settings center, desktop widgets, visual desktop editing, glass opacity, Dock/media fixes, local-only build mode and documentation. |
-| `@seelen-ui/lib` (`libs/core`)                                              | Upstream contributors; Aevora modifications © 2026 Fliex                                       | **AGPL-3.0-or-later** | Workspace package; not a separate third-party dependency. Its manifest and lockfile entry were aligned to `AGPL-3.0-or-later`.                 |
+| @seelen-ui/lib (libs/core) | Upstream contributors and Fliex | AGPL-3.0-only | Upstream npm manifest at f3b80ed. |
 | Aevora artwork (logo, app/installer icons, installer banner, settings logo) | Aevora project (Fliex)                                                                         | AGPL-3.0-or-later     | Original artwork; no upstream Seelen UI logo graphics are included. No font files are redistributed.                                           |
 | Developer guides under `documentation/`                                     | Adapted from upstream Seelen UI documentation; Aevora edits © 2026 Fliex                       | AGPL-3.0-or-later     | Technical resource/widget/theme/plugin/design guides, updated for Aevora naming and links.                                                     |
 
-Aevora is not affiliated with or endorsed by the Seelen UI project. Internal compatibility identifiers
-(`com.seelen.seelen-ui`, `seelen-ui.exe`, `@seelen/*`, `seelen-ui.uri`, the `\Seelen\Seelen UI Service` task, etc.) are
-documented in [`docs/aevora-brand.md`](docs/aevora-brand.md#3-user-visible-branding-vs-compatibility-identifiers).
+The upstream root package and src/Cargo.toml declare AGPL-3.0-or-later at f3b80ed.
+Other Rust workspace manifests had no independent SPDX grant and now refer to the
+original LICENSE text without expanding rights. The npm library declaration takes
+precedence for that package. Check the combined distribution under version 3 before
+publication. See [AGPL section 14](https://www.gnu.org/licenses/agpl-3.0.en.html#section14).
 
-## 2. Bundled Third-Party Binary
+## 2. Historical binary
 
-| Component                                 | Location                                                   | Copyright                | License                                                                                       |
-| ----------------------------------------- | ---------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
-| `qrc2lrc.exe` (QQ Music QRC → LRC helper) | `src/static/fliex/qrc2lrc.exe`, bundled at `static/fliex/` | Copyright © 2026 jkbhuan | **MIT** — full text at [`src/static/fliex/qrc2lrc-LICENSE`](src/static/fliex/qrc2lrc-LICENSE) |
-
-The license text is bundled alongside the binary under `static/fliex/qrc2lrc-LICENSE`. The corresponding source
-repository for this third-party helper was not vendored in this repository; confirm its availability before
-redistributing the helper in a context that requires source distribution.
+The former helper qrc2lrc.exe (SHA-256
+1c9ba7ff3e601f62c34ea2de937f3c457e56194f20b64ca719f2e68484e368c5) reports
+github.com/jkbhuan/qrc2lrc v1.0.0 via Go build metadata. The [module index](https://pkg.go.dev/github.com/jkbhuan/qrc2lrc@v1.0.0)
+lists MIT. Embedded metadata alone does not authenticate the executable. Distribution is
+suspended pending provenance and distribution review. The original copyright and MIT
+notice remain in src/static/fliex/qrc2lrc-LICENSE. Local plain LRC remains supported.
 
 ## 3. Runtime and Build Stack
 

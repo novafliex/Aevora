@@ -11,7 +11,6 @@ use crate::{
     resources::icon_extractor::{
         request_icon_extraction_from_file, request_icon_extraction_from_umid,
     },
-    utils,
     widgets::{
         permissions::{WidgetPerm, request_widget_permission},
         popups::shortcut_registering::{abort_shortcut_registering, begin_shortcut_registering},
@@ -73,7 +72,11 @@ impl crate::tauri_handlers::Handlers {
     }
 
     pub fn get_user_envs() -> HashMap<String, String> {
-        std::env::vars().collect::<HashMap<String, String>>()
+        // Retain the compatibility command, but never expose arbitrary secrets inherited by the host.
+        ["USERNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot"]
+            .into_iter()
+            .filter_map(|key| std::env::var(key).ok().map(|value| (key.to_owned(), value)))
+            .collect()
     }
 
     pub fn set_auto_start(enabled: bool) -> Result<()> {
@@ -96,17 +99,11 @@ impl crate::tauri_handlers::Handlers {
     }
 
     pub async fn check_for_updates() -> Result<bool> {
-        Ok(utils::updater::check_for_updates().await?.is_some())
+        Ok(false)
     }
 
     pub async fn install_last_available_update() -> Result<()> {
-        let update = utils::updater::check_for_updates()
-            .await?
-            .ok_or("There is no update available")?;
-        utils::updater::trace_update_intallation(update).await?;
-        get_app_handle().restart();
-        #[allow(unreachable_code)]
-        Ok(())
+        Err("Aevora has no signed update channel. Install a verified package manually.".into())
     }
 
     /// Resolves when the user finishes: the shortcut, or `None` if cancelled, no keys were

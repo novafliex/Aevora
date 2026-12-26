@@ -16,14 +16,6 @@ and a local-only build mode (`fliex-local`) that disables upstream telemetry,
 cloud backup, account login, Discord RPC, official update checks and official
 resource-store downloads.
 
-Some internal identifiers are intentionally kept for compatibility with
-existing installations and resources, including the application identifier
-`com.seelen.seelen-ui`, binary names `seelen-ui.exe`, `slu.exe` and
-`slu-service.exe`, resource namespaces such as `@seelen/*`, the `seelen-ui.uri`
-deep-link scheme, and the scheduled task `\Seelen\Seelen UI Service`. Their
-presence does not imply affiliation with or endorsement by the upstream
-project.
-
-Third-party components are listed in THIRD_PARTY_NOTICES.md. The original
-upstream license text is in LICENSE. The Aevora widget library is also
-available under AGPL-3.0-or-later.
+The @seelen/* resource namespace, @seelen-ui/lib package name and serialized
+command and event names remain for compatibility. See THIRD_PARTY_NOTICES.md.
+The npm widget library retains its upstream AGPL-3.0-only declaration.

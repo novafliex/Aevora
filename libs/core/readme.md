@@ -28,7 +28,7 @@ Contributions are welcome! Please read the repository [contributing guidelines](
 
 ## License
 
-Aevora is licensed under **AGPL-3.0-or-later**. Root [`LICENSE`](../../LICENSE) retains the upstream AGPL-3.0 text; see
+This npm package retains the upstream **AGPL-3.0-only** declaration. Root [`LICENSE`](../../LICENSE) retains the upstream AGPL-3.0 text; see
 [`NOTICE`](../../NOTICE) and [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) for attribution and third-party
 notices.
 

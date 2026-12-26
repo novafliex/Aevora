@@ -5,20 +5,20 @@ description = "Aevora Background (independently maintained derivative of Seelen 
 authors = ["eythaann", "Fliex"]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/novafliex/Aevora"
-default-run = "seelen-ui"
+default-run = "aevora"
 edition = "2024"
 rust-version = "1.97"
 
 [[bin]]
-name = "seelen-ui"
+name = "aevora"
 path = "background/main.rs"
 
 [[bin]]
-name = "slu"
+name = "aevora-cli"
 path = "slu/main.rs"
 
 [[bin]]
-name = "slu-service"
+name = "aevora-service"
 path = "service/main.rs"
 
 [build-dependencies]
@@ -31,7 +31,6 @@ slu-utils = { workspace = true }
 positioning = { workspace = true }
 tauri = { workspace = true, features = ["devtools", "protocol-asset"] }
 tauri-plugin-dialog = { workspace = true }
-tauri-plugin-updater = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
@@ -197,6 +196,7 @@ windows = { workspace = true, features = [
 ] }
 
 [features]
+default = ["fliex-local"]
 fliex-local = []
 # this feature is used for production builds or when `devPath` points to the filesystem and the built-in dev server is disabled.
 # If you use cargo directly instead of tauri's cli you can use this feature flag to switch between tauri's `dev` and `build` modes.

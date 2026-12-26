@@ -1,6 +1,6 @@
 use std::{fs::create_dir, path::PathBuf};
 
-use slu_utils::{checksums::CheckSums, signature::sign_minisign};
+use slu_utils::checksums::CheckSums;
 
 fn main() {
     let _ = create_dir("gen");
@@ -25,18 +25,11 @@ fn main() {
         }
     }
 
-    if cfg!(feature = "fliex-local") {
-        std::fs::copy(&sums_path, PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("manifest")) .unwrap();
-        std::fs::write(sums_path.with_extension("sig"), "Local build: manifest embedded in executable").unwrap();
-    } else if !cfg!(debug_assertions) {
-        sign_sha256sums(&sums_path);
-    } else {
-        std::fs::write(
-            sums_path.with_extension("sig"),
-            "NOT SIGNED NEEDED FOR DEBUG",
-        )
-        .unwrap();
-    }
+    std::fs::copy(
+        &sums_path,
+        PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("manifest"),
+    )
+    .unwrap();
 
     tauri_build::build();
 }
@@ -67,17 +60,4 @@ where
             cb(path);
         }
     }
-}
-
-fn sign_sha256sums(path: &PathBuf) {
-    let key_base64 =
-        std::env::var("TAURI_SIGNING_PRIVATE_KEY").expect("TAURI_SIGNING_PRIVATE_KEY missing");
-    let password = std::env::var("TAURI_SIGNING_PRIVATE_KEY_PASSWORD")
-        .expect("TAURI_SIGNING_PRIVATE_KEY_PASSWORD missing");
-
-    let data = std::fs::read(path).expect("Failed to read SHA256SUMS file");
-    let signature = sign_minisign(&data, &key_base64, password).expect("Failed to sign data");
-
-    let sig_path = path.with_extension("sig");
-    std::fs::write(&sig_path, signature).expect("Failed to write signature");
 }

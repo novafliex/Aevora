@@ -53,7 +53,6 @@ define_app_errors!(
     Base64Decode(base64::DecodeError);
     WideStringNull(widestring::error::MissingNulTerminator);
     Reqwest(reqwest::Error);
-    Updater(tauri_plugin_updater::Error);
     #[cfg(windows)]
     WinScreenshot(win_screenshot::capture::WSError);
     TryFromSliceError(std::array::TryFromSliceError);
@@ -92,13 +91,13 @@ impl std::fmt::Debug for AppError {
                 }
 
                 // 2) skip trace of other modules/libraries specially tracing of tao and tauri libs
-                if !name.starts_with("seelen_ui") {
+                if !name.starts_with("aevora") {
                     index += 1;
                     continue;
                 }
 
                 // 3) skip convertion of erros to AppError
-                if name.starts_with("seelen_ui::error::impl") && name.ends_with("from") {
+                if name.starts_with("aevora::error::impl") && name.ends_with("from") {
                     index += 1;
                     continue;
                 }
