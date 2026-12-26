@@ -482,3 +482,15 @@
 - **已知高水位**：同日 13:20 在多次打开/关闭设置后测得共享 renderer Private 曾升至 191.2 MB（关闭设置约 40s 后回落到 126.7 MB，总 Private 约 443 MB），仍高于冷启动 58.5 MB；共享 renderer  + 设置页 React 堆的内存归还问题尚未彻底解决（设置关闭后 V8 堆不立即归还 OS），列为后续性能优化项。
 - **当前状态**：桌面启用组件仅 停靠栏、精美工具栏、FLIEX clock、Aevora Workspaces；便签/月历/待办清单/性能监视保留在组件库可随时开启；`aevora-appearance.json` 为 `glassOpacity:100`；设置窗口关闭。
 - **仓库**：更改 `loader.rs`、`GlassSection.tsx` 与本审计节提交并推送（`perf: slow desktop widget liveness probes and refresh baseline`）。
+
+## 28. 新增“专注计时”组件与产品组件库完善（2026-12-26 15:45–16:00）
+
+- **新增桌面组件“专注计时” `@local/aevora-focus`**（源码 `fliex/desktop-widget-source/focus/`，构建产物 `fliex/desktop-widgets/aevora-focus/`，已复制到 `%APPDATA%\com.seelen.seelen-ui\widgets\aevora-focus`，组件库未启用状态）：
+  - 番茄工作法：`专注 25` / `休息 5` 模式切换、开始/暂停/继续/重置、大号倒计时 `25:00`、状态（专注/专注中/休息/休息中）、底部“今日完成 N 个专注”；专注完成自动切换到休息并累计完成数，休息完成切换回专注；
+  - 仅在计时运行期间以 250ms 间隔更新（基于 `endAt` 时间戳防漂移），暂停/重置/完成后清除定时器，无后台常驻定时器、无网络；
+  - `focus.json`（`{mode, sessions}`）通过组件数据目录 `data/local-aevora-focus/` 的 `ReadFile/WriteFile` 持久化模式与完成数；运行中状态不跨重启保存；
+  - 玻璃卡片沿用 `--aevora-glass`、统一 20px 圆角与高光边；图标 `LuTimer`（组件库中不与其他组件重复）；
+  - 默认位置逻辑 `left=availLeft+900, top=470`（264×186），位于性能监视槽位下方、避开 Dock 窗口（最初 top=480 实测窗口 `[1485,792,1921,1099]` 与 Dock 窗口顶部 8px 重叠风险，已上调 10 逻辑像素至 470 后重新构建）。
+- **真实交互实测**：桌面空闲时临时启用该组件，重启后窗口正常显示 `25:00`、`专注 25 / 休息 5`、`开始 / 重置`、`今日完成 0 个专注`（`backup/v3/focus-initial.png`）；真实点击“开始”后 2.4s 抓取显示 `24:58`、右上状态 `专注中`、按钮变为 `暂停`（`backup/v3/focus-running.png`）；随后点击暂停并恢复组件库未启用状态，重启后桌面仅保留停靠栏、精美工具栏、FLIEX clock、Aevora Workspaces。
+- **Aevora 自有可选组件库现状**：便签（BiSolidNote）、月历（LuCalendarDays）、待办清单（LuListTodo）、性能监视（LuActivity）、专注计时（LuTimer），均可按需开启、支持 `--aevora-glass` 玻璃透明度、由桌面可视化编辑模式统一管理布局持久化；当前全部保持未启用（尊重用户精简桌面设置）。
+- **仓库**：本轮无 Rust/UI 主程序改动，`runtime/seelen-ui.exe` 仍为构建 23（`61AB1289…E118`）；组件源码/构建产物与本审计节提交。
