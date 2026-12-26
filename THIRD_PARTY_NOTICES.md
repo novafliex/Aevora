@@ -38,7 +38,7 @@ notice remain in src/static/fliex/qrc2lrc-LICENSE. Local plain LRC remains suppo
 
 | Component                       | Provider / version                                                                                           | License / nature                       | Distribution note                                                                                                                                          |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tauri 2                         | `tauri` 2.12.0, `tauri-build` 2.7.0, plugins (`dialog`, `updater`) — <https://github.com/tauri-apps/tauri>   | Apache-2.0 OR MIT                      | Statically linked into Rust binaries. The updater plugin is compiled for compatibility, but `fliex-local` builds do not check or install official updates. |
+| Tauri 2                         | `tauri` 2.12.0, `tauri-build` 2.7.0, dialog plugin — <https://github.com/tauri-apps/tauri>   | Apache-2.0 OR MIT                      | Statically linked into Rust binaries. The upstream updater plugin has been removed. |
 | `tao` (patched fork)            | <https://github.com/eythaann/tao>, branch `dev`, locked in `Cargo.lock`                                      | Apache-2.0 OR MIT (see crate metadata) | Selected via `[patch.crates-io]` in `Cargo.toml`.                                                                                                          |
 | `win-hotkeys`                   | <https://github.com/Seelen-Inc/windows-keyboard-hook.git>, locked in `Cargo.lock`                            | MIT (per upstream project)             | Direct Git dependency.                                                                                                                                     |
 | Microsoft Edge WebView2 Runtime | Microsoft                                                                                                    | Microsoft proprietary license          | Not redistributed in this repository; required on the target system.                                                                                       |
@@ -52,8 +52,8 @@ notice remain in src/static/fliex/qrc2lrc-LICENSE. Local plain LRC remains suppo
 
 Locked dependency inventory (verified from `Cargo.lock` in this repository):
 
-- **796** `[[package]]` entries, **705** unique crate names.
-- Registry sources: 786; Git sources: 3 entries from 2 repositories (`eythaann/tao`,
+- **787** `[[package]]` entries, **696** unique crate names.
+- Registry sources: 777; Git sources: 3 entries from 2 repositories (`eythaann/tao`,
   `Seelen-Inc/windows-keyboard-hook`); workspace members: 7 (`seelen-ui`, `seelen-core`, `slu-ipc`, `slu-utils`,
   `slu-macros`, `positioning`, `sluhk`).
 - Common registry licenses include `MIT OR Apache-2.0`, `MIT`, `Apache-2.0 OR MIT`, `Apache-2.0`, `Unicode-3.0`,
@@ -72,7 +72,7 @@ do not treat this summary as a full legal clearance.
 `node_modules/` is not committed and is not included in the installer. It is used for building, type-checking, testing
 and bundling the frontend. `package-lock.json` contains 540 package entries (including nested/duplicate packages and the
 workspace link); two entries have no `license` metadata in the lockfile (`node_modules/format`, and the workspace
-symlink entry `node_modules/@seelen-ui/lib`), while the workspace package itself is licensed under AGPL-3.0-or-later.
+symlink entry `node_modules/@seelen-ui/lib`), while the workspace package retains AGPL-3.0-only.
 The remaining entries are predominantly:
 
 |  Count | Declared license in lockfile                                                                                  |
@@ -83,7 +83,7 @@ The remaining entries are predominantly:
 |     12 | MPL-2.0                                                                                                       |
 |      6 | Apache-2.0                                                                                                    |
 |      2 | BSD-3-Clause                                                                                                  |
-| 1 each | `AGPL-3.0-or-later` (workspace package), `MIT OR Apache-2.0`, `Python-2.0`, `(MPL-2.0 OR Apache-2.0)`, `0BSD` |
+| 1 each | `AGPL-3.0-only` (workspace package), `MIT OR Apache-2.0`, `Python-2.0`, `(MPL-2.0 OR Apache-2.0)`, `0BSD` |
 
 Runtime code from some packages is bundled into the built frontend (`dist/`), including Preact/React compat, React
 Router, `@preact/signals`, Ant Design, `@dnd-kit/*`, `dompurify` (MPL-2.0 OR Apache-2.0), `framer-motion`, `i18next`,

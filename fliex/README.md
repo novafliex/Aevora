@@ -15,18 +15,18 @@ Builds the Aevora frontend and Rust release binaries with `custom-protocol,fliex
 .\fliex\build.ps1 -SkipUi
 ```
 
-- Outputs: `target/release/{seelen-ui.exe,slu.exe,slu-service.exe,sluhk.dll,SHA256SUMS,SHA256SUMS.sig}` and
+- Outputs: `target/release/{aevora.exe,aevora-cli.exe,aevora-service.exe,aevora_hook.dll,SHA256SUMS}` and
   `target/release/static/`.
 - Build log: `target/aevora-build.log`.
 - Rust toolchain lookup: uses `AEVORA_RUST_TOOLCHAIN` if set, otherwise a sibling `../toolchain/rust-toolchain`
   workspace toolchain when present, otherwise `cargo.exe` from `PATH`.
-- Release artifacts omit debug symbols. The NSIS hook includes `seelen_ui.pdb` only when compiled with
+- Release artifacts omit debug symbols. The NSIS hook includes `aevora.pdb` only when compiled with
   `AEVORA_INCLUDE_DEBUG_SYMBOLS`.
 
 ## `deploy.ps1`
 
-Maintainer deployment helper for a workspace layout with sibling `runtime/` and `backup/` directories. It **requires an
-elevated PowerShell** and will stop/restart the `\Seelen\Seelen UI Service` scheduled task. It backs up the current task
+Maintainer deployment helper for a workspace layout with sibling `runtime-independent/` and `backup/` directories. It **requires an
+elevated PowerShell** and will stop/restart the `\Aevora\Aevora Service` scheduled task. It backs up the current task
 definition and runtime files under `backup/deploy-backup-*`, stages new files, and rolls back on failure.
 
 ```powershell
@@ -34,8 +34,7 @@ definition and runtime files under `backup/deploy-backup-*`, stages new files, a
 .\fliex\deploy.ps1
 ```
 
-It deliberately keeps the upstream task/service identifiers (`\Seelen\Seelen UI Service`, `slu-service.exe`) for
-compatibility. Do not run it on a machine where you need to preserve a separate Seelen UI installation.
+This helper is restricted to the independent supervisor and its own runtime directory.
 
 ## `sample.ps1`
 
@@ -62,7 +61,7 @@ node fliex/desktop-widget-source/focus/build.mjs
 ```
 
 Each script updates `src/static/widgets/aevora-<name>/`. To use a widget in a running personal profile before an
-installer is built, copy that directory to `%APPDATA%\com.seelen.seelen-ui\widgets\aevora-<name>\` and enable it in
+installer is built, copy that directory to `%APPDATA%\com.novafliex.aevora\widgets\aevora-<name>\` and enable it in
 Settings → Components. Do not commit user profiles or personal widget data.
 
 ## Packaging Notes

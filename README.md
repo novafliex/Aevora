@@ -58,30 +58,16 @@ copyright notices and third-party attributions.
 - **Added / changed by Aevora:** settings center redesign, glass opacity, native desktop menu and visual edit mode,
   wallpaper backup/restore, optional desktop widgets, local-only build gates, Dock and media fixes, documentation and
   packaging cleanup.
-- **Kept for compatibility:** application identifier `com.seelen.seelen-ui`, binaries `seelen-ui.exe`, `slu.exe`,
-  `slu-service.exe`, `sluhk.dll`, resource namespaces such as `@seelen/*`, deep-link scheme `seelen-ui.uri`, and the
-  startup task `\Seelen\Seelen UI Service`.
 
-Because these identifiers are shared, **do not install or run Aevora alongside Seelen UI or another derivative**. Back
-up your configuration before installing, upgrading or uninstalling. See [`docs/aevora-brand.md`](docs/aevora-brand.md)
-for the full identifier and attribution details.
+## Independent build status
 
-## Install & Use
-
-1. Download the Windows x64 installer from [GitHub Releases](https://github.com/novafliex/Aevora/releases) and verify
-   its SHA-256 against the release notes.
-2. Run the installer as administrator. It installs per-machine under `Fliex\Aevora` and registers the startup task
-   `\Seelen\Seelen UI Service`. The current public installer is unsigned.
-3. Aevora starts on the native Windows desktop with a notification-area icon. Right-click the tray icon to switch to
-   **Aevora desktop**, open **Settings**, or **Quit**. The `slu` CLI can also open settings or switch desktops, e.g.
-   `slu settings` and `slu desktop aevora`.
-4. Open **Settings → Components** to enable Notes, Calendar, Todo, Performance Monitor or Focus Timer. Right-click the
-   desktop for the Aevora menu and **Edit desktop** for the visual layout editor.
-5. Uninstall from Windows Settings → Apps. Back up `%APPDATA%\com.seelen.seelen-ui` first if you want to keep widgets,
-   themes or layout overrides.
-
-**Requirements:** Windows 10/11 x64, Microsoft Edge WebView2 Runtime, and the permissions needed for the per-machine
-startup task.
+Unsigned internal test build. Older public installers can still share Seelen UI identifiers.
+The installation directory is Fliex\Aevora Desktop. The supervisor uses \Aevora\Aevora Service.
+Exit legacy Aevora and Seelen UI before launching. Windows remains the default desktop.
+Use the tray menu, `aevora://settings`, `aevora-cli settings`, `aevora-cli desktop aevora` or
+`aevora-cli desktop windows`. Uninstall retains profiles. Plan optional migration **before first launch**.
+See [phase gates and migration](docs/roadmap.md). No automatic import or replacement of existing data.
+Resource keys, JS package names and serialized events remain compatible.
 
 ## Build from Source
 
@@ -100,8 +86,8 @@ npm ci
 .\fliex\build.ps1
 ```
 
-`fliex/build.ps1` builds the frontend bundles, custom Svelte bundles, then compiles `seelen-ui.exe`, `slu.exe`,
-`slu-service.exe` and `sluhk.dll` in release mode with `--features custom-protocol,fliex-local --locked`. Outputs are
+`fliex/build.ps1` builds the frontend bundles, custom Svelte bundles, then compiles `aevora.exe`, `aevora-cli.exe`,
+`aevora-service.exe` and `aevora_hook.dll` in release mode with `--features custom-protocol,fliex-local --locked`. Outputs are
 written to `target/release/`; the build log defaults to `target/aevora-build.log`.
 
 Useful variants:
@@ -139,12 +125,12 @@ required. Maintainer build/deploy helper details are in [`fliex/README.md`](flie
   to `127.0.0.1`
 - **Frontend:** React/Preact, TypeScript, Svelte 5, Vite-free esbuild bundling, antd primitives, `@preact/signals`
 - **Packaging:** Cargo workspace, npm workspaces, Tauri NSIS installer, NSIS hooks
-- **Resources:** Seelen UI-compatible widget/theme/plugin YAML and `slu` CLI
+- **Resources:** Seelen UI-compatible widget/theme/plugin YAML and `aevora-cli` CLI
 
 ## Data, Privacy & Security
 
-- **Data directories:** `%APPDATA%\com.seelen.seelen-ui` (settings, themes, widgets, wallpapers, widget data),
-  `%LOCALAPPDATA%\com.seelen.seelen-ui` (cache, WebView2 profile, `logs\Aevora.log`), `%TEMP%\com.seelen.seelen-ui`.
+- **Data directories:** `%APPDATA%\com.novafliex.aevora` (settings, themes, widgets, wallpapers, widget data),
+  `%LOCALAPPDATA%\com.novafliex.aevora` (cache, WebView2 profile, `logs\Aevora.log`), `%TEMP%\com.novafliex.aevora`.
 - **Optional overrides:** `AEVORA_DATA_DIR`, `AEVORA_CACHE_DIR`, `AEVORA_TEMP_DIR` accept absolute paths different from
   the defaults. Existing profiles are not moved automatically.
 - **Aevora state files:** `aevora-appearance.json`, `aevora-desktop-edit.json`, `aevora-wallpaper.json`,

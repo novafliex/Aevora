@@ -53,26 +53,15 @@ Aevora 是**独立衍生项目**，不是 Seelen UI 官方发行版。项目保�
 - **上游基线：** Seelen UI 2.8.13（上游提交 `f3b80ed`）。
 - **Aevora 新增 / 修改：**
   设置中心重构、玻璃透明度、原生桌面右键菜单与可视化编辑、壁纸备份/恢复、可选桌面组件、本地构建门控、Dock/媒体修复、文档与打包清理。
-- **为兼容而保留：** 应用标识 `com.seelen.seelen-ui`、可执行文件
-  `seelen-ui.exe`、`slu.exe`、`slu-service.exe`、`sluhk.dll`、`@seelen/*` 资源命名空间、`seelen-ui.uri`
-  深链协议、启动任务 `\Seelen\Seelen UI Service`。
 
-由于这些标识与上游共用，**不要在同一台电脑上同时安装或运行 Aevora 与 Seelen UI
-或其他衍生版本**。安装、升级或卸载前请先备份配置。完整的标识、署名与迁移注意事项见
-[`docs/aevora-brand.md`](docs/aevora-brand.md)。
+## 独立版测试状态
 
-## 安装与使用
-
-1. 从 [GitHub Releases](https://github.com/novafliex/Aevora/releases) 下载 Windows x64 安装包，并对照版本说明校验
-   SHA-256。
-2. 以管理员权限运行安装程序。当前版本按机器安装到 `Fliex\Aevora`，并注册启动任务 `\Seelen\Seelen UI
-   Service`。公开安装包目前未签名。
-3. 启动后默认停留在原生 Windows 桌面并显示通知区域图标。右键托盘图标可切换到 **Aevora
-   桌面**、打开 **设置** 或 **退出**；也可使用 `slu` 命令行（如 `slu settings`、`slu desktop aevora`）。
-4. 打开 **设置 → 组件** 按需启用便签、月历、待办清单、性能监视或专注计时。右键桌面可打开 Aevora 菜单并进入“编辑桌面”。
-5. 可在 Windows 设置 → 应用中卸载。如需保留组件、主题或布局覆盖，请先备份 `%APPDATA%\com.seelen.seelen-ui`。
-
-**系统要求：** Windows 10/11 x64、Microsoft Edge WebView2 Runtime，以及创建按机器启动任务所需权限。
+当前分支为未签名的内部测试版。旧公开安装包仍可能使用 Seelen UI 的标识，不能用来验证本分支。
+新版本安装到 Fliex\Aevora Desktop，注册 \Aevora\Aevora Service 和 aevora://settings。
+桌面管理器不能同时运行。先退出旧版与上游，再启动独立版。默认保持 Windows 桌面。
+使用托盘菜单或 `aevora-cli settings`、`aevora-cli desktop aevora`、`aevora-cli desktop windows`。
+系统卸载保留配置。首次启动前按[路线图](docs/roadmap.md)完成可选迁移，新配置存在时不覆盖。
+资源键、JS 包名和序列化事件继续兼容。验收前请勿用于日常桌面。
 
 ## 从源码构建
 
@@ -92,7 +81,7 @@ npm ci
 ```
 
 `fliex/build.ps1` 会构建前端与自定义 Svelte 包，然后以 `--features custom-protocol,fliex-local --locked` 进行 Release
-编译，生成 `seelen-ui.exe`、`slu.exe`、`slu-service.exe` 与 `sluhk.dll`。产物位于 `target/release/`，构建日志默认写入
+编译，生成 `aevora.exe`、`aevora-cli.exe`、`aevora-service.exe` 与 `aevora_hook.dll`。产物位于 `target/release/`，构建日志默认写入
 `target/aevora-build.log`。
 
 常用变体：
@@ -130,13 +119,13 @@ node fliex/desktop-widget-source/focus/build.mjs
   HTTP 服务
 - **前端：** React/Preact、TypeScript、Svelte 5、esbuild 打包、antd 基础组件、`@preact/signals`
 - **打包：** Cargo workspace、npm workspaces、Tauri NSIS 安装器与 NSIS hooks
-- **资源：** 兼容 Seelen UI 的组件/主题/插件 YAML 与 `slu` CLI
+- **资源：** 兼容 Seelen UI 的组件/主题/插件 YAML 与 `aevora-cli` CLI
 
 ## 数据、隐私与安全
 
 - **数据目录：**
-  `%APPDATA%\com.seelen.seelen-ui`（设置、主题、组件、壁纸与组件数据）、`%LOCALAPPDATA%\com.seelen.seelen-ui`（缓存、WebView2
-  配置、`logs\Aevora.log`）、`%TEMP%\com.seelen.seelen-ui`。
+  `%APPDATA%\com.novafliex.aevora`（设置、主题、组件、壁纸与组件数据）、`%LOCALAPPDATA%\com.novafliex.aevora`（缓存、WebView2
+  配置、`logs\Aevora.log`）、`%TEMP%\com.novafliex.aevora`。
 - **可选路径覆盖：** `AEVORA_DATA_DIR`、`AEVORA_CACHE_DIR`、`AEVORA_TEMP_DIR`
   接受与默认值不同的绝对路径；不会自动移动已有配置。
 - **Aevora 状态文件：** 应用数据目录下的

@@ -9,9 +9,9 @@ and plugin model for compatibility.
 | Path                     | Responsibility                                                                                                                                                                              |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/background/`        | Rust background process: Tauri app setup, system modules, widgets, events/HTTP server, Windows integration, Aevora-specific modules (`aevora_*.rs`, `native_ui/`, `widgets/aevora_engine/`) |
-| `src/service/`           | Windows service/supervisor components (`slu-service`)                                                                                                                                       |
-| `src/slu/`               | CLI client (`slu`) for desktop switching, widgets, resources and settings                                                                                                                   |
-| `src/hook_dll/`          | Native taskbar hook DLL (`sluhk.dll`)                                                                                                                                                       |
+| `src/service/`           | Windows service/supervisor components (`aevora-service`)                                                                                                                                       |
+| `src/slu/`               | CLI client (`aevora-cli`) for desktop switching, widgets, resources and settings                                                                                                                   |
+| `src/hook_dll/`          | Native taskbar hook DLL (`aevora_hook.dll`)                                                                                                                                                       |
 | `src/ui/react/settings/` | Aevora settings center (React + Preact signals + antd primitives)                                                                                                                           |
 | `src/ui/svelte/`         | Widgets and panels (Dock/`weg`, toolbar, context menu, quick settings, network/bluetooth/media panels, window manager)                                                                      |
 | `src/static/`            | Bundled resources: themes, widgets (including optional `aevora-*` widgets), plugins, icons                                                                                                  |
@@ -35,7 +35,7 @@ and plugin model for compatibility.
   of the original wallpaper before the first change, and restores it (with a stable fallback path if the original is
   removed).
 - **Tray-resident desktop switcher** (`src/background/aevora_tray.rs`): starts on the native Windows desktop in tray
-  mode; the tray menu switches to the Aevora desktop (`slu desktop aevora`), opens settings, or exits.
+  mode; the tray menu switches to the Aevora desktop (`aevora-cli desktop aevora`), opens settings, or exits.
 - **Local build mode** (`fliex-local` cargo feature): see below.
 - **Optional desktop widgets**: `aevora-notes`, `aevora-calendar`, `aevora-todo`, `aevora-performance`, `aevora-focus`.
   Sources are in `fliex/desktop-widget-source/<name>/`; built bundles are committed to `src/static/widgets/aevora-*` so
@@ -50,7 +50,7 @@ and plugin model for compatibility.
 The release build enables the `custom-protocol,fliex-local` features. In this mode:
 
 - Telemetry startup (`src/background/telemetry.rs`), cloud backup sync (`backups/`), account login/callback
-  (`session/`), Discord RPC (`utils/discord.rs`), official update checks (`utils/updater.rs`) and official
+  (`session/`), Discord RPC (`utils/discord.rs`), and official
   resource-store URI downloads (`cli/uri/mod.rs`) return early / refuse to contact upstream services.
 - Static resources are verified against an embedded SHA-256 manifest; official minisign update signatures are not used.
   Logging defaults to `Info` to reduce overhead.
@@ -61,29 +61,28 @@ The release build enables the `custom-protocol,fliex-local` features. In this mo
 
 ## 4. Data & Compatibility
 
-Default paths (shared with Seelen UI for upgrade compatibility):
+Independent defaults:
 
 | Purpose                                            | Path                                                                            |
 | -------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Settings, themes, widgets, wallpapers, widget data | `%APPDATA%\com.seelen.seelen-ui`                                                |
-| Cache and WebView2 user data                       | `%LOCALAPPDATA%\com.seelen.seelen-ui`                                           |
-| Logs                                               | `%LOCALAPPDATA%\com.seelen.seelen-ui\logs` (`Aevora.log`, `Aevora Service.log`) |
-| Temporary files                                    | `%TEMP%\com.seelen.seelen-ui`                                                   |
-| Startup task                                       | `\Seelen\Seelen UI Service` (`slu-service.exe`)                                 |
+| Settings, themes, widgets, wallpapers, widget data | `%APPDATA%\com.novafliex.aevora`                                                |
+| Cache and WebView2 user data                       | `%LOCALAPPDATA%\com.novafliex.aevora`                                           |
+| Logs                                               | `%LOCALAPPDATA%\com.novafliex.aevora\logs` (`Aevora.log`, `Aevora Service.log`) |
+| Temporary files                                    | `%TEMP%\com.novafliex.aevora`                                                   |
+| Startup task                                       | `\Aevora\Aevora Service` (`aevora-service.exe`)                                 |
 
 Read-only opt-in path overrides accept absolute paths different from the defaults: `AEVORA_DATA_DIR`,
 `AEVORA_CACHE_DIR`, `AEVORA_TEMP_DIR`. They do not move existing profiles.
 
-Aevora-specific state files live in `%APPDATA%\com.seelen.seelen-ui`: `aevora-appearance.json`,
+Aevora-specific state files live in `%APPDATA%\com.novafliex.aevora`: `aevora-appearance.json`,
 `aevora-desktop-edit.json`, `aevora-wallpaper.json`, `aevora-layouts.json` (native layout engine). Optional widget state
 is stored through widget file commands in the app data `data` directory (`local-aevora-*`).
 
-> Because the Tauri identifier and task name are shared with Seelen UI, do not run both products together. See
-> [`docs/aevora-brand.md`](aevora-brand.md) for the compatibility identifier list and migration caveats.
+See [ADR 001](roadmap.md) for side-by-side installation, startup conflicts and profile recovery.
 
 ## 5. Widget Loading & Enablement
 
-- `ResourceManager` loads bundled widgets before user widgets so a user copy with the same ID overrides the bundled one
+- `ResourceManager` loads bundled widgets before user widgets. User overrides are limited to non-reserved IDs
   (`src/background/resources/mod.rs`).
 - Default enablement: widgets in `@seelen/*` that are not legacy loaders are enabled by default; optional
   `@local/aevora-*` widgets and other user/bundled resources are disabled until explicitly enabled. Explicit values in
@@ -99,8 +98,8 @@ is stored through widget file commands in the app data `data` directory (`local-
 2. `npm run build:ui -- --production` bundles the React/Svelte/vanilla frontends into `dist/`.
 3. `node build-custom.mjs` bundles custom Svelte builds (`weg`, `media-popup`, `context-menu`, `fancy-toolbar`) and
    syncs translations.
-4. `fliex/build.ps1` runs the UI build (unless `-SkipUi`), then `cargo build --release --locked` for `seelen-ui`, `slu`,
-   `slu-service` with `custom-protocol,fliex-local`, and `sluhk`.
+4. `fliex/build.ps1` runs the UI build (unless `-SkipUi`), then `cargo build --release --locked` for `aevora`, `aevora-cli`,
+   `aevora-service` with `custom-protocol,fliex-local`, and `sluhk`.
 5. `src/build.rs` writes `SHA256SUMS`/embedded manifest and stages `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` next to
    the release binaries for installer packaging.
 
@@ -110,12 +109,16 @@ for measured results and methodology.
 ## 7. Security Notes & Residual Risks
 
 - Installer is unsigned; verify release SHA-256 values.
-- Tauri `assetProtocol` is enabled with a broad scope (`$RESOURCE`, `$TEMP`, `$APPDATA`, `$LOCALDATA`, common image
-  extensions) because widgets/themes/wallpapers load user images from arbitrary paths. This is a deliberate
-  compatibility trade-off and should be narrowed in a future resource permission redesign.
-- Custom widgets/plugins execute code with the widget API. Only install trusted resources.
-- Application identifier and data directories are shared with upstream (see above).
-- No official auto-update channel is used; updates require installing a new signed/unsigned release manually.
+- The CSP limits scripts to local and blob modules. File assets cover app resources, data, cache and
+  selected image formats. Arbitrary raster paths remain a compatibility exception pending a scoped picker.
+- Only /events is served. The first token request binds a loopback port assigned by Windows. Webviews
+  authenticate with a per-window token and an exact permitted Origin. Teardown revokes the token.
+  The public ping, resource and Scalar endpoints are retired. No CORS grant is issued.
+- Settings-only mutations check the caller. Reserved system widget identities and internal loaders
+  cannot be shadowed by user sources. These checks do not constitute full third-party sandboxing.
+- The mouse hook is registered on demand for the Aevora desktop and released on return to Windows.
+- Updates are manual. The embedded file manifest verifies resources against the current executable.
+  It cannot establish publisher identity. GUI and installation gates are tracked in [the roadmap](roadmap.md).
 
 ## 8. Developer Documentation
 
