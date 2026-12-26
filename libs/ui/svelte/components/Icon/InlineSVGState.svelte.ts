@@ -1,13 +1,9 @@
+import { loadIcon } from "../../../icon-pack.ts";
 export const svgs = $state<Record<string, string>>({});
 
 export async function fetchSVG(src: string) {
   try {
-    const response = await fetch(src);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch SVG: ${response.statusText}`);
-    }
-    const svgText = await response.text();
-    svgs[src] = svgText;
+    if (!svgs[src]) svgs[src] = await loadIcon(src);
   } catch (e) {
     console.error(e);
   }
