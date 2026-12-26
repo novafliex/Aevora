@@ -1,21 +1,34 @@
-node_modules
+# Dependencies and build outputs
+node_modules/
+dist/
+dist-custom/
+target/
+gen/
+src/runtime/
+/fliex/desktop-widgets/
+/fliex/upstream-dist.zip/
+/prototypes/
+/release-local-*/
+/scripts/SBTemp/
 
-.vscode
+# Local environment and editor/OS files
 .env
-
-dist
-target
-gen
-src/runtime
-
-# Submission Files
-/scripts/SBTemp
-
-# rust-analyzer
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.pdb
+*.tmp
 rustc-ice-*.txt
 
-.codegraph
+# Local data, certificates and maintainer archives (never commit)
+.cert/
+/backup/
+
+# Local agent/tool state
+.claude/
 CLAUDE.md
 GEMINI.md
-.claude
-dist-custom
+.codegraph/
