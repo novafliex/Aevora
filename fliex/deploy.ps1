@@ -42,10 +42,10 @@ $stage = Join-Path $backupRoot "deploy-stage-$stamp"
 New-Item -ItemType Directory -Force -Path $backup, $stage, $runtime | Out-Null
 Export-ScheduledTask -TaskName $taskName -TaskPath $taskPath | Out-File -Encoding utf8 (Join-Path $backup 'Seelen-UI-Service-task.xml')
 
-$files = @('seelen-ui.exe', 'slu-service.exe', 'slu.exe', 'sluhk.dll', 'SHA256SUMS', 'SHA256SUMS.sig', 'LICENSE', 'THIRD_PARTY_NOTICES.md')
+$files = @('seelen-ui.exe', 'slu-service.exe', 'slu.exe', 'sluhk.dll', 'SHA256SUMS', 'SHA256SUMS.sig', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')
 foreach ($file in $files) {
     $candidates = @((Join-Path $compiled $file))
-    if ($file -in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) {
+    if ($file -in @('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md')) {
         $candidates = @((Join-Path $source $file), (Join-Path $compiled $file))
     }
     $src = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1

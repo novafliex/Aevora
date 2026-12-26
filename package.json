@@ -24,6 +24,14 @@
   "author": {
     "name": "Fliex"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/novafliex/Aevora.git"
+  },
+  "homepage": "https://github.com/novafliex/Aevora#readme",
+  "bugs": {
+    "url": "https://github.com/novafliex/Aevora/issues"
+  },
   "dependencies": {
     "@dnd-kit/abstract": "^0.5.0",
     "@dnd-kit/helpers": "^0.5.0",

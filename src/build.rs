@@ -16,6 +16,15 @@ fn main() {
     let sums_path = target_dir.join("SHA256SUMS");
     checksums.write(&sums_path).unwrap();
 
+    // Stage distribution notices next to the binaries so the NSIS hook can install them.
+    for notice in ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"] {
+        println!("cargo:rerun-if-changed=../{notice}");
+        let source = PathBuf::from("..").join(notice);
+        if source.is_file() {
+            std::fs::copy(&source, target_dir.join(notice)).unwrap();
+        }
+    }
+
     if cfg!(feature = "fliex-local") {
         std::fs::copy(&sums_path, PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("manifest")) .unwrap();
         std::fs::write(sums_path.with_extension("sig"), "Local build: manifest embedded in executable").unwrap();

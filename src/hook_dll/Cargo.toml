@@ -2,6 +2,8 @@
 name = "sluhk"
 version = "2.8.13"
 edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/novafliex/Aevora"
 
 [lib]
 crate-type = ["cdylib"]

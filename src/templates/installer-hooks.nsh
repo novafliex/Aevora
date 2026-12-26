@@ -19,6 +19,9 @@
   File /a "${__FILEDIR__}\..\..\sluhk.dll"
   File /a "${__FILEDIR__}\..\..\SHA256SUMS"
   File /a "${__FILEDIR__}\..\..\SHA256SUMS.sig"
+  File /a "${__FILEDIR__}\..\..\LICENSE"
+  File /a "${__FILEDIR__}\..\..\NOTICE"
+  File /a "${__FILEDIR__}\..\..\THIRD_PARTY_NOTICES.md"
 
   ; Evaluate at compile time so the release archive omits debug symbols.
   !ifdef AEVORA_INCLUDE_DEBUG_SYMBOLS
@@ -51,6 +54,9 @@
   Delete "$INSTDIR\SHA256SUMS"
   Delete "$INSTDIR\SHA256SUMS.sig"
   Delete "$INSTDIR\seelen_ui.pdb"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\NOTICE"
+  Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"
 
   ; Refresh file associations icons
   !insertmacro UPDATEFILEASSOC

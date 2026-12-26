@@ -32,12 +32,12 @@
   },
   "bundle": {
     "active": true,
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "publisher": "Fliex",
     "category": "Utility",
     "copyright": "Copyright © 2024 eythaann and Seelen UI contributors. Aevora modifications © 2026 Fliex.",
     "shortDescription": "Aevora — Redefine Your Desktop.",
-    "longDescription": "Aevora is an independently maintained derivative of Seelen UI, developed and maintained by Fliex. It introduces redesigned interfaces, enhanced desktop interactions, developer workspaces, and AI-oriented productivity features.",
+    "longDescription": "Aevora is an independently maintained derivative of Seelen UI, developed and maintained by Fliex. It provides a redesigned settings center, desktop widgets, visual desktop layout editing, a dynamic Dock, and local-only defaults that disable upstream telemetry, cloud sync, account login and official updates.",
     "licenseFile": "../LICENSE",
     "resources": {
       "static": "static"
