@@ -301,13 +301,11 @@ impl WebviewArgs {
     const BASE_ARGS: &[&str] = &[
         "--disable-features=translate,msWebOOUI,msPdfOOUI,BackForwardCache,InterestCohort,SharedArrayBuffer,CalculateNativeWinOcclusion,OptimizationHints,AutofillServerCommunication,PaintHolding",
         "--no-first-run",
-        "--disable-site-isolation-trials",
         "--disk-cache-size=0",
         "--disable-application-cache",
         "--media-cache-size=0",
         "--disable-extensions",
         "--disable-component-extensions-with-background-pages",
-        "--disable-ipc-flooding-protection",
         "--disable-breakpad",
         "--disable-crash-reporter",
         "--disable-background-networking",
@@ -435,6 +433,12 @@ mod tests {
     fn gpu_and_performance_flags_remain_compatible_with_their_profiles() {
         let gpu = WebviewArgs::create(true, false).to_string();
         let performance = WebviewArgs::create(false, false).to_string();
+        for flags in [&gpu, &performance] {
+            for unsafe_flag in ["disable-ipc-flooding-protection", "disable-site-isolation-trials",
+                "msSmartScreenProtection", "RendererAppContainer"] {
+                assert!(!flags.contains(unsafe_flag));
+            }
+        }
         assert!(gpu.contains("--enable-gpu"));
         assert!(!gpu.contains("--disable-gpu "));
         assert!(performance.contains("--disable-gpu"));

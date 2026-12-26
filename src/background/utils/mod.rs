@@ -43,12 +43,14 @@ pub fn atomic_write_file(path: &Path, content: &[u8]) -> Result<()> {
         ATOMIC_WRITE_COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
 
-    let mut file = File::create(&tmp_path)?;
-    file.write_all(content)?;
-    file.flush()?;
-    file.sync_all()?;
+    let mut file = File::create_new(&tmp_path)?;
+    let write = (|| -> std::io::Result<()> {
+        file.write_all(content)?;
+        file.flush()?;
+        file.sync_all()
+    })();
     drop(file); // must close before rename on Windows
-    if let Err(err) = std::fs::rename(&tmp_path, path) {
+    if let Err(err) = write.and_then(|_| std::fs::rename(&tmp_path, path)) {
         let _ = std::fs::remove_file(&tmp_path);
         return Err(err.into());
     }

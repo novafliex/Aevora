@@ -218,7 +218,7 @@ impl crate::tauri_handlers::Handlers {
                     if let Some(parent) = backup_file().parent() {
                         let _ = fs::create_dir_all(parent);
                     }
-                    fs::write(backup_file(), serde_json::to_vec_pretty(&backup)?)?;
+                    crate::utils::atomic_write_file(&backup_file(), &serde_json::to_vec_pretty(&backup)?)?;
                 }
             }
 
@@ -239,34 +239,29 @@ impl crate::tauri_handlers::Handlers {
         // fall back to the private copy and keep that copy alive as the new wallpaper file:
         // deleting a file that the desktop currently points to would leave it blank later.
         let original = PathBuf::from(&backup.path);
-        let (target, cleanup_copy): (PathBuf, Option<PathBuf>) = if original.is_file() {
-            (original, backup.copy_path.as_deref().map(PathBuf::from))
-        } else if let Some(copy) = backup
-            .copy_path
-            .as_deref()
-            .map(PathBuf::from)
+        let target = if original.is_file() {
+            original
+        } else if let Some(copy) = backup.copy_path.as_deref().map(PathBuf::from)
             .filter(|path| path.is_file())
         {
-            let extension = copy
-                .extension()
-                .and_then(|value| value.to_str())
-                .map(|value| value.to_ascii_lowercase())
-                .unwrap_or_else(|| "jpg".to_string());
-            let stable = SEELEN_COMMON
-                .app_data_dir()
-                .join("data")
-                .join(format!("aevora-wallpaper-restored.{extension}"));
-            if let Some(parent) = stable.parent() {
-                let _ = fs::create_dir_all(parent);
+            // Imported records are data, never authority to rename or delete a path.
+            let data = SEELEN_COMMON.app_data_dir().join("data");
+            if copy.parent() != Some(data.as_path())
+                || copy.file_stem().is_none_or(|s| s != "aevora-wallpaper-original")
+                || !copy.canonicalize()?.starts_with(data.canonicalize()?)
+            {
+                return Err("Wallpaper backup outside the active profile".into());
             }
-            match fs::rename(&copy, &stable) {
-                Ok(_) => (stable, None),
-                Err(_) => (copy, None), // keep the copy where it is
+            // The next backup can overwrite the original copy. Keep a separate stable file.
+            let ext = copy.extension().and_then(|s| s.to_str()).unwrap_or("");
+            if !matches!(ext, "jpg" | "jpeg" | "png" | "bmp" | "gif" | "webp") {
+                return Err("Unsupported wallpaper backup".into());
             }
+            let stable = data.join(format!("aevora-wallpaper-restored-{}.{ext}", uuid::Uuid::new_v4()));
+            fs::copy(copy, &stable)?;
+            stable
         } else {
-            return Err(
-                "Original wallpaper file is no longer available; the backup record was kept.".into()
-            );
+            return Err("Original wallpaper unavailable. Backup record retained.".into());
         };
         let target_str = target.to_string_lossy().to_string();
         Com::run_with_context(|| -> Result<()> {
@@ -280,9 +275,6 @@ impl crate::tauri_handlers::Handlers {
         })?;
         // The backup is only dropped once Windows accepted the restore.
         let _ = fs::remove_file(backup_file());
-        if let Some(copy_path) = cleanup_copy {
-            let _ = fs::remove_file(copy_path);
-        }
         Ok(())
     }
 }

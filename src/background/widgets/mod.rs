@@ -200,8 +200,14 @@ fn widget_data_dir(webview: &tauri::WebviewWindow) -> Result<PathBuf> {
         ResourceId::Remote(uuid) => uuid.to_string(),
     };
 
+    if !valid_data_component(&folder) {
+        return Err("Invalid widget directory".into());
+    }
     let path = data_dir.join(folder);
     std::fs::create_dir_all(&path)?;
+    if !path.canonicalize()?.starts_with(SEELEN_COMMON.app_data_dir().canonicalize()?.join("data")) {
+        return Err("Widget directory outside the active profile".into());
+    }
     Ok(path)
 }
 
@@ -226,11 +232,31 @@ pub fn notify_widget_statuses_change() {
     });
 }
 
+fn valid_data_component(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    !name.is_empty()
+        && !name.ends_with([' ', '.'])
+        && !name.contains([':', '\\', '/', '\0'])
+        && !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        && !["COM", "LPT"].iter().any(|prefix| {
+            stem.strip_prefix(prefix).is_some_and(|n| {
+                n.chars().count() == 1 && "0123456789¹²³".contains(n)
+            })
+        })
+}
+
+#[test]
+fn widget_files_reject_devices_and_streams() {
+    for name in ["", "..", "f.txt:secret", "C:foo", "CON.json", "lpt1", "COM¹", "NUL .txt", "a.", "a "] {
+        assert!(!valid_data_component(name), "{name}");
+    }
+    assert!(valid_data_component("待办.json"));
+}
+
 fn resolve_safe_path(base: &Path, filename: &str) -> Result<PathBuf> {
     let filename_path = PathBuf::from(filename);
-
-    if filename_path.is_absolute() {
-        return Err("Absolute paths are not allowed".into());
+    if !filename.split(['/', '\\']).all(valid_data_component) {
+        return Err("Invalid widget data path".into());
     }
 
     let joined = base.join(filename_path);

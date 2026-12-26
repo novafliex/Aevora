@@ -61,7 +61,7 @@ rust-i18n = { workspace = true }
 url = { workspace = true }
 urlencoding = { workspace = true }
 fern = { workspace = true }
-reqwest = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
 rand = { workspace = true }
 rustfft = { workspace = true }
 discord-rich-presence = { workspace = true }

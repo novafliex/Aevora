@@ -11,7 +11,7 @@ seelen_core::gen_tauri_wrappers!();
 pub fn register_invoke_handler(
     app_builder: tauri::Builder<tauri::Wry>,
 ) -> tauri::Builder<tauri::Wry> {
-    let dispatch = seelen_core::gen_tauri_invoke_handler!();
+    let dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = seelen_core::gen_tauri_invoke_handler!();
     app_builder.invoke_handler(move |invoke| {
         let command = invoke.message.command();
         if settings_only(command) {
