@@ -1,13 +1,37 @@
 {
   "$schemaVersion": 1,
-  "description": "Navigation/metadata manifest for the Seelen UI documentation viewer. Markdown files remain the source of truth for content; this file only describes structure, ordering and status. TOC/headings should be extracted from each file at build time, not duplicated here.",
+  "description": "Navigation/metadata manifest for the Aevora documentation viewer. Markdown files remain the source of truth for content; this file only describes structure, ordering and status. TOC/headings should be extracted from each file at build time, not duplicated here.",
   "categories": [
-    { "id": "resources", "title": "Resources — Shared Concepts", "order": 1 },
-    { "id": "resource-kinds", "title": "Resource Kinds", "order": 2 },
-    { "id": "themes", "title": "Themes", "order": 3 },
-    { "id": "widgets", "title": "Widgets", "order": 4 },
-    { "id": "plugins", "title": "Plugins", "order": 5 },
-    { "id": "reference", "title": "Reference", "order": 6 }
+    {
+      "id": "resources",
+      "title": "Resources — Shared Concepts",
+      "order": 1
+    },
+    {
+      "id": "resource-kinds",
+      "title": "Resource Kinds",
+      "order": 2
+    },
+    {
+      "id": "themes",
+      "title": "Themes",
+      "order": 3
+    },
+    {
+      "id": "widgets",
+      "title": "Widgets",
+      "order": 4
+    },
+    {
+      "id": "plugins",
+      "title": "Plugins",
+      "order": 5
+    },
+    {
+      "id": "reference",
+      "title": "Reference",
+      "order": 6
+    }
   ],
   "docs": [
     {
@@ -18,7 +42,9 @@
       "slug": "resource-guidelines",
       "category": "resources",
       "order": 1,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -29,7 +55,9 @@
       "slug": "resource-text",
       "category": "resources",
       "order": 2,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -40,18 +68,22 @@
       "slug": "supported-languages",
       "category": "resources",
       "order": 3,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
       "id": "design-system",
       "title": "Design System & Manifesto",
-      "description": "The Seelen UI design contract: flat, simple, light/dark-adaptive design built on shared tokens and data-skin standard components, kept minimal so themes can mod everything.",
+      "description": "The Aevora design contract: flat, simple, light/dark-adaptive design built on shared tokens and data-skin standard components, kept minimal so themes can mod everything.",
       "file": "design-system.md",
       "slug": "design-system",
       "category": "themes",
       "order": 1,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -62,7 +94,9 @@
       "slug": "theme-guidelines",
       "category": "themes",
       "order": 2,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -73,7 +107,9 @@
       "slug": "widget-guidelines",
       "category": "widgets",
       "order": 1,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -84,7 +120,9 @@
       "slug": "widget-js-api",
       "category": "widgets",
       "order": 2,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -95,7 +133,9 @@
       "slug": "plugin-guidelines",
       "category": "plugins",
       "order": 1,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -106,7 +146,9 @@
       "slug": "toolbar-plugins",
       "category": "plugins",
       "order": 2,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -117,7 +159,9 @@
       "slug": "dock-plugins",
       "category": "plugins",
       "order": 3,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     },
     {
@@ -128,7 +172,9 @@
       "slug": "wm-layouts",
       "category": "plugins",
       "order": 4,
-      "audience": ["dev"],
+      "audience": [
+        "dev"
+      ],
       "status": "published"
     }
   ]

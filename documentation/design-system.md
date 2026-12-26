@@ -1,6 +1,6 @@
-# Seelen UI — Design System & Manifesto
+# Aevora — Design System & Manifesto
 
-This document defines **how Seelen UI looks and why**.
+This document defines **how Aevora looks and why**.
 
 **Scope:**
 
@@ -46,11 +46,10 @@ This document defines **how Seelen UI looks and why**.
 3. **Standard components, defined once.** Buttons, inputs, selects, sliders, switches, checkboxes, radios and popovers
    are defined once in the default theme's shared styles and reused everywhere through `data-skin`. Do not create
    one-off variants.
-4. **Moddable first.** Users restyle Seelen UI through themes. The simpler and flatter our markup and CSS are, the
-   easier it is to theme. Low specificity, descriptive class names, no inline visual styles, no visuals baked into
-   components.
-5. **Consistency over novelty.** A new widget must look like it has always been part of Seelen UI. Reuse existing
-   tokens, skins and patterns instead of inventing new ones.
+4. **Moddable first.** Users restyle Aevora through themes. The simpler and flatter our markup and CSS are, the easier
+   it is to theme. Low specificity, descriptive class names, no inline visual styles, no visuals baked into components.
+5. **Consistency over novelty.** A new widget must look like it has always been part of Aevora. Reuse existing tokens,
+   skins and patterns instead of inventing new ones.
 
 > **This document wins over existing code.** Parts of the codebase still contain legacy patterns that are pending
 > migration (hardcoded spacing/radius, borders, other font weights…; the main ones are marked with "Existing code
@@ -304,7 +303,7 @@ Always with accent or status color variables; never to frame a box or separate c
 
 - Font: **always the inherited system font**. No other font families, including `monospace` for technical data (IPs,
   MACs, codes): the UI never shows content that needs vertical alignment of characters.
-- Sizes: Seelen UI is a desktop UI, not a document, so there is no fixed typographic scale. Recommended sizes:
+- Sizes: Aevora is a desktop UI, not a document, so there is no fixed typographic scale. Recommended sizes:
   - `1rem` — the base. It is the user's browser/system default, so never override the root font size.
   - `0.8rem` — menus and popovers (`.slu-std-popover` already sets it).
 
@@ -419,7 +418,7 @@ Mandatory for the default theme; the recommended practice for community themes:
 - Reuse standard components instead of re-styling raw controls.
 - Do not restyle global bare elements in `sharedStyles` (except `body` base colors, already defined).
 
-See [theme guidelines](./theme-guidelines) for the theme resource format itself.
+See [theme guidelines](./theme-guidelines.md) for the theme resource format itself.
 
 ---
 

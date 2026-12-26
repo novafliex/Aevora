@@ -48,16 +48,16 @@ function updateChangelog(version: string, forceUpdate = false): void {
     return;
   }
 
-  let content = fs.readFileSync("changelog.md", "utf-8");
+  let content = fs.readFileSync("CHANGELOG.md", "utf-8");
   content = content.replace("# Changelog", `# Changelog\n\n## [${version}]`);
-  fs.writeFileSync("changelog.md", content);
+  fs.writeFileSync("CHANGELOG.md", content);
   console.log(`✓ Changelog updated for version ${version}`);
 }
 
 function replaceChangelogVersion(oldVersion: string, newVersion: string): void {
-  let content = fs.readFileSync("changelog.md", "utf-8");
+  let content = fs.readFileSync("CHANGELOG.md", "utf-8");
   content = content.replace(`## [${oldVersion}]`, `## [${newVersion}]`);
-  fs.writeFileSync("changelog.md", content);
+  fs.writeFileSync("CHANGELOG.md", content);
   console.log(`✓ Changelog version updated from ${oldVersion} to ${newVersion}`);
 }
 

@@ -1,8 +1,8 @@
 # Toolbar Plugins — `@seelen/fancy-toolbar`
 
-This is one concrete example of the generic Plugin mechanism described in [plugin guidelines](./plugin-guidelines):
+This is one concrete example of the generic Plugin mechanism described in [plugin guidelines](./plugin-guidelines.md):
 `@seelen/fancy-toolbar` is the target widget, and this page documents **its** schema for `plugin`, and **its** rules for
-parsing and executing that data. None of this is special-cased in Seelen UI's core — the toolbar widget owns all of it.
+parsing and executing that data. None of this is special-cased in Aevora's core — the toolbar widget owns all of it.
 
 ---
 
@@ -187,8 +187,9 @@ sparklines, etc.) instead of composing `Icon()`/`Image()`/`Button()`/`Group()` e
 takes priority over `template` for the item's main content — `template` is ignored in that case. `tooltip`, `badge`, and
 the action scripts are unaffected and keep working exactly as described elsewhere on this page.
 
-Unlike the dock (see [Dock Plugins — §2](./dock-plugins#2-render)), toolbar items have no fixed size — width is normally
-intrinsic to content — so a `render`-based item needs an explicit width to give the canvas something to draw into:
+Unlike the dock (see [Dock Plugins — §2](./dock-plugins.md#2-render)), toolbar items have no fixed size — width is
+normally intrinsic to content — so a `render`-based item needs an explicit width to give the canvas something to draw
+into:
 
 - `canvasSize` (`number`, optional) — width in **pixels** of the canvas. If omitted, the item is drawn square (width =
   height).
@@ -198,7 +199,7 @@ intrinsic to content — so a `render`-based item needs an explicit width to giv
 The scope contract for `render` is otherwise identical to the dock's: it runs with the resolved `scopes`/`remoteData`
 plus `isDarkMode`, `systemTokens`/`themeTokens` (CSS custom-property color values as plain strings), and a `canvas`
 object (`{ getContext(contextId), width, height }`). See
-[Dock Plugins — §2.1](./dock-plugins#21-drawing-onto-the-canvas-default) for the full drawing API and an example that
+[Dock Plugins — §2.1](./dock-plugins.md#21-drawing-onto-the-canvas-default) for the full drawing API and an example that
 draws with `ctx.arc/lineTo/stroke/fill`.
 
 ```yaml

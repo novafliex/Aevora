@@ -1,9 +1,9 @@
 # Dock Plugins — `@seelen/weg`
 
-This is one concrete example of the generic Plugin mechanism described in [plugin guidelines](./plugin-guidelines):
+This is one concrete example of the generic Plugin mechanism described in [plugin guidelines](./plugin-guidelines.md):
 `@seelen/weg` (SeelenWeg, the dock/taskbar) is the target widget, and this page documents **its** schema for `plugin`,
-and **its** rules for parsing and executing that data. None of this is special-cased in Seelen UI's core — the dock
-widget owns all of it.
+and **its** rules for parsing and executing that data. None of this is special-cased in Aevora's core — the dock widget
+owns all of it.
 
 Note the distinction from pinned dock items: things like `AppOrFile` and `Separator` are the dock's **built-in,
 config-driven item kinds** — they are not plugins. A **dock plugin** is a separate, distinct kind of dock item: a
@@ -29,8 +29,8 @@ plugin:
 ```
 
 `scopes` follow the same names and shapes documented in
-[Toolbar Plugins — §2](./toolbar-plugins#2-scopes--what-data-gets-injected); the resolver is shared between the dock and
-the toolbar. Here `Notifications` injects `count` and `dndActive` into every script below.
+[Toolbar Plugins — §2](./toolbar-plugins.md#2-scopes--what-data-gets-injected); the resolver is shared between the dock
+and the toolbar. Here `Notifications` injects `count` and `dndActive` into every script below.
 
 ---
 
@@ -161,7 +161,7 @@ return 3;
 
 ### Loading it with the `slu` CLI
 
-While iterating, load the folder directly into a running Seelen UI instance — no bundling needed:
+While iterating, load the folder directly into a running Aevora instance — no bundling needed:
 
 ```bash
 slu resource load plugin ./MyPlugin
@@ -174,5 +174,5 @@ you're done, remove it with:
 slu resource unload plugin ./MyPlugin
 ```
 
-See [resource guidelines — §8](./resource-guidelines#8-loading-and-unloading-resources) for the full load/unload/bundle
-workflow shared by every resource kind.
+See [resource guidelines — §8](./resource-guidelines.md#8-loading-and-unloading-resources) for the full
+load/unload/bundle workflow shared by every resource kind.

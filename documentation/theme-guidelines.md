@@ -1,9 +1,9 @@
-# Seelen UI — Theme Guidelines
+# Aevora — Theme Guidelines
 
-Reference guide for creating themes. A theme customizes the look of Seelen UI widgets by providing CSS (or SCSS) styles
-and optional user-configurable CSS variables.
+Reference guide for creating themes. A theme customizes the look of Aevora widgets by providing CSS (or SCSS) styles and
+optional user-configurable CSS variables.
 
-Read [resource guidelines](./resource-guidelines) first for concepts shared across all resource kinds.
+Read [resource guidelines](./resource-guidelines.md) first for concepts shared across all resource kinds.
 
 ---
 
@@ -68,7 +68,7 @@ The `styles` map uses the widget's ID as the key. Each entry is a CSS or SCSS st
 that widget's webview.
 
 A widget ID follows the same format as any resource ID: `@creator/name` for local and community widgets, or a UUID for
-widgets downloaded from the marketplace.
+resources imported from remote bundles.
 
 ```yaml
 styles:
@@ -82,7 +82,7 @@ styles:
   "550e8400-e29b-41d4-a716-446655440000": !include styles/downloaded-widget.scss
 ```
 
-You can find a widget's ID in the Seelen UI settings panel, on the widget's detail page. You don't have to target every
+You can find a widget's ID in the Aevora settings panel, on the widget's detail page. You don't have to target every
 widget — include only the ones your theme actually reskins.
 
 ---
@@ -97,7 +97,7 @@ sharedStyles: !include shared/index.scss
 ```
 
 **Important convention:** shared styles must not override global bare elements like `body`, `button`, or `input`
-directly. Seelen UI widgets use **`data-skin` attributes** to opt into shared component styles. Only target those
+directly. Aevora widgets use **`data-skin` attributes** to opt into shared component styles. Only target those
 attributes in shared styles:
 
 ```css
@@ -140,8 +140,8 @@ The `sharedStyles` field is also the right place to define the performance-mode 
 
 ## 4. User-Configurable Settings (CSS Variables)
 
-The `settings` list lets you expose CSS variables that users can tweak from the Seelen UI settings panel without
-touching your files. Each entry defines one variable, the type of input to show, and a default value.
+The `settings` list lets you expose CSS variables that users can tweak from the Aevora settings panel without touching
+your files. Each entry defines one variable, the type of input to show, and a default value.
 
 Every variable name must start with `--` and follow CSS custom property naming rules (`--my-variable`,
 `--toolbar-height`, `--Color_1`, etc.).
@@ -347,8 +347,8 @@ settings:
 
 ## 5. System CSS Variables
 
-Seelen UI makes a set of CSS variables available in every widget. You can use these in your stylesheets without
-declaring them yourself.
+Aevora makes a set of CSS variables available in every widget. You can use these in your stylesheets without declaring
+them yourself.
 
 **Windows accent colors** — taken from the user's Windows accent color setting:
 
@@ -366,8 +366,8 @@ declaring them yourself.
 
 ## 6. Animations and Performance Mode
 
-When the user enables **extreme performance mode** in Seelen UI settings, all animations and transitions defined in
-themes are automatically forced off by the app. You don't need to do anything special — this is handled for you.
+When the user enables **extreme performance mode** in Aevora settings, all animations and transitions defined in themes
+are automatically forced off by the app. You don't need to do anything special — this is handled for you.
 
 ---
 
@@ -401,8 +401,8 @@ sharedStyles: !include shared/index.scss
 
 ## 8. Inspecting Widgets with DevTools
 
-Every Seelen UI widget is a webview, so you can inspect its HTML, CSS, and JavaScript exactly like a webpage. Click on
-any widget to focus it, then press **Ctrl + Shift + I** to open the browser DevTools for that widget.
+Every Aevora widget is a webview, so you can inspect its HTML, CSS, and JavaScript exactly like a webpage. Click on any
+widget to focus it, then press **Ctrl + Shift + I** to open the browser DevTools for that widget.
 
 From DevTools you can:
 

@@ -1,12 +1,12 @@
-# Seelen UI — Widget Guidelines
+# Aevora — Widget Guidelines
 
 Reference guide for creating widgets. A widget is a small web app — HTML, CSS, and JavaScript — that runs inside a
-Seelen UI window. It is essentially a Single Page Application (SPA): you can use any framework you like (React, Svelte,
+Aevora window. It is essentially a Single Page Application (SPA): you can use any framework you like (React, Svelte,
 Vue, vanilla JS, anything) or none at all.
 
-Seelen's own built-in widgets are mostly written in Svelte; the Settings panel is written in React.
+Aevora's own built-in widgets are mostly written in Svelte; the Settings panel is written in React.
 
-Read [resource guidelines](./resource-guidelines) first for concepts shared across all resource kinds.
+Read [resource guidelines](./resource-guidelines.md) first for concepts shared across all resource kinds.
 
 ---
 
@@ -36,11 +36,11 @@ Read [resource guidelines](./resource-guidelines) first for concepts shared acro
 ## 1. How a Widget is Loaded
 
 After you build and bundle your project you will have three output files: an HTML shell, a bundled JS file, and a
-bundled CSS file. These are referenced from `metadata.yml` using `!include` and loaded by Seelen UI into an isolated
+bundled CSS file. These are referenced from `metadata.yml` using `!include` and loaded by Aevora into an isolated
 webview window.
 
 This guide covers how your widget is declared and packaged. For the runtime JS API your widget code calls once it's
-actually running — `Widget.self.init()`/`.ready()`, `invoke`, `subscribe` — see [Widget JS API](./widget-js-api).
+actually running — `Widget.self.init()`/`.ready()`, `invoke`, `subscribe` — see [Widget JS API](./widget-js-api.md).
 
 ---
 
@@ -78,7 +78,7 @@ metadata:
     - clock
     - minimal
 
-# Icon shown in the Seelen UI settings panel.
+# Icon shown in the Aevora settings panel.
 # Must be a valid react-icons name (https://react-icons.github.io/react-icons/).
 icon: PiClockFill
 
@@ -129,22 +129,22 @@ another widget or plugin.
 
 The `instances` field controls how many copies of the widget can run at the same time:
 
-| Value              | Behavior                                                            |
-| ------------------ | ------------------------------------------------------------------- |
-| `Single`           | Only one instance allowed. Default.                                 |
-| `Multiple`         | The user can create as many instances as they want.                 |
-| `ReplicaByMonitor` | Seelen UI automatically creates one instance per connected monitor. |
+| Value              | Behavior                                                         |
+| ------------------ | ---------------------------------------------------------------- |
+| `Single`           | Only one instance allowed. Default.                              |
+| `Multiple`         | The user can create as many instances as they want.              |
+| `ReplicaByMonitor` | Aevora automatically creates one instance per connected monitor. |
 
 ---
 
 ## 5. User-Configurable Settings
 
-The `settings` list lets users configure your widget from the Seelen UI settings panel without editing any files. Each
+The `settings` list lets users configure your widget from the Aevora settings panel without editing any files. Each
 entry defines a control that reads and writes a value your widget can access at runtime.
 
 Every setting has a unique `key` that your widget code uses to read the stored value.
 
-> **Reserved keys:** `enabled` and `$instances` are reserved by Seelen UI and cannot be used as setting keys.
+> **Reserved keys:** `enabled` and `$instances` are reserved by Aevora and cannot be used as setting keys.
 
 ---
 
@@ -383,7 +383,7 @@ toolbar needs to render it. The toolbar discovers installed plugins at runtime a
 Your widget does not have to support plugins at all. But if you want to allow others to extend it, you can define a
 plugin schema, document what fields you expect in the plugin data, and load plugins targeting your widget ID at runtime.
 
-See [plugin guidelines](./plugin-guidelines) for how to create plugins.
+See [plugin guidelines](./plugin-guidelines.md) for how to create plugins.
 
 ---
 

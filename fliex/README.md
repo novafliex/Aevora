@@ -1,21 +1,74 @@
-﻿# FLIEX 本地性能版
+# Maintainer Build & Deploy Helpers
 
-Aevora 本地性能版基于 Seelen UI 2.8.13 独立衍生，保留上游 LICENSE 与版权声明。源码、构建材料、运行时和备份统一位于 `D:\Software\Aevora`。本地构建产物仅供本机验证，未经用户确认不要部署；不要公开上传配置、日志、截图、个人壁纸、凭据或上游 `.cert` 开发证书。
+This directory contains Aevora's optional desktop widget sources and maintainer-oriented Windows PowerShell scripts.
+These scripts are optional; the public build instructions are in the repository [README](../README.md).
 
-## 构建与部署
+## `build.ps1`
 
-在 `D:\Software\Aevora\source` 执行 `./fliex/build.ps1`：默认以 Idle 最低优先级构建前端与 `seelen-ui`、`slu`、`slu-service`、`sluhk`，启用 `custom-protocol,fliex-local`，日志写入 `D:\Software\Aevora\backup\release.log`；已有最新 `dist` 时可用 `-SkipUi` 仅重编译 Rust。工具链位于工作区 `toolchain/rust-toolchain`，不修改全局环境变量。产物在 `source/target/release/`；不具备官方签名，不接收官方更新。
+Builds the Aevora frontend and Rust release binaries with `custom-protocol,fliex-local`.
 
-`./fliex/deploy.ps1` 需要管理员权限，仅在用户确认后执行：会备份现有任务 XML 与运行文件到 `D:\Software\Aevora\backup\deploy-backup-*`，将运行文件部署到 `D:\Software\Aevora\runtime` 并把任务 `\Seelen\Seelen UI Service` 的 Action 指向该目录的 `slu-service.exe --startup`（暂不改变应用标识/数据目录），失败时自动回滚。最终打包使用 `fliex/tauri.package.conf.json` 关闭更新产物；验收与只读检查脚本见 `D:\Software\Aevora\tools\acceptance` 与 `docs/aevora-acceptance-plan.md`。
+```powershell
+# Prerequisites: npm ci has been run
+.\fliex\build.ps1
 
-## 操作
+# Reuse an existing dist/ and rebuild only Rust
+.\fliex\build.ps1 -SkipUi
+```
 
-右键状态栏图标，在状态栏显示子菜单切换仅桌面、智能、边缘和常显。仅常显预留工作区。右键音乐区域选择五项菜单中的播放器设置。点击封面唤起当前播放器，点击文字切换歌词。歌词使用原有 QQ 音乐本地缓存或用户导入的 LRC。无同步歌词时回退。音乐偏好和状态栏策略使用 WebView 本地存储，清除 WebView 用户数据会重置这些偏好。
+- Outputs: `target/release/{seelen-ui.exe,slu.exe,slu-service.exe,sluhk.dll,SHA256SUMS,SHA256SUMS.sig}` and
+  `target/release/static/`.
+- Build log: `target/aevora-build.log`.
+- Rust toolchain lookup: uses `AEVORA_RUST_TOOLCHAIN` if set, otherwise a sibling `../toolchain/rust-toolchain`
+  workspace toolchain when present, otherwise `cargo.exe` from `PATH`.
+- Release artifacts omit debug symbols. The NSIS hook includes `seelen_ui.pdb` only when compiled with
+  `AEVORA_INCLUDE_DEBUG_SYMBOLS`.
 
-## 资源管理
+## `deploy.ps1`
 
-使用系统媒体会话和原有窗口通知。进度插值仅在可见且播放时运行，Dock 按下一句歌词时间提前刷新。WTS 会话和电源广播控制休眠。文件夹变更通过 Windows 事件过滤并防抖，避免递归建立文件 ID 缓存。主配置、快捷键、规则、工具栏和 Dock 按文件原子替换，并对变更前的有效文件保留 last-good 副本。各文件独立保存，不保证跨文件事务。性能模式沿用原枚举 Disabled、Minimal、Extreme，分别对应高品质、智能均衡、极致节能。
+Maintainer deployment helper for a workspace layout with sibling `runtime/` and `backup/` directories. It **requires an
+elevated PowerShell** and will stop/restart the `\Seelen\Seelen UI Service` scheduled task. It backs up the current task
+definition and runtime files under `backup/deploy-backup-*`, stages new files, and rolls back on failure.
 
-## 回归
+```powershell
+# Run only if you intend to replace your local runtime installation
+.\fliex\deploy.ps1
+```
 
-运行 node --import ./src/ui/svelte/weg/appManagement/test-loader.mjs ./src/ui/svelte/weg/appManagement/appManagement.test.ts 和 node_modules/.bin/svelte-check.cmd。运行 sample.ps1 long 1800 15 记录至少半小时，使用新文件名避免追加历史结果。进程树包含服务及 WebView2。I/O 是进程总传输量，GPU 是整数引擎计数器采样，不等于物理磁盘吞吐或精确的 GPU 平均值。
+It deliberately keeps the upstream task/service identifiers (`\Seelen\Seelen UI Service`, `slu-service.exe`) for
+compatibility. Do not run it on a machine where you need to preserve a separate Seelen UI installation.
+
+## `sample.ps1`
+
+Samples the Aevora process tree (CPU, private/working-set memory, threads, I/O) to `target/aevora-<label>.csv` by
+default (or pass `-out <path>`):
+
+```powershell
+.\fliex\sample.ps1 -label idle -seconds 60 -step 5
+```
+
+GPU values come from Windows GPU performance counters and are sampled snapshots, not exact averages.
+
+## Optional Widget Sources
+
+`desktop-widget-source/<name>/` contains TypeScript sources and esbuild scripts for the five optional widgets. Build
+them directly into the bundled static resource directory:
+
+```powershell
+node fliex/desktop-widget-source/notes/build.mjs
+node fliex/desktop-widget-source/calendar/build.mjs
+node fliex/desktop-widget-source/todo/build.mjs
+node fliex/desktop-widget-source/performance/build.mjs
+node fliex/desktop-widget-source/focus/build.mjs
+```
+
+Each script updates `src/static/widgets/aevora-<name>/`. To use a widget in a running personal profile before an
+installer is built, copy that directory to `%APPDATA%\com.seelen.seelen-ui\widgets\aevora-<name>\` and enable it in
+Settings → Components. Do not commit user profiles or personal widget data.
+
+## Packaging Notes
+
+- Use `fliex/tauri.package.conf.json` with the Tauri bundler to disable updater artifacts and avoid rebuilding the UI
+  inside the bundler.
+- `src/build.rs` stages `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` next to release binaries; the installer hook
+  copies them into the installation directory. Keep these files present.
+- Public installers are unsigned. Do not reuse the upstream development certificate (removed from the current tree).

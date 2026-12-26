@@ -1,0 +1,29 @@
+Aevora
+Copyright (C) 2026 Fliex
+
+Aevora is an independently maintained derivative of Seelen UI 2.8.13.
+It is not affiliated with or endorsed by the Seelen UI project.
+
+Upstream project: Seelen UI
+Copyright (C) 2024 eythaann and Seelen UI contributors
+Source: https://github.com/eythaann/Seelen-UI
+License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
+
+Aevora retains the upstream Git history and the original LICENSE text. Aevora
+modifications include a redesigned settings center, optional desktop widgets,
+visual desktop layout editing, glass opacity controls, Dock and media fixes,
+and a local-only build mode (`fliex-local`) that disables upstream telemetry,
+cloud backup, account login, Discord RPC, official update checks and official
+resource-store downloads.
+
+Some internal identifiers are intentionally kept for compatibility with
+existing installations and resources, including the application identifier
+`com.seelen.seelen-ui`, binary names `seelen-ui.exe`, `slu.exe` and
+`slu-service.exe`, resource namespaces such as `@seelen/*`, the `seelen-ui.uri`
+deep-link scheme, and the scheduled task `\Seelen\Seelen UI Service`. Their
+presence does not imply affiliation with or endorsement by the upstream
+project.
+
+Third-party components are listed in THIRD_PARTY_NOTICES.md. The original
+upstream license text is in LICENSE. The Aevora widget library is also
+available under AGPL-3.0-or-later.
