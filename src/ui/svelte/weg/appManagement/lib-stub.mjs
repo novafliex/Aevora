@@ -10,8 +10,8 @@ export const SeelenCommand = {
   WegRevealHiddenWindows: "reveal",
   SendSystemTrayIconAction: "tray_action",
 };
-export async function invoke(command, args) {
+export function invoke(command, args) {
   calls.push({ command, args });
-  if (command === "reveal") return 0;
-  return [];
+  if (command === "reveal") return Promise.resolve(0);
+  return Promise.resolve([]);
 }

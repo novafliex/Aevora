@@ -1,4 +1,4 @@
-﻿import type { ContextMenu, ContextMenuItem } from "@seelen-ui/lib/types";
+﻿import type { ContextMenuItem } from "@seelen-ui/lib/types";
 
 export const menuViewportGap = 8;
 

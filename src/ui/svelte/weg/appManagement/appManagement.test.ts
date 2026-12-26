@@ -1,14 +1,20 @@
-// @ts-nocheck -- executed by node with a stubbed backend, see test-loader.mjs
 import assert from "node:assert";
 import { test } from "node:test";
 import { isSameAppItem, isWindowOfItem } from "./appIdentity.ts";
 import "./test-loader.mjs";
 const { LAUNCH_LOCK_MS, launchOrActivate } = await import("./launchOrActivate.ts");
-import type { UserAppWindow } from "@seelen-ui/lib/types";
+import type { SysTrayIcon, UserAppWindow } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
 // The real backend is replaced by the loader used to run this file (see test-loader.mjs).
-const { invoke, calls, reset } = await import("@seelen-ui/lib");
+const { calls, reset } = (await import("@seelen-ui/lib")) as unknown as {
+  calls: Array<{ command: string; args?: Record<string, unknown> }>;
+  reset: () => void;
+};
+
+function trays(...items: Array<Pick<SysTrayIcon, "sessionId" | "executablePath">>): SysTrayIcon[] {
+  return items as unknown as SysTrayIcon[];
+}
 
 const EXE = "C:\\Program Files\\Tencent\\Weixin\\Weixin.exe";
 
@@ -99,7 +105,7 @@ test("launch lock: a window that is already in front is activated, never minimiz
 test("cold shell start: a tray application is activated through its own icon without a new process", async () => {
   reset();
   const app = item({ id: "cold-tray", path: EXE });
-  const tray = [{ sessionId: "wechat-tray", executablePath: EXE }];
+  const tray = trays({ sessionId: "wechat-tray", executablePath: EXE });
   await launchOrActivate(app, [], tray);
   assert.equal(calls.filter((call) => call.command === "reveal").length, 1);
   assert.deepEqual(calls.find((call) => call.command === "tray_action")?.args, { id: "wechat-tray", action: "LeftClick" });
@@ -109,7 +115,10 @@ test("cold shell start: a tray application is activated through its own icon wit
 test("ambiguous tray icons are never guessed or launched as another instance", async () => {
   reset();
   const app = item({ id: "multiple-tray", path: EXE });
-  await launchOrActivate(app, [], [{ sessionId: "first", executablePath: EXE }, { sessionId: "second", executablePath: EXE }]);
+  await launchOrActivate(app, [], trays(
+    { sessionId: "first", executablePath: EXE },
+    { sessionId: "second", executablePath: EXE },
+  ));
   assert.equal(calls.filter((call) => call.command === "tray_action").length, 0);
   assert.equal(calls.filter((call) => call.command === "run").length, 0);
 });
@@ -117,7 +126,6 @@ test("ambiguous tray icons are never guessed or launched as another instance", a
 test("AppAdapter: a launcher shortcut is merged with the window of the real interface executable (UU Remote)", () => {
   const shortcut = item({ id: "uu", umid: "NetEase.uuyc", path: "C:\\StartMenu\\UU.lnk" });
   const startMenu = [{ path: "c:\\startmenu\\uu.lnk", umid: "NetEase.uuyc", target: "D:\\UU\\GameViewer.exe", display_name: "UU", toast_activator: null }];
-  const window = globalThis.window;
   const ui = ({ umid: null, process: { id: 7, path: "D:\\UU\\bin\\GameViewer.exe" } }) as never;
   assert.equal(isWindowOfItem(shortcut, ui, startMenu), true);
   // the alias is narrow: it does not merge unrelated applications

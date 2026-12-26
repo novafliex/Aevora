@@ -26,17 +26,15 @@ const DISABLED_KINDS: ResourceKind[] = [ResourceKind.SoundPack];
 
 export function ResourcesView() {
   return (
-    <>
-      <Routes>
-        <Route index Component={() => <KindSelector />} />
-        <Route path="theme" Component={ThemesView} />
-        <Route path="plugin" Component={PluginsView} />
-        <Route path="widget" Component={WidgetsView} />
-        <Route path="wallpaper" Component={AllWallpapersView} />
-        <Route path="iconpack" Component={IconPacksView} />
-        <Route path="soundpack" Component={SoundPacksView} />
-      </Routes>
-    </>
+    <Routes>
+      <Route index Component={() => <KindSelector />} />
+      <Route path="theme" Component={ThemesView} />
+      <Route path="plugin" Component={PluginsView} />
+      <Route path="widget" Component={WidgetsView} />
+      <Route path="wallpaper" Component={AllWallpapersView} />
+      <Route path="iconpack" Component={IconPacksView} />
+      <Route path="soundpack" Component={SoundPacksView} />
+    </Routes>
   );
 }
 

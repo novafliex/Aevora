@@ -1,6 +1,5 @@
 import { invoke, SeelenCommand } from "@seelen-ui/lib";
 import type {
-  Resource,
   ResourceId,
   ResourceKind,
   ResourceMetadata,
@@ -15,7 +14,7 @@ import { Button, Flex, Input, Popconfirm, Tooltip } from "antd";
 import type { ComponentChildren } from "preact";
 import { useTranslation } from "react-i18next";
 
-import { SettingsGroup, SettingsOption } from "../../components/SettingsBox/index.tsx";
+import { SettingsGroup } from "../../components/SettingsBox/index.tsx";
 import { EnvConfig } from "../shared/config/infra.ts";
 import cs from "./infra.module.css";
 import type { IconName } from "libs/ui/icons.ts";

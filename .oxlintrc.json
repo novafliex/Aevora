@@ -15,7 +15,8 @@
     "**/node_modules/**",
     "**/dist/**",
     "**/target/**",
-    "libs/core/vendor/**"
+    "libs/core/vendor/**",
+    "src/static/widgets/aevora-*/index.js"
   ],
   "rules": {
     "constructor-super": "error",

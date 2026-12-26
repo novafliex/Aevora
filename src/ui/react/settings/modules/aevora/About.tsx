@@ -37,8 +37,8 @@ export function About() {
         <SettingsOption
           label={label("说明", "Note")}
           description={label(
-            "Aevora 是独立维护的个人桌面工作台，基于 Seelen UI 的部分模块，保留上游署名与 AGPL 许可证。",
-            "Aevora is an independently maintained personal desktop workspace reusing parts of Seelen UI; upstream attribution and the AGPL license are preserved.",
+            "Aevora 是独立维护的 Windows 桌面项目，基于 Seelen UI 2.8.13 衍生；保留上游署名、历史与 AGPL 许可证。",
+            "Aevora is an independently maintained Windows desktop project derived from Seelen UI 2.8.13; upstream attribution, history and the AGPL license are preserved.",
           )}
         />
       </SettingsSubGroup>

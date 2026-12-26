@@ -61,7 +61,7 @@ function formatTime(seconds: number): string {
 }
 
 let saveTimer: number | undefined;
-async function saveState(): Promise<void> {
+function saveState(): void {
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     void (invoke(SeelenCommand.WriteFile, {
@@ -113,8 +113,9 @@ function startTicker(): void {
       complete();
       return;
     }
+    // The widget displays whole seconds; a 1 s tick is enough and avoids 4x DOM/wakeup churn.
     render();
-  }, 250);
+  }, 1000);
 }
 
 function complete(): void {

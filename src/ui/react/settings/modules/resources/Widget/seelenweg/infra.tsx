@@ -48,8 +48,7 @@ export const SeelenWegSettings = () => {
   };
 
   return (
-    <>
-      <div className="dockGrid">
+    <div className="dockGrid">
         <SettingsGroup>
           <SettingsSubGroup label={t("weg.label")}>
             <SettingsOption>
@@ -282,7 +281,6 @@ export const SeelenWegSettings = () => {
             <Button onClick={handleImportTaskbarItems}>{t("weg.import_from_taskbar.button")}</Button>
           </SettingsOption>
         </SettingsGroup>
-      </div>
-    </>
+    </div>
   );
 };

@@ -1,7 +1,6 @@
 import { lazySignal } from "libs/ui/react/utils/LazySignal";
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
-import type { Resource, ResourceKind, ResourceMetadata, ResourceText } from "@seelen-ui/lib/types";
-import { ResourceKind as RK } from "@seelen-ui/lib/types";
+import type { ResourceKind, ResourceMetadata, ResourceText } from "@seelen-ui/lib/types";
 import { computed, signal } from "@preact/signals";
 import { getResourceText } from "@shared";
 import { language } from "./mod";
