@@ -1,0 +1,13 @@
+{
+  "identifier": "file-picker",
+  "description": "Native open dialogs for Settings and Dock only",
+  "local": true,
+  "windows": [
+    "QHNlZWxlbi9zZXR0aW5ncw",
+    "QHNlZWxlbi93ZWc",
+    "QHNlZWxlbi93ZWc_bW9uaXRvcklkP*"
+  ],
+  "permissions": [
+    "dialog:allow-open"
+  ]
+}

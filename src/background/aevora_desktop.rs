@@ -1272,8 +1272,7 @@ unsafe fn show_edit_menu(owner: HWND) {
     entries.push((7, wallpaper.to_string()));
     entries.push((8, settings.to_string()));
 
-    let mut chosen = 0usize;
-    unsafe {
+    let chosen = unsafe {
         let Ok(menu) = CreatePopupMenu() else {
             return;
         };
@@ -1297,8 +1296,8 @@ unsafe fn show_edit_menu(owner: HWND) {
         );
         let _ = DestroyMenu(menu);
         let _ = PostMessageW(Some(owner), WM_NULL, WPARAM(0), LPARAM(0));
-        chosen = result.0 as usize;
-    }
+        result.0 as usize
+    };
 
     match chosen {
         1 => unsafe {

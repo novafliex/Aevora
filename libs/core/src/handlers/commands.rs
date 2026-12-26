@@ -421,8 +421,10 @@ slu_commands_declaration! {
         @fallible()
         aevora_wallpaper_reset(),
     AevoraSettingsExport =
+        @webview()
+        @async()
         @fallible()
-        aevora_settings_export(path: String, content: String),
+        aevora_settings_export() -> bool,
     AevoraDesktopEditStart =
         @webview()
         @fallible()

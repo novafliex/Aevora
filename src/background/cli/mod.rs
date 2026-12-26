@@ -39,7 +39,7 @@ struct MainCli {
 /// Called at startup by the main executable. If a URI is present it is forwarded
 /// to the running instance via IPC and the process exits; otherwise returns Ok(())
 /// so normal app startup continues.
-pub async fn handle_console_client() -> Result<()> {
+pub async fn handle_console_client() -> Result<bool> {
     use clap::Parser;
     let cli = match MainCli::try_parse() {
         Ok(cli) => cli,
@@ -56,13 +56,17 @@ pub async fn handle_console_client() -> Result<()> {
     }
 
     if let Some(uri) = cli.uri {
+        if matches!(uri.as_str(), "aevora://settings" | "aevora://settings/") {
+            // The single-instance check forwards to Settings on warm starts.
+            return Ok(true);
+        }
         AppIpc::send(AppMessage::OpenUri(uri))
             .await
             .map_err(|_| "Can't establish connection, ensure Aevora is running.")?;
         std::process::exit(0);
     }
 
-    Ok(())
+    Ok(false)
 }
 
 pub async fn process_app_command(cmd: AppCommand) -> Result<()> {

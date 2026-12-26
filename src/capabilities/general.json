@@ -12,7 +12,6 @@
     "core:webview:allow-set-webview-focus",
     "core:webview:allow-set-webview-zoom",
     "core:path:default",
-    "core:app:default",
-    "dialog:default"
+    "core:app:default"
   ]
 }

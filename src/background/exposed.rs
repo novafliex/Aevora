@@ -45,6 +45,9 @@ impl crate::tauri_handlers::Handlers {
         working_dir: Option<PathBuf>,
         elevated: bool,
     ) -> Result<()> {
+        if elevated && !crate::tauri_handlers::is_bundled(webview.label()) {
+            return Err("External widgets cannot request elevation".into());
+        }
         request_widget_permission(&webview, WidgetPerm::Run)?;
         let args = args.map(|args| args.to_string());
         shell::execute(&program, args.as_deref(), working_dir.as_deref(), elevated)

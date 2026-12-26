@@ -21,7 +21,6 @@ use crate::{
     error::{Result, ResultLogExt},
     platform::{shell, window::Window},
     state::FULL_STATE,
-    utils::constants::SEELEN_COMMON,
 };
 
 pub struct WidgetWebview(pub tauri::WebviewWindow);
@@ -294,7 +293,6 @@ impl std::fmt::Display for WidgetWebviewLabel {
 pub struct WebviewArgs {
     args: Vec<String>,
     with_gpu: bool,
-    unstable: bool,
 }
 
 impl WebviewArgs {
@@ -364,13 +362,11 @@ impl WebviewArgs {
             args.extend(Self::PERFORMANCE_ARGS.iter().map(|s| s.to_string()));
         };
 
-        args.extend(Self::UNSTABLE_OPTIMIZATIONS.iter().map(|s| s.to_string()));
-
-        Self {
-            args,
-            with_gpu,
-            unstable: unstable_optimizations,
+        if unstable_optimizations {
+            args.extend(Self::UNSTABLE_OPTIMIZATIONS.iter().map(|s| s.to_string()));
         }
+
+        Self { args, with_gpu }
     }
 
     pub fn data_directory(&self) -> PathBuf {
@@ -384,7 +380,7 @@ impl WebviewArgs {
         #[cfg(test)]
         let base = std::env::temp_dir().join(format!("aevora-webview-test-{}", std::process::id()));
         #[cfg(not(test))]
-        let base = crate::state::aevora_paths::cache_override(&SEELEN_COMMON.app_cache_dir());
+        let base = crate::utils::constants::SEELEN_COMMON.app_cache_dir();
         base.join(foldername)
     }
 }

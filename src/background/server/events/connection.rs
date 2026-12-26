@@ -61,6 +61,7 @@ pub async fn events_ws(req: &mut Request, res: &mut Response) -> Result<(), Stat
 }
 
 async fn handle_connection(mut ws: WebSocket, label: String) {
+    let trusted = crate::tauri_handlers::is_bundled(&label);
     let connection = EVENTS_HUB.connect(&label);
     let mut ping = tokio::time::interval(PING_INTERVAL);
     ping.tick().await; // the first tick completes immediately
@@ -75,7 +76,7 @@ async fn handle_connection(mut ws: WebSocket, label: String) {
                     break;
                 }
                 if let Ok(text) = msg.as_str()
-                    && handle_client_message(&mut ws, &connection, text).await.is_err()
+                    && handle_client_message(&mut ws, &connection, text, trusted).await.is_err()
                 {
                     break;
                 }
@@ -101,6 +102,7 @@ async fn handle_client_message(
     ws: &mut WebSocket,
     connection: &Arc<Connection>,
     text: &str,
+    trusted: bool,
 ) -> salvo::Result<()> {
     let message = match serde_json::from_str::<ClientMessage>(text) {
         Ok(message) => message,
@@ -112,6 +114,11 @@ async fn handle_client_message(
 
     match message {
         ClientMessage::Subscribe { event } => {
+            if !trusted && (event.starts_with("clipboard::") || event.starts_with("session::")
+                || event.starts_with("user::") || matches!(event.as_str(),
+                "notifications" | "network-hotspot-changed" | "user-changed" | "wlan-scanned")) {
+                return Ok(());
+            }
             if !EVENTS_HUB.subscribe(connection, &event) {
                 log::debug!("Webview tried to subscribe to unknown event: {event}");
                 return Ok(());

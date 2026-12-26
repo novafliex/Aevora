@@ -74,9 +74,12 @@ async fn main() -> std::process::ExitCode {
         return std::process::ExitCode::from(1);
     }
 
-    if let Err(err) = handle_console_client().await {
-        log::error!("Failed to execute command: {err:?}");
-        return std::process::ExitCode::from(1);
+    let open_settings = match handle_console_client().await {
+        Ok(open_settings) => open_settings,
+        Err(err) => {
+            log::error!("Failed to execute command: {err:?}");
+            return std::process::ExitCode::from(1);
+        }
     };
 
     if is_already_running() {
@@ -110,11 +113,11 @@ async fn main() -> std::process::ExitCode {
     }
 
     let app = app_builder
-        .setup(|app| {
+        .setup(move |app| {
             APP_HANDLE.set(app.handle().to_owned()).unwrap();
             tokio::spawn(async move {
                 let handle = get_app_handle();
-                if let Err(err) = crate::measure!("Setup", setup(handle).await) {
+                if let Err(err) = crate::measure!("Setup", setup(handle, open_settings).await) {
                     log::error!("Error while setting up: {err:?}");
                     handle.exit(1);
                 }
@@ -131,7 +134,7 @@ async fn main() -> std::process::ExitCode {
     std::process::ExitCode::from(exit_code as u8)
 }
 
-async fn setup(app_handle: &tauri::AppHandle<tauri::Wry>) -> Result<()> {
+async fn setup(app_handle: &tauri::AppHandle<tauri::Wry>, open_settings: bool) -> Result<()> {
     print_initial_information();
     create_main_folders()?;
 
@@ -161,8 +164,10 @@ async fn setup(app_handle: &tauri::AppHandle<tauri::Wry>) -> Result<()> {
     }
 
     SeelenUI::pre_start().await?;
-    // before the widgets are created, so they can connect to the events websocket right away
     SeelenUI::start().await?;
+    if open_settings {
+        widgets::show_settings().log_error();
+    }
 
     warn_if_elevated(app_handle);
     telemetry::start_telemetry();

@@ -11,9 +11,16 @@ seelen_core::gen_tauri_wrappers!();
 pub fn register_invoke_handler(
     app_builder: tauri::Builder<tauri::Wry>,
 ) -> tauri::Builder<tauri::Wry> {
-    let dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = seelen_core::gen_tauri_invoke_handler!();
+    let dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool =
+        seelen_core::gen_tauri_invoke_handler!();
     app_builder.invoke_handler(move |invoke| {
         let command = invoke.message.command();
+        if !public_widget_command(command) && !is_bundled(invoke.message.webview().label()) {
+            invoke
+                .resolver
+                .reject("Command unavailable to external widgets");
+            return true;
+        }
         if settings_only(command) {
             let webview = invoke.message.webview();
             let settings =
@@ -32,6 +39,60 @@ pub fn register_invoke_handler(
         }
         dispatch(invoke)
     })
+}
+
+pub(crate) fn is_bundled(raw: &str) -> bool {
+    crate::widgets::webview::WidgetWebviewLabel::try_from_raw(raw).is_ok_and(|label| {
+        crate::resources::RESOURCES
+            .widgets
+            .read_sync(&label.widget_id, |_, widget| {
+                widget.metadata.internal.bundled
+            })
+            .unwrap_or(false)
+    })
+}
+
+/// External widgets default to display, status, and their own data. The small set of
+/// grantable actions still goes through the per-widget permission manager.
+fn public_widget_command(command: &str) -> bool {
+    matches!(
+        command,
+        "get_self_token"
+            | "set_current_widget_status"
+            | "get_self_window_handle"
+            | "normalize_self_device_pixel_ratio"
+            | "set_self_position"
+            | "set_self_z_order"
+            | "request_focus"
+            | "log_from_webview"
+            | "is_dev_mode"
+            | "get_connected_monitors"
+            | "get_system_colors"
+            | "get_system_dark_mode"
+            | "get_system_languages"
+            | "state_get_settings"
+            | "state_get_themes"
+            | "state_get_widgets"
+            | "state_get_plugins"
+            | "state_get_icon_packs"
+            | "state_get_performance_mode"
+            | "aevora_appearance_get"
+            | "get_system_disks"
+            | "get_system_network"
+            | "get_system_memory"
+            | "get_system_cores"
+            | "get_system_gpus"
+            | "get_power_status"
+            | "get_power_mode"
+            | "get_batteries"
+            | "get_network_internet_connection"
+            | "get_media_sessions"
+            | "get_media_devices"
+            | "read_data_file"
+            | "write_data_file"
+            | "run"
+            | "open_file"
+    )
 }
 
 fn settings_only(command: &str) -> bool {
@@ -54,6 +115,25 @@ fn settings_only(command: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn external_widgets_default_to_restricted_commands() {
+        for cmd in [
+            "shutdown",
+            "set_volume_level",
+            "wlan_connect",
+            "clipboard_get_data",
+            "set_widget_permissions",
+            "get_user_envs",
+            "get_user_folder_content",
+            "unknown",
+        ] {
+            assert!(!super::public_widget_command(cmd));
+        }
+        for cmd in ["get_self_token", "get_system_memory", "read_data_file"] {
+            assert!(super::public_widget_command(cmd));
+        }
+    }
+
     #[test]
     fn sensitive_commands_are_reserved_without_blocking_widget_data() {
         for cmd in [

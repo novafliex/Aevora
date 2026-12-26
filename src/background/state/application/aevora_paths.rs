@@ -1,16 +1,34 @@
-﻿use std::ffi::OsString;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// Aevora (2026-12-21): brand label for user-facing assets without changing
-/// upstream app identifiers, existing WebView profiles, or user data paths.
+/// Keep existing resource labels readable while the serialized IDs stay compatible.
 pub fn branded_label(upstream: &str) -> String {
     upstream.replace("Seelen UI", "Aevora")
 }
 
 fn absolute_override(value: Option<OsString>, default: &Path) -> PathBuf {
-    let Some(value) = value else { return default.to_path_buf() };
+    let Some(value) = value else {
+        return default.to_path_buf();
+    };
     let candidate = PathBuf::from(value);
-    if candidate.is_absolute() && candidate != default {
+    let forbidden = |path: &Path| {
+        path.components().any(|component| {
+            let part = component.as_os_str().to_string_lossy();
+            part == ".."
+                || part
+                    .trim_end_matches([' ', '.'])
+                    .eq_ignore_ascii_case("com.seelen.seelen-ui")
+        })
+    };
+    if candidate.is_absolute()
+        && candidate.parent().is_some()
+        && !forbidden(&candidate)
+        && candidate != default
+        && !candidate
+            .ancestors()
+            .find_map(|p| p.canonicalize().ok())
+            .is_some_and(|p| forbidden(&p))
+    {
         candidate
     } else {
         default.to_path_buf()
@@ -25,7 +43,7 @@ pub fn cache_override(default: &Path) -> PathBuf {
 }
 
 /// Opt-in relocation of the config/data folder. The active profile is only
-/// moved by the explicit, backed-up migration script in tools/.
+/// moved by the explicit, backed-up migration script in scripts/.
 pub fn data_override(default: &Path) -> PathBuf {
     absolute_override(std::env::var_os("AEVORA_DATA_DIR"), default)
 }
@@ -49,8 +67,22 @@ mod tests {
         let default = Path::new(r"C:\Users\example\AppData\Local\com.novafliex.aevora");
         assert_eq!(absolute_override(None, default), default);
         assert_eq!(absolute_override(Some("relative".into()), default), default);
-        assert_eq!(absolute_override(Some(default.as_os_str().to_owned()), default), default);
+        assert_eq!(
+            absolute_override(Some(default.as_os_str().to_owned()), default),
+            default
+        );
+        for legacy in [
+            r"C:\tmp\COM.SEELEN.SEELEN-UI",
+            r"C:\tmp\com.seelen.seelen-ui\logs",
+            r"C:\",
+            r"C:\tmp\..\legacy",
+        ] {
+            assert_eq!(absolute_override(Some(legacy.into()), default), default);
+        }
         let custom = Path::new(r"D:\Aevora\data");
-        assert_eq!(absolute_override(Some(custom.as_os_str().to_owned()), default), custom);
+        assert_eq!(
+            absolute_override(Some(custom.as_os_str().to_owned()), default),
+            custom
+        );
     }
 }

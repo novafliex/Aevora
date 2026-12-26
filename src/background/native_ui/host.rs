@@ -14,7 +14,6 @@ use std::{
         atomic::{AtomicBool, AtomicIsize, Ordering},
         mpsc,
     },
-    time::Duration,
 };
 
 use windows::core::*;
@@ -34,7 +33,7 @@ use windows::Win32::UI::HiDpi::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::{
-    error::{AppError, Result},
+    error::Result,
     native_ui::{
         clock::{self, ClockSettings, ClockSpec},
         graphics::{self, Graphics},
@@ -116,18 +115,18 @@ pub fn start() -> Result<()> {
         CONTROL_HWND.store(0, Ordering::Release);
         STARTED.store(false, Ordering::Release);
     });
-    match rx.recv_timeout(Duration::from_secs(5)) {
+    match rx.recv_timeout(std::time::Duration::from_secs(5)) {
         Ok(Ok(())) => {
             log::info!("native_ui: shared host thread started");
             Ok(())
         }
         Ok(Err(err)) => {
             STARTED.store(false, Ordering::Release);
-            Err(AppError::from(format!("native_ui host failed to start: {err}")))
+            Err(crate::error::AppError::from(format!("native_ui host failed to start: {err}")))
         }
         Err(err) => {
             STARTED.store(false, Ordering::Release);
-            Err(AppError::from(format!("native_ui host start timed out: {err}")))
+            Err(crate::error::AppError::from(format!("native_ui host start timed out: {err}")))
         }
     }
 }

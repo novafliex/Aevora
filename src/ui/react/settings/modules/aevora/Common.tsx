@@ -1,5 +1,4 @@
 import { invoke, SupportedLanguages } from "@seelen-ui/lib";
-import { dialog } from "@seelen-ui/lib/tauri";
 import { PerformanceMode, type PerformanceModeSettings } from "@seelen-ui/lib/types";
 import { useComputed } from "@preact/signals";
 import { Button, Input, InputNumber, message, Select, Switch } from "antd";
@@ -57,18 +56,11 @@ export function Common() {
   ];
 
   async function exportConfig() {
-    const path = await dialog.save({
-      title: label("导出配置", "Export settings"),
-      defaultPath: "aevora-settings.json",
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    });
-    if (!path) return;
     try {
-      await call("aevora_settings_export", {
-        path: String(path),
-        content: JSON.stringify(settings.value, null, 2),
-      });
-      message.success(label("配置已导出", "Settings exported"));
+      const saved = (await call("aevora_settings_export")) === true;
+      if (saved) {
+        message.success(label("配置已导出", "Settings exported"));
+      }
     } catch (error) {
       message.error(String(error));
     }
