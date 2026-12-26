@@ -462,3 +462,23 @@
 - **验证**：临时在 `settings.json` 启用并重启后，窗口 `性能监视 [1485,409,1921,723]` 正常创建；`PrintWindow` 抓取显示真实运行数据：`CPU 6% / 22 核心 · 1.2 GHz`、`内存 57% / 17.9 / 31.5 GB`（`backup/v3/widget-performance.png`），无日志报错；随后按桌面整洁偏好恢复为 `enabled:false`（组件库可见，用户可随时开启）。设置中心组件库截图 `backup/v3/b26-components-with-performance.png` 可见 性能监视（LuActivity）、月历（LuCalendarDays）、便签（BiSolidNote）、待办清单（LuListTodo）四项均带独立图标、描述与配置/开关。
 - **当前桌面状态**：仅停靠栏、精美工具栏、FLIEX clock、Aevora Workspaces 启用；便签/月历/待办清单/性能监视在组件库中可随时开启；设置窗口已关闭，`aevora-appearance.json` 为 100。
 - **仓库**：本轮无 Rust/UI 主程序改动，`runtime/seelen-ui.exe` 仍为构建 22（SHA256 `ABD8A07C…D90E2`）；新增组件源码/产物与文档提交。
+
+## 27. 性能优先：桌面组件 liveness 降频与构建 23 基线（2026-12-26 13:20–13:55）
+
+- **桌面组件 liveness 探活降频**：`src/background/widgets/loader.rs` 原实现对所有可见 widget 每 5s 发一次 `internal::liveness-ping` 并要求 3s 内回 pong，像时钟/Workspaces/Dock/工具栏这类常驻可见桌面组件会持续唤醒共享 WebView2 渲染进程与 IPC。
+  - 新增 `DESKTOP_LIVENESS_PROVE_INTERVAL = 30s`：在 `start_liveness_prove()` 通过 `RESOURCES.widgets` 读取组件 `preset == Desktop`，桌面组件按 30s 探活，其它（懒加载弹窗/浮出层等）保持 5s 快速探活与 5 次重试恢复逻辑不变；
+  - 效果：桌面组件常驻后台探活往返从每 5 秒降到每 30 秒（约减少 83% 的探活唤醒），仍保留 5 次失败自动 soft-restart 与最终错误对话框兜底。
+- **玻璃透明度文案补齐**：`GlassSection.tsx` 描述更新为“便签、待办、月历、性能监视与工作区卡片”，与当前已实现的玻璃变量范围一致（仍位于“外观”页）。
+- **构建/部署（构建 23）**：完整 UI + Rust 构建（13:23–13:43:53，exit 0）；手工替换并同步：
+  - `runtime/seelen-ui.exe` 63,913,472 字节，SHA256 `61AB1289524B19F9F2EE9BB01DBC0006EAFBF92E34F10193469F0E581A08E118`；
+  - `runtime/slu.exe` 10,736,128 字节，SHA256 `6D1CB6B316F84976D7CA72C5291DC1D6138BD7AD9984C4C5E21A9DFF9A07DA7B`；
+  - `runtime/slu-service.exe` 2,036,224 字节，SHA256 `572260ECFDF53B64CDB4C745D74B2204D3E2FD64670DCA7ACBE39437E3900510`；
+  - `sluhk.dll` 哈希相同未变；旧文件备份 `backup/v3/seelen-ui-12-21-build22.exe`、`slu-11-53.exe`、`slu-service-11-50.exe`。启动任务并 `slu desktop aevora` 后时钟/Workspaces/Dock/工具栏正常。
+- **性能实测（构建 23 重启后静置 12s，15s 采样，`backup/v2-metrics-dec26.csv` Label=build23-clean-4widgets）**：
+  - 8 进程 / 1 renderer / 6 WebView2；WS 650.6 MB，**Private 330.0 MB**，PrivateWS 248.3 MB；线程 502 / 句柄 4685；
+  - CPU 296.9 ms/15s = 1.97% 单核 = **全核 0.09%**（GPU 未计入）；
+  - 进程分解（Private）：GPU 130.9、renderer 58.5、host 76.0、browser 38.7、utility 11.0+7.9、crashpad 3.3、service 3.7 MB；
+  - 对比此前启用待办等 5 个桌面组件时（11:26）Private 382.3 MB / renderer 85.5 MB / GPU 165.2 MB，当前仅保留用户启用的 4 个基础组件后私有内存下降约 52 MB、renderer 下降约 27 MB、GPU 下降约 34 MB。
+- **已知高水位**：同日 13:20 在多次打开/关闭设置后测得共享 renderer Private 曾升至 191.2 MB（关闭设置约 40s 后回落到 126.7 MB，总 Private 约 443 MB），仍高于冷启动 58.5 MB；共享 renderer  + 设置页 React 堆的内存归还问题尚未彻底解决（设置关闭后 V8 堆不立即归还 OS），列为后续性能优化项。
+- **当前状态**：桌面启用组件仅 停靠栏、精美工具栏、FLIEX clock、Aevora Workspaces；便签/月历/待办清单/性能监视保留在组件库可随时开启；`aevora-appearance.json` 为 `glassOpacity:100`；设置窗口关闭。
+- **仓库**：更改 `loader.rs`、`GlassSection.tsx` 与本审计节提交并推送（`perf: slow desktop widget liveness probes and refresh baseline`）。
