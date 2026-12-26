@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const widgetDir = resolve(here, "../../desktop-widgets/aevora-focus");
+const widgetDir = resolve(here, "../../../src/static/widgets/aevora-focus");
 
 await mkdir(widgetDir, { recursive: true });
 

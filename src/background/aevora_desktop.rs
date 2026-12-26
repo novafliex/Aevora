@@ -1660,3 +1660,58 @@ fn draw_scene(graphics: &Graphics, rt: &ID2D1RenderTarget, runtime: &EditRuntime
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
+        Rect { left, top, right, bottom }
+    }
+
+    #[test]
+    fn snapping_rounds_to_grid_when_no_edge_is_near() {
+        assert_eq!(
+            snap_axis_move(100, 200, &[0, 400, 600, 1920], &[500, 960]),
+            (104, None)
+        );
+        assert_eq!(snap_edge_value(150, &[0, 300]), (152, None));
+    }
+
+    #[test]
+    fn snapping_prefers_the_closest_edge_or_center_within_threshold() {
+        // Right edge at 497 is 3 px from the guide at 500, so the whole rect moves by 3 px.
+        assert_eq!(snap_axis_move(303, 194, &[500], &[]), (306, Some(500)));
+        // Center at 200 is 4 px from the center guide at 204.
+        assert_eq!(snap_axis_move(100, 200, &[], &[204]), (104, Some(204)));
+        assert_eq!(snap_edge_value(304, &[0, 300, 1920]), (300, Some(300)));
+    }
+
+    #[test]
+    fn move_snaps_to_another_widget_edge_and_emits_a_guide() {
+        let moving = rect(102, 102, 302, 222);
+        let other = rect(300, 400, 500, 500);
+        let bounds = rect(0, 0, 1920, 1080);
+        let (moved, guides) = snap_move(&moving, 0, 0, &[other], &bounds);
+        assert_eq!(moved, rect(100, 104, 300, 224));
+        assert!(guides.iter().any(|guide| guide.vertical && guide.pos == 300));
+        assert_eq!(guides.len(), 1);
+    }
+
+    #[test]
+    fn resize_snaps_edges_and_keeps_minimum_size() {
+        let resizing = rect(100, 100, 300, 220);
+        let other = rect(500, 100, 700, 220);
+        let bounds = rect(0, 0, 1920, 1080);
+        // Right-bottom handle (index 4): right edge 497 snaps to 500.
+        let (resized, guides) = snap_resize(&resizing, 4, 197, 0, &[other], &bounds);
+        assert_eq!(resized, rect(100, 100, 500, 220));
+        assert!(guides.iter().any(|guide| guide.vertical && guide.pos == 500));
+
+        // Shrinking past the minimum clamps to MIN_WIDTH instead of inverting the rect.
+        let (clamped, _) = snap_resize(&resizing, 4, -260, 0, &[], &bounds);
+        assert_eq!(clamped.right - clamped.left, MIN_WIDTH);
+        assert_eq!(clamped.left, 100);
+        assert_eq!(clamped.right, 100 + MIN_WIDTH);
+    }
+}

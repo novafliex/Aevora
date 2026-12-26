@@ -23,14 +23,14 @@
       if (disposed) return;
       try {
         const [left, right, esc] = await Promise.all([
-          invoke<boolean>(SeelenCommand.GetKeyState, { key: "0x01" }),
-          invoke<boolean>(SeelenCommand.GetKeyState, { key: "0x02" }),
-          invoke<boolean>(SeelenCommand.GetKeyState, { key: "0x1B" }),
+          invoke(SeelenCommand.GetKeyState, { key: "0x01" }),
+          invoke(SeelenCommand.GetKeyState, { key: "0x02" }),
+          invoke(SeelenCommand.GetKeyState, { key: "0x1B" }),
         ]);
         if (disposed || !state.data) return;
         const pressed = left || right;
         if (pressed && !wasPressed && performance.now() - openedAt >= 150) {
-          const [x, y] = await invoke<[number, number]>(SeelenCommand.GetMousePosition);
+          const [x, y] = await invoke(SeelenCommand.GetMousePosition);
           if (disposed || !state.data) return;
           const r = Widget.self.rect;
           const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;

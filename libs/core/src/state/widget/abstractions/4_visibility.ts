@@ -9,7 +9,7 @@ const DEFAULT_CLOSE_ON_HIDE_DELAY_MS = 30_000;
 export class Widget_4 extends Widget_3 {
   protected _destroyOnHide = false;
   protected _closeOnHideDelayMs = DEFAULT_CLOSE_ON_HIDE_DELAY_MS;
-  private _closeTimer: ReturnType<typeof window.setTimeout> | undefined;
+  private _closeTimer: number | undefined;
   /**
    * Incremented on every show/hide call, so any in-flight call can detect it was superseded
    * by a newer one after each `await` and bail out.

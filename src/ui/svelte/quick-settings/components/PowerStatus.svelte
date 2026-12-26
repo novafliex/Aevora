@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { Icon } from "libs/ui/svelte/components/Icon";
+  import type { IconName } from "libs/ui/icons";
   import { state as appState } from "../state.svelte";
   import { t } from "../i18n";
 
@@ -13,7 +14,7 @@
     return batteries.reduce((total, battery) => total + battery.percentage, 0) / batteries.length;
   });
 
-  function batteryIcon(percent: number | null): string {
+  function batteryIcon(percent: number | null): IconName {
     if (percent === null) return "TbPlugConnected";
     if (percent > 90) return "PiBatteryFullFill";
     if (percent > 66) return "PiBatteryHighFill";
