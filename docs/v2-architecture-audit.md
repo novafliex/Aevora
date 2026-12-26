@@ -440,3 +440,14 @@
   - `libs/ui/svelte/components/MediaTransport.svelte`：中文环境下直接使用本地标签 `上一首/播放/暂停/下一首`（按 `navigator.language` 判断，不改 i18n 文件），非中文仍走 `$t("media.*")`，避免每次渲染解析缺失键；已在构建后的 `dist/svelte/weg-preview/index.js` 确认中文标签与新的 warn-once 逻辑已打包。
 - **构建/部署（构建 22）**：完整 UI + Rust 构建 11:50–12:21:26 完成（Cargo 31m48s，exit 0）；手工替换并同步 `runtime/seelen-ui.exe`（64,050,688 字节，SHA256 `ABD8A07C6401504DC33E7EAC24F57F97A15025E709870879D46A04970AED90E2`）、`runtime/slu.exe`（10,736,128 字节，`53872248…F8F3A6`）、`runtime/slu-service.exe`（2,036,224 字节，`47BA7572…D53A95`），`sluhk.dll` 哈希相同未变；旧文件备份 `backup/v3/seelen-ui-10-30-build21b.exe`、`slu-09-54.exe`、`slu-service-09-54.exe`。启动任务并 `slu desktop aevora` 后，停靠栏/工具栏/时钟/Workspaces/便签/月历/待办清单全部正常，位置稳定。
 - **说明**：媒体控件新中文标签与缺失键仅告警一次的行为已通过构建产物确认；因用户前台持续全屏播放视频，未进行真实悬停 dock 触发 weg-preview 的日志无刷屏现场复验。
+
+## 25. 组件图标区分、玻璃滑块实时链路与便签输入实测（2026-12-26 12:30–12:50）
+
+- **组件图标区分**：为三个 Aevora 自有组件更换非默认图标（`metadata.yml` 与构建产物同步、已复制到 AppData widgets）：便签 `BiSolidNote`、月历 `LuCalendarDays`、待办清单 `LuListTodo`（均确认存在于 `dist/icons`；设置中心组件库中已实际渲染为便签/清单图标，不再与 Workspaces 共用 `PiCodeFill`）。
+- **玻璃透明度滑块实时链路已实测（补完此前未验项）**：桌面空闲（前台 Progman）时打开设置 → 外观，真实界面显示“玻璃透明度 / 玻璃基底不透明度”滑块（100%）；点击滑块约 65% 位置后：
+  - 后端立即写入 `aevora-appearance.json`：`{"version":1,"glassOpacity":65}`（80ms 防抖 `aevora_appearance_set_glass` 生效）；
+  - 前端 `eval` 实时更新所有 webview 的 `--aevora-glass`：无需重载/重启，屏幕桌面可见区域 Workspaces 卡片像素 `(20,20,21)→(17,17,17)`（壁纸未变区域像素保持不变），证明滑块 → 命令 → eval → CSS 变量 → 组件渲染全链路真实生效；
+  - 点击滑块回到 100% 后文件恢复 `glassOpacity:100`、像素恢复 `(20,20,21)`（截图对比 `backup/v3/glass-live-before.png` / `glass-live-after.png` / `glass-live-reset.png`），随后关闭设置窗口恢复正常。
+- **便签真实输入/保存已由用户操作验证**：用户此前启用便签并输入中文内容，`data/local-aevora-notes/notes.json` 已包含 `{"title":"便签","body":"天天开心\n"}`，说明聚焦切换、键盘输入、防抖 `WriteFile` 保存路径实际可用；随后用户在设置中心组件库停用了便签/月历/待办清单（`settings.json` 中三项 `enabled:false`），本会话尊重用户设置未重新启用，便签数据保留。当前桌面启用组件为：停靠栏、精美工具栏、FLIEX clock、Aevora Workspaces。
+- **日志情况**：构建 22 启动（12:22）后日志无 `no translation found` ERROR 刷屏，仅有 1 条 `Liveness prove failed for @local/developer-shortcuts` 热重载瞬态 WARN；`aevora-appearance.json` 当前为 100。
+- **仓库**：组件 metadata/构建产物与本审计节提交（`chore: polish widget icons and document live glass verification`）。

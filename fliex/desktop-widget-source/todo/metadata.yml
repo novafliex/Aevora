@@ -2,7 +2,7 @@ id: "@local/aevora-todo"
 metadata:
   displayName: 待办清单
   description: 轻量桌面待办清单，勾选完成并自动保存
-icon: PiCodeFill
+icon: LuListTodo
 preset: Desktop
 instances: Single
 html: !include index.html
