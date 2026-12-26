@@ -28,12 +28,13 @@ const nextBtn = document.getElementById("cal-next");
 const todayBtn = document.getElementById("cal-today");
 
 function defaultRect() {
-  const screenAny = window.screen as Screen & { availLeft?: number; availTop?: number };
+  const screenAny = window.screen as Screen & { availLeft?: number };
   const dpr = window.devicePixelRatio || 1;
   const availLeft = screenAny.availLeft ?? 0;
-  const availTop = screenAny.availTop ?? 0;
+  // Fixed logical top: screen.availTop changes between startup and later reloads
+  // (app bar reservation timing), which would make the card jump by the toolbar height.
   const left = availLeft + 520;
-  const top = availTop + 248;
+  const top = 248;
   return {
     left: Math.round(left * dpr),
     top: Math.round(top * dpr),

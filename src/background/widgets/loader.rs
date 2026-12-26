@@ -7,7 +7,7 @@ use std::{
 };
 
 use seelen_core::{
-    state::{Widget, WidgetInstanceMode, WidgetStatus},
+    state::{Widget, WidgetInstanceMode, WidgetPreset, WidgetStatus},
     system_state::WindowHandle,
 };
 use tauri::{Emitter, Listener, Manager};
@@ -37,6 +37,9 @@ pub enum PodSource {
 }
 
 const LIVENESS_PROVE_INTERVAL: Duration = Duration::from_secs(5);
+/// Desktop widgets are always visible and never lazy; pinging them every 5 s only keeps the
+/// shared WebView2 renderer awake. They still get recovered, just with a lower probe rate.
+const DESKTOP_LIVENESS_PROVE_INTERVAL: Duration = Duration::from_secs(30);
 const LIVENESS_PROVE_WAIT_TIMEOUT: Duration = Duration::from_secs(3);
 const LIVENESS_PROVE_MAX_RETRIES: u8 = 5;
 // A webview still on its first mount (cold WebView2 profile, slow devices) does not answer
@@ -323,14 +326,25 @@ impl WidgetPod {
         let live = self.live.clone();
         let label = self.label.clone();
         let retries = self.retries.clone();
+        let is_desktop = RESOURCES
+            .widgets
+            .read_sync(&self.label.widget_id, |_, widget| {
+                widget.preset == WidgetPreset::Desktop
+            })
+            .unwrap_or(false);
 
         let handle = get_tokio_handle().spawn(async move {
             let app = get_app_handle();
             let mut was_suspended = false;
             let mount_deadline = tokio::time::Instant::now() + LIVENESS_MOUNT_GRACE_PERIOD;
+            let prove_interval = if is_desktop {
+                DESKTOP_LIVENESS_PROVE_INTERVAL
+            } else {
+                LIVENESS_PROVE_INTERVAL
+            };
 
             loop {
-                tokio::time::sleep(LIVENESS_PROVE_INTERVAL).await;
+                tokio::time::sleep(prove_interval).await;
                 if !crate::platform::session::is_interactive() {
                     was_suspended = true;
                     continue;

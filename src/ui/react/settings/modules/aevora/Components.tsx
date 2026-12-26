@@ -21,7 +21,7 @@ export function Components() {
 
   const isEnabled = (widget: (typeof list)[number]) => {
     const config = byWidget.value[widget.id];
-    return config?.enabled ?? (widget.loader !== "Legacy" && !!widget.metadata.bundled);
+    return config?.enabled ?? (widget.id.startsWith("@seelen/") && widget.loader !== "Legacy");
   };
   const enabledList = list.filter(isEnabled);
   const libraryList = list.filter((widget) => !isEnabled(widget));

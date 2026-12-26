@@ -293,14 +293,21 @@ impl ResourceManager {
         let paths = Self::get_entries_for_type(&kind).await?;
         self.unload_all(&kind);
 
-        let handles = paths.into_iter().map(|path| {
-            tokio::spawn(async move {
-                if let Err(e) = RESOURCES.load(&kind, &path).await {
-                    log::error!("Failed to load {kind:?}, error: {e}");
-                }
-            })
+        // Load bundled widgets first so a user's existing widget with the same ID
+        // reliably overrides it. Both layers may still load their entries concurrently.
+        let (bundled, user): (Vec<_>, Vec<_>) = paths.into_iter().partition(|path| {
+            kind == ResourceKind::Widget && path.starts_with(SEELEN_COMMON.bundled_widgets_path())
         });
-        futures::future::join_all(handles).await;
+        for group in [bundled, user] {
+            let handles = group.into_iter().map(|path| {
+                tokio::spawn(async move {
+                    if let Err(e) = RESOURCES.load(&kind, &path).await {
+                        log::error!("Failed to load {kind:?}, error: {e}");
+                    }
+                })
+            });
+            futures::future::join_all(handles).await;
+        }
 
         if kind == ResourceKind::IconPack {
             // try load system icon pack

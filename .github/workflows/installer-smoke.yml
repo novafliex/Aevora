@@ -1,0 +1,65 @@
+name: Installer smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Draft release tag containing the installer
+        required: true
+        type: string
+      sha256:
+        description: Expected installer digest
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  install-uninstall:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      EXPECTED_HASH: ${{ inputs.sha256 }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the draft installer
+        shell: pwsh
+        run: |
+          gh release download $env:RELEASE_TAG --pattern 'Aevora-Setup-*-x64.exe' --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download installer' }
+      - name: Install and check resources
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem $env:RUNNER_TEMP -Filter 'Aevora-Setup-*-x64.exe' | Select-Object -First 1
+          if (!$installer) { throw 'Installer is missing' }
+          if ((Get-FileHash $installer.FullName).Hash -ne $env:EXPECTED_HASH) { throw 'Unexpected installer digest' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'Aevora-smoke'
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
+          foreach ($file in @('seelen-ui.exe','slu.exe','slu-service.exe','sluhk.dll','uninstall.exe')) {
+            if (!(Test-Path (Join-Path $installDir $file))) { throw "Missing installed file $file" }
+          }
+          foreach ($name in @('aevora-calendar','aevora-notes','aevora-todo','aevora-performance','aevora-focus')) {
+            foreach ($file in @('index.html','index.js','index.css','metadata.yml')) {
+              if (!(Test-Path (Join-Path $installDir "static/widgets/$name/$file"))) { throw "Missing $name/$file" }
+            }
+          }
+          & (Join-Path $installDir 'slu.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'Installed CLI did not start' }
+          if (!(Get-ScheduledTask -TaskName 'Seelen UI Service' -TaskPath '\Seelen\' -ErrorAction SilentlyContinue)) { throw 'Startup task was not registered' }
+          Write-Host 'Verified the installed CLI, startup task and five desktop widgets'
+      - name: Uninstall
+        if: always()
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP 'Aevora-smoke'
+          $uninstaller = Join-Path $installDir 'uninstall.exe'
+          if (Test-Path $uninstaller) {
+            $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Uninstaller exited $($process.ExitCode)" }
+            if (Test-Path (Join-Path $installDir 'seelen-ui.exe')) { throw 'Application remains installed' }
+            if (Get-ScheduledTask -TaskName 'Seelen UI Service' -TaskPath '\Seelen\' -ErrorAction SilentlyContinue) { throw 'Startup task remains registered' }
+          }

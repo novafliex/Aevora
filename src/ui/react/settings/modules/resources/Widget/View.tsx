@@ -50,7 +50,7 @@ function RootWidgetConfiguration({ widgetId, children }: Omit<Props, "monitorId"
   const widget = widgets.value.find((t) => t.id === widgetId);
 
   const rootConfig = getWidgetConfig(widgetId) || {
-    enabled: widget?.loader !== "Legacy" && !!widget?.metadata.bundled,
+    enabled: widget?.id.startsWith("@seelen/") && widget?.loader !== "Legacy",
   };
   const instanceConfig = selectedInstance ? rootConfig.$instances?.[selectedInstance] : undefined;
 
@@ -196,7 +196,7 @@ function WidgetConfigOnMonitor({ widgetId, monitorId }: MonitorProps) {
   const widget = widgets.value.find((t) => t.id === widgetId);
 
   const rootConfig = getWidgetConfig(widgetId) || {
-    enabled: widget?.loader !== "Legacy" && !!widget?.metadata.bundled,
+    enabled: widget?.id.startsWith("@seelen/") && widget?.loader !== "Legacy",
   };
   const monitorConfig = getMonitorWidgetConfig(monitorId, widgetId) || { enabled: true };
 

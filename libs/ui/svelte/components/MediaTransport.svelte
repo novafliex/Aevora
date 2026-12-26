@@ -19,7 +19,20 @@
     togglePlayPause: controls.togglePlayPause || (session.playing ? controls.pause : controls.play),
     next: controls.next,
   });
-  const playPauseLabel = $derived($t(session.playing ? "media.pause" : "media.play"));
+  const zh = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("zh");
+  // Some locale files do not ship the media keys yet; provide local labels instead of
+  // resolving a missing translation on every render.
+  const labels = $derived(
+    zh
+      ? { previous: "上一首", play: "播放", pause: "暂停", next: "下一首" }
+      : {
+        previous: $t("media.previous"),
+        play: $t("media.play"),
+        pause: $t("media.pause"),
+        next: $t("media.next"),
+      },
+  );
+  const playPauseLabel = $derived(session.playing ? labels.pause : labels.play);
   let pending = $state(false);
   const command = new MediaCommand((state) => {
     pending = state.pending;
@@ -40,8 +53,8 @@
     <button
       data-skin="transparent"
       disabled={pending || !enabled.previous}
-      aria-label={$t("media.previous")}
-      title={$t("media.previous")}
+      aria-label={labels.previous}
+      title={labels.previous}
       onclick={() => send("previous")}
     >
       <Icon iconName="IoPlaySkipBack" />
@@ -58,8 +71,8 @@
     <button
       data-skin="transparent"
       disabled={pending || !enabled.next}
-      aria-label={$t("media.next")}
-      title={$t("media.next")}
+      aria-label={labels.next}
+      title={labels.next}
       onclick={() => send("next")}
     >
       <Icon iconName="IoPlaySkipForward" />

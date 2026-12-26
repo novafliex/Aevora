@@ -15,7 +15,7 @@ export function isWidgetEnabled(widgetId: WidgetId) {
   if (config) {
     return config.enabled;
   }
-  return !!widget?.metadata.bundled;
+  return !!widget && widget.id.startsWith("@seelen/") && widget.loader !== "Legacy";
 }
 
 /**

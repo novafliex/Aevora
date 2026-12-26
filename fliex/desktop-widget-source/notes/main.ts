@@ -37,13 +37,14 @@ function setStatus(text: string): void {
 }
 
 function defaultRect() {
-  const screenAny = window.screen as Screen & { availLeft?: number; availTop?: number };
+  const screenAny = window.screen as Screen & { availLeft?: number };
   const dpr = window.devicePixelRatio || 1;
   const availLeft = screenAny.availLeft ?? 0;
-  const availTop = screenAny.availTop ?? 0;
   const availWidth = screenAny.availWidth || 1600;
   const left = availLeft + Math.max(8, availWidth - DEFAULT_WIDTH - 28);
-  const top = availTop + 118;
+  // Fixed logical top: screen.availTop changes between startup and later reloads
+  // (app bar reservation timing), which would make the card jump by the toolbar height.
+  const top = 118;
   return {
     left: Math.round(left * dpr),
     top: Math.round(top * dpr),

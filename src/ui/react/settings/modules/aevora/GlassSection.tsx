@@ -69,8 +69,8 @@ export function GlassSection() {
         <SettingsOption
           label={label("玻璃基底不透明度", "Glass surface opacity")}
           description={label(
-            "调整便签、月历与工作区卡片的玻璃透明度，100% 为当前外观。",
-            "Adjusts the glass opacity of notes, calendar and workspace cards (100% is the current look).",
+            "调整便签、待办、月历、性能监视与工作区卡片的玻璃透明度，100% 为当前外观。",
+            "Adjusts the glass opacity of notes, todo, calendar, performance and workspace cards (100% is the current look).",
           )}
           action={
             <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 230 }}>

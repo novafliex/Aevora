@@ -1,0 +1,10 @@
+id: "@local/aevora-notes"
+metadata:
+  displayName: 便签
+  description: 随手记录的桌面便签，自动保存到本地
+icon: BiSolidNote
+preset: Desktop
+instances: Single
+html: !include index.html
+js: !include index.js
+css: !include index.css
