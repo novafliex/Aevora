@@ -1,47 +1,55 @@
-name: Installer smoke test
+name: Aevora clean build and installer smoke test
 
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Draft release tag containing the installer
-        required: true
-        type: string
-      sha256:
-        description: Expected installer digest
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 jobs:
   install-uninstall:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ inputs.release_tag }}
-      EXPECTED_HASH: ${{ inputs.sha256 }}
-      GH_REPO: ${{ github.repository }}
+    runs-on: windows-2025
+    timeout-minutes: 120
     steps:
-      - name: Download the draft installer
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Build unsigned local installer without a target cache
         shell: pwsh
         run: |
-          gh release download $env:RELEASE_TAG --pattern 'Aevora-Setup-*-x64.exe' --dir $env:RUNNER_TEMP
-          if ($LASTEXITCODE -ne 0) { throw 'Could not download installer' }
-      - name: Install and check resources
+          cargo --version
+          if ($LASTEXITCODE) { throw 'Missing pinned toolchain' }
+          npm ci
+          if ($LASTEXITCODE) { throw 'npm ci failed' }
+          node --test scripts/license-bundle.test.mjs scripts/migrate-profile.test.mjs
+          if ($LASTEXITCODE) { throw 'Migration or licensing tests failed' }
+          ./fliex/build.ps1 -Bundle -InternalTest
+      - name: Install twice and verify profile isolation
         shell: pwsh
         run: |
-          $installer = Get-ChildItem $env:RUNNER_TEMP -Filter 'Aevora-Setup-*-x64.exe' | Select-Object -First 1
-          if (!$installer) { throw 'Installer is missing' }
-          if ((Get-FileHash $installer.FullName).Hash -ne $env:EXPECTED_HASH) { throw 'Unexpected installer digest' }
+          $packages = @(Get-ChildItem target/release/bundle/nsis -Filter '*.exe')
+          if ($packages.Count -ne 1) { throw 'Expected exactly one new installer' }
+          $installer = $packages[0]
+          Get-FileHash $installer.FullName
+          foreach ($id in 'com.seelen.seelen-ui','com.novafliex.aevora') {
+            $dir = Join-Path $env:APPDATA $id
+            New-Item -ItemType Directory -Path $dir -ErrorAction Stop | Out-Null
+            Set-Content (Join-Path $dir 'keep.txt') $id
+          }
           $installDir = Join-Path $env:RUNNER_TEMP 'Aevora-smoke'
-          $process = Start-Process -WindowStyle Hidden -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
-          foreach ($file in @('aevora.exe','aevora-cli.exe','aevora-service.exe','aevora_hook.dll','uninstall.exe','LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','static/fliex/qrc2lrc-LICENSE')) {
+          foreach ($attempt in 1,2) {
+            $process = Start-Process -WindowStyle Hidden -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
+            if (!(Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.novafliex.aevora')) { throw 'Registration missing' }
+            if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.seelen.seelen-ui') { throw 'Unexpected legacy registration' }
+          }
+          foreach ($file in @('aevora.exe','aevora-cli.exe','aevora-service.exe','aevora_hook.dll','uninstall.exe','LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','THIRD_PARTY_LICENSES.txt','license-inventory.json','static/fliex/qrc2lrc-LICENSE')) {
             if (!(Test-Path (Join-Path $installDir $file))) { throw "Missing installed file $file" }
           }
+          if (Test-Path "$installDir/static/fliex/qrc2lrc.exe") { throw 'Unexpected helper' }
           foreach ($name in @('aevora-calendar','aevora-notes','aevora-todo','aevora-performance','aevora-focus')) {
             foreach ($file in @('index.html','index.js','index.css','metadata.yml')) {
               if (!(Test-Path (Join-Path $installDir "static/widgets/$name/$file"))) { throw "Missing $name/$file" }
@@ -63,3 +71,12 @@ jobs:
             if (Test-Path (Join-Path $installDir 'aevora.exe')) { throw 'Application remains installed' }
             if (Get-ScheduledTask -TaskName 'Aevora Service' -TaskPath '\Aevora\' -ErrorAction SilentlyContinue) { throw 'Startup task remains registered' }
           }
+            if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.novafliex.aevora') { throw 'Registration remains' }
+            foreach ($id in 'com.seelen.seelen-ui','com.novafliex.aevora') {
+              if ((Get-Content "$env:APPDATA/$id/keep.txt" -ErrorAction Stop) -ne $id) { throw "Changed profile $id" }
+            }
+          } else {
+            throw 'Uninstaller not found'
+          }
+      - name: Enforce complete dependency texts before redistribution
+        run: node scripts/license-bundle.mjs --strict
