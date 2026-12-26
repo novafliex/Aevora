@@ -395,3 +395,20 @@
   - **未完成验证**：验证期间用户前台是全屏 Chrome，桌面组件按设计始终位于普通窗口下方且 tao 强制 `ALWAYS_ON_BOTTOM`（无法被临时置顶），因此没有向便签发送真实键盘输入来端到端验证 `WriteFile` 的输入保存路径；该路径代码与已实测的 `ReadFile` 同权限通道，待下次桌面可见时可补测（点击便签输入文字 → `notes.json` 更新 → 重启后恢复）。
   - 测试写入的示例便签内容已清空为默认 `{"title":"便签","body":""}`；两个组件保持启用状态。
 - **构建/仓库**：本轮无 Rust/UI 主程序改动，`runtime/seelen-ui.exe` 仍为构建 19（63,896,576 字节，SHA256 `FC645353…D11892F`）。新增源码与构建产物已提交；后续部署组件只需 `node fliex/desktop-widget-source/<notes|calendar>/build.mjs` 并把 `fliex/desktop-widgets/<name>/*` 复制到 `%APPDATA%\com.seelen.seelen-ui\widgets\<name>`，然后在设置中心组件库启用。
+
+## 22. 设置中心新 UI、玻璃透明度后端与正式包部署（2026-12-26 08:20–10:55）
+
+- **玻璃透明度（真实渲染变量）**：
+  - 新增后端 `src/background/aevora_appearance.rs`：`aevora_appearance_get` 返回 `{glassOpacity, minGlassOpacity:40, maxGlassOpacity:100}`；`aevora_appearance_set_glass(opacity)` 钳制到 40–100、原子写入 `%APPDATA%\com.seelen.seelen-ui\aevora-appearance.json`（`{version:1, glassOpacity}`），并向所有打开的 webview `eval` 设置 CSS 变量 `--aevora-glass`（同时监听 DOMContentLoaded）。
+  - `libs/core/src/handlers/commands.rs` 新增 `AevoraAppearanceGet` / `AevoraAppearanceSetGlass`；`src/background/main.rs` 注册模块。
+  - 组件端：`notes`、`calendar`、`workspaces` 启动时调用 `aevora_appearance_get` 设置 `--aevora-glass`；CSS 使用 `rgb(... / calc(alpha * var(--aevora-glass, 1)))`（便签/月历整卡、Workspaces 磁贴 `--glass-alpha` 乘以变量）。`GlassSection.tsx` 位于“外观”页（与 `Modes` 并排），滑块 40–100/步进 5 + 百分比，80ms 防抖调用 `aevora_appearance_set_glass`，并通过 `state/glass.ts` 串行化写入/刷新顺序。设置窗口 `#root` 在新 UI 中保持不透明主题底色（`--base`），玻璃设置作用于 Aevora 自有卡片（便签/月历/Workspaces）。
+  - **实测（不抢前台，PrintWindow 像素对比）**：写入 `aevora-appearance.json` `glassOpacity=60` 并重启后，便签窗口中心像素 `(26,26,27)→(21,21,22)`、背景 `(24,24,25)→(15,15,16)`；月历中心 `(13,13,14)→(8,8,9)`、背景 `(22,22,23)→(14,14,15)`（`backup/v3/glass60-notes.png`、`glass60-calendar.png`）；重置为 100 并重启后恢复 `(26,26,27)/(24,24,25)` 与 `(13,13,14)/(22,22,23)`（`glass100-notes.png`、`glass100-calendar.png`），当前文件为 `{"version":1,"glassOpacity":100}`。Workspaces 使用同一变量（CSS 已构建并部署到 AppData），PrintWindow 对 Workspaces 返回全黑未做像素对比；`aevora_appearance_set_glass` 的实时 eval 路径与滑块真实点击本轮未在用户活跃操作时自动化点击（用户前台在播放学习视频），命令已确认包含在运行 exe 中（字符串出现各 1 次）。
+- **设置中心新 UI（由 Codex 会话重做，已合并保留）**：
+  - 新工作室风格布局：左侧品牌轨 + 8 项导航（桌面 / 组件 / Dock / 外观 / 交互 / 系统 / 实验功能；扩展分组含 插件管理、实验功能），浅色/深色/跟随系统三态 `mode.tsx`，红色品牌强调；
+  - 桌面页：壁纸预览（当前壁纸/更换/轮换/调整/恢复）、填充方式图标卡片（填充/适应/拉伸/居中/平铺/跨屏）、壁纸轮换（接入现有 Wall 配置）、外观主题、桌面布局（编辑桌面/管理组件/多屏布局）、桌面效果、显示设置；`编辑桌面` 仍调用 `aevora_desktop_edit_start`；
+  - 外观页：`Modes` + `GlassSection` 并排，下接强调色/主题与资源管理；保留旧路由兼容；
+  - 组件页保留“已启用组件 / 组件库 / 基础配置（折叠）”结构；Dock 预览与自动隐藏恢复同步调整（`weg` 相关）。
+- **正式构建与部署**：
+  - 09:47–10:16 生产构建（UI 09:47:55 开始，Cargo 09:50:59–10:15:16，`sluhk` 至 10:16:37，exit 0），后续增量重链至 10:30:35；因 runtime 仍是 09:12 旧版且 Codex 会话忙碌未部署，本会话于 10:40 手工替换 `runtime/seelen-ui.exe`（64,050,688 字节，SHA256 `1FFBD1ED98BF53FE4CFBD3B03CA82ED357C4306AEBDDA94C56DE4393CDCCF4F6`，与 `target/release/seelen-ui.exe` 哈希一致；旧 exe 备份 `backup/v3/seelen-ui-09-12-build21a.exe`），启动任务并执行 `slu desktop aevora`；桌面组件（时钟/Workspaces/便签/月历）、Dock 与工具栏正常加载。
+  - 09:14 Codex 会话已用 `fliex/deploy.ps1` 完成一次整包部署（`backup/deploy.log`，备份 `backup/deploy-backup-20261226091400751`，含 `slu.exe`/`slu-service.exe`/`sluhk.dll`/static）；之后源码又经 UI 修正并重编，本次仅手工替换了 `seelen-ui.exe`。
+- **仓库**：Codex 会话已提交并推送 `ea634b81b feat: glass appearance settings, compact settings center and Dock auto-hide recovery`（包含本会话的 `aevora_appearance.rs`、GlassSection、组件 CSS/JS 以及全部新设置 UI 改动）；本审计节随后单独提交。但仍遗留：滑块真实点击→实时 eval 路径实测、便签键盘输入保存端到端实测、`slu.exe`/服务等附属文件与 10:30 `seelen-ui.exe` 的完全同步。
