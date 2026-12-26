@@ -1,0 +1,10 @@
+id: "@local/aevora-performance"
+metadata:
+  displayName: 性能监视
+  description: 轻量显示 CPU 与内存占用的实时监视器
+icon: LuActivity
+preset: Desktop
+instances: Single
+html: !include index.html
+js: !include index.js
+css: !include index.css

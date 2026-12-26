@@ -20,11 +20,10 @@
   File /a "${__FILEDIR__}\..\..\SHA256SUMS"
   File /a "${__FILEDIR__}\..\..\SHA256SUMS.sig"
 
-  ; Include PDB file only for nightly builds
-  ${StrLoc} $0 "${VERSION}" "nightly" ">"
-  ${If} $0 != ""
+  ; Evaluate at compile time so the release archive omits debug symbols.
+  !ifdef AEVORA_INCLUDE_DEBUG_SYMBOLS
     File /a "${__FILEDIR__}\..\..\seelen_ui.pdb"
-  ${EndIf}
+  !endif
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

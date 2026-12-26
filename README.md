@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="src/static/icons/app/icon.svg" width="96" alt="Aevora" />
 
@@ -14,7 +14,7 @@
 >
 > Aevora is not affiliated with or endorsed by the original Seelen UI project.
 
-Aevora 是由 Fliex 发起并维护的独立衍生项目，基于 **Seelen UI 2.8.13** 扩展功能、优化交互与视觉，面向开发者与 AI 时代的 Windows 桌面工作空间。它保留上游完整的版本历史、许可证与版权声明；本仓库目前是**本地验证与自用构建版本**，尚未获授权公开仓库或对外发布。
+Aevora 是由 Fliex 发起并维护的独立衍生项目，基于 **Seelen UI 2.8.13** 扩展功能、优化交互与视觉，面向开发者与 AI 时代的 Windows 桌面工作空间。项目保留上游版本历史、许可证与版权声明。
 
 ---
 
@@ -31,7 +31,9 @@ Aevora 是由 Fliex 发起并维护的独立衍生项目，基于 **Seelen UI 2.
   - 本地独立运行改造：`fliex-local` 构建特性关闭官方遥测、云备份、账号会话、Discord RPC、官方更新/签名校验与资源商店下载；提供 `AEVORA_DATA_DIR` / `AEVORA_CACHE_DIR` / `AEVORA_TEMP_DIR` 路径覆盖（见下文“数据与配置隔离”）。
 - **非原创声明**：Aevora 不把上游代码声称为 Fliex 独立原创。所有上游代码、素材与第三方依赖继续遵循其原有许可证与署名；详见 [`docs/aevora-brand.md`](docs/aevora-brand.md) 与 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 - **本地衍生版限制**：本衍生的 `fliex-local` 本地构建**不使用**官方代码签名、官方更新服务、官方资源商店、官方遥测、官方账号登录/云备份。它不会被官方更新覆盖，也不代表 Seelen UI 官方发行版。
-- **发布状态**：Aevora 的公开 GitHub 仓库、正式安装包下载页与发布链接**尚未获授权创建**，本文档不提供也不猜测任何 Aevora 仓库或下载 URL。安装包（如后续本地生成的 `Aevora-Setup`）仅在本地构建、验证和保留。
+- **下载**：Windows x64 安装包及对应版本说明见 [GitHub Releases](https://github.com/novafliex/Aevora/releases)。安装包需要管理员权限，目前未经过代码签名。请在安装前阅读版本说明中的兼容性和验证范围。
+
+> 当前版本沿用 Seelen UI 的应用标识、用户数据目录及启动任务。若电脑已安装 Seelen UI 或其他基于它的版本，安装、升级和卸载可能影响现有版本，请先备份配置。首次安装后，便签、月历、待办、性能监视和专注计时可在设置中心的组件库按需启用。
 
 ---
 
