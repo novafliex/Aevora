@@ -413,6 +413,7 @@ function moveGroup(config, groupId, delta) {
   if (to === from) return config;
   const groups = [...config.groups];
   const [group] = groups.splice(from, 1);
+  if (!group) return config;
   groups.splice(to, 0, group);
   return { ...config, groups };
 }
@@ -448,8 +449,8 @@ function addItem(config, groupId, draft, index) {
 function updateItem(config, groupId, itemId, patch) {
   return updateGroupIn(config, groupId, (group) => {
     const index = group.items.findIndex((item) => item.id === itemId);
-    if (index < 0) throw new Error("\u5FEB\u6377\u5165\u53E3\u4E0D\u5B58\u5728");
     const current = group.items[index];
+    if (!current) throw new Error("\u5FEB\u6377\u5165\u53E3\u4E0D\u5B58\u5728");
     group.items[index] = buildItem({ ...current, ...patch }, current.id);
     return group;
   });
@@ -469,11 +470,13 @@ function moveItem(config, fromGroupId, itemId, toGroupId, targetIndex) {
   if (fromGroupId === toGroupId) {
     const items = source.items.map((item3) => ({ ...item3 }));
     const [item2] = items.splice(sourceIndex, 1);
+    if (!item2) return config;
     const at = Math.max(0, Math.min(items.length, Math.trunc(targetIndex)));
     items.splice(at, 0, item2);
     return updateGroupIn(config, fromGroupId, (group) => ({ ...group, items }));
   }
   const item = source.items[sourceIndex];
+  if (!item) return config;
   const next = updateGroupIn(config, fromGroupId, (group) => {
     group.items = group.items.filter((entry) => entry.id !== itemId);
     return group;
@@ -516,7 +519,8 @@ function addDroppedPaths(config, groupId, paths, options) {
   }
   const items = createItemsFromDroppedPaths(paths, options);
   for (const item of items) {
-    if (options?.names?.[item.target]) item.name = options.names[item.target];
+    const name = options?.names?.[item.target];
+    if (name) item.name = name;
     next = addItem(next, targetGroupId, item).config;
   }
   return { config: next, added: items, groupId: targetGroupId };
@@ -1264,7 +1268,7 @@ ${item.target}`;
     const zoom = this.layout?.zoom || screen.zoom || 1;
     const settings = this.config.settings;
     const bottomLimit = screen.availTop + screen.availHeight - BOTTOM_RESERVE_PX;
-    const topBase = screen.availTop + screen.height * 0.295 + settings.offsetY * zoom;
+    const topBase = screen.height * 0.295 + settings.offsetY * zoom;
     const maxTop = Math.max(screen.availTop + 8, bottomLimit - 150);
     const topCss = Math.round(Math.min(Math.max(screen.availTop + 8, topBase), maxTop));
     const availableCss = Math.max(140, bottomLimit - topCss);

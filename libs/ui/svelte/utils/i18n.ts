@@ -4,6 +4,8 @@ import yaml from "js-yaml";
 const _locale = writable("en");
 const _messages = writable<Record<string, any>>({});
 
+const warnedMissing = new Set<string>();
+
 function translate(locale: string, key: string, vars: Record<string, string> = {}) {
   // Let's throw some errors if we're trying to use keys/locales that don't exist.
   // We could improve this by using Typescript and/or fallback values.
@@ -19,17 +21,30 @@ function translate(locale: string, key: string, vars: Record<string, string> = {
   }
 
   if (!text) {
-    console.error(`no translation found for ${locale}.${key}`);
-    // Try fallback to English
+    // Try fallback to English. Missing per-locale Strings are expected while translations
+    // are still being completed, so only log once and only when English is missing too.
     let fallback = get(_messages)["en"];
     for (const k of keys) {
       fallback = fallback?.[k];
     }
-    text = fallback || key;
+    if (fallback) {
+      text = fallback;
+    } else {
+      const missing = `${locale}.${key}`;
+      if (!warnedMissing.has(missing)) {
+        warnedMissing.add(missing);
+        console.warn(`no translation found for ${missing}`);
+      }
+      text = key;
+    }
   }
 
   if (typeof text !== "string") {
-    console.error(`translation for ${locale}.${key} is not a string`);
+    const invalid = `${locale}.${key}`;
+    if (!warnedMissing.has(invalid)) {
+      warnedMissing.add(invalid);
+      console.warn(`translation for ${invalid} is not a string`);
+    }
     text = key;
   }
 

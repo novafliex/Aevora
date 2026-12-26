@@ -428,3 +428,15 @@
   - **未完成验证**：点击勾选/删除/回车添加与 `WriteFile` 输入保存路径未做真实点击端到端（与便签相同，待桌面不被全屏窗口遮挡时补测）。
 - **运行目录附属文件同步**：将 `source/target/release` 的 `slu.exe`（10,736,128 字节）、`slu-service.exe`（2,036,224 字节）、`sluhk.dll`（389,632 字节）同步到 `runtime/`，旧文件备份为 `backup/v3/slu-08-49.exe`、`slu-service-08-50.exe`、`sluhk-09-13.dll`；`runtime/seelen-ui.exe` 仍与 target 哈希一致（`1FFBD1ED…F4F6`）。重启任务并 `slu desktop aevora` 后全部组件与 Dock/工具栏正常。
 - **仓库**：新增组件源码与构建产物提交（`feat(todo): add desktop todo list widget`）；当前环境 `aevora-appearance.json` 为 100，便签/待办内容为空，桌面共启用 5 个 Aevora 自有桌面组件（时钟、Workspaces、便签、月历、待办清单）。
+
+## 24. 布局稳定性与日志/翻译开销优化（2026-12-26 11:40–12:25）
+
+- **新桌面组件位置漂移修复**：`notes` / `calendar` / `todo` 的 `defaultRect()` 不再使用 `screen.availTop`（启动早期顶部工具栏的 AppBar 预留尚未注册时为 0，之后为约 29 逻辑像素，导致卡片在资源热重载后向下跳 43px）；改为固定逻辑 top（便签 118、月历 248、待办 118+250+24），只保留水平 `availLeft/availWidth` 计算。
+  - 重新构建三个 widget bundle 并部署到 AppData 后实测：连续两次触发资源重载，便签保持 `[2020,195,2515,584]`、月历 `[858,409,1294,818]`、待办 `[2020,647,2515,1059]`，不再跳动。
+- **Workspaces 组件重复 `availTop` 偏移修复**：`fliex/desktop-widget-source/workspaces/ui.ts` 的 `measureAndPosition()` 中 `topBase` 原为 `screen.availTop + screen.height*0.295 + offsetY*zoom`，导致工具栏预留注册后整体多下移 43px（在 `[154,426,745,911]` 与 `[154,469,745,954]` 间随启动时序随机变化）；去掉重复的 `availTop`（底部可用高度仍含 `availTop`，最小 top 夹取保留）。重建 developer-shortcuts bundle 并部署后，实测两次重载均稳定在原始位置 `[154,426,745,911]`。
+- **翻译缺失日志刷屏与重复查找优化**：
+  - 根因：`libs/ui/svelte/utils/i18n.ts` 在 locale 缺少 key 时即使成功回退英文也每次 `console.error`，且 `@seelen/weg-preview` 的媒体按钮（`media.play/pause/next/previous`）在 zh-CN.yml 缺少键（按仓库规则不直接修改非英文 i18n 文件），每次悬停/重渲染都会经 WebView 控制台写入大量 `ERROR` 日志（历史日志中 `no translation found for zh-CN.media.*` 累计数百条，另有 `app_menu.jump_list_*` 缺键）。
+  - 修复：`i18n.ts` 的 `translate` 在 locale 缺失时静默回退英文，只有 locale 与英文都缺失（或值非字符串）时才用去重集合 `warnedMissing` 记录一次 `console.warn`；减少重复对象遍历与日志转发开销。
+  - `libs/ui/svelte/components/MediaTransport.svelte`：中文环境下直接使用本地标签 `上一首/播放/暂停/下一首`（按 `navigator.language` 判断，不改 i18n 文件），非中文仍走 `$t("media.*")`，避免每次渲染解析缺失键；已在构建后的 `dist/svelte/weg-preview/index.js` 确认中文标签与新的 warn-once 逻辑已打包。
+- **构建/部署（构建 22）**：完整 UI + Rust 构建 11:50–12:21:26 完成（Cargo 31m48s，exit 0）；手工替换并同步 `runtime/seelen-ui.exe`（64,050,688 字节，SHA256 `ABD8A07C6401504DC33E7EAC24F57F97A15025E709870879D46A04970AED90E2`）、`runtime/slu.exe`（10,736,128 字节，`53872248…F8F3A6`）、`runtime/slu-service.exe`（2,036,224 字节，`47BA7572…D53A95`），`sluhk.dll` 哈希相同未变；旧文件备份 `backup/v3/seelen-ui-10-30-build21b.exe`、`slu-09-54.exe`、`slu-service-09-54.exe`。启动任务并 `slu desktop aevora` 后，停靠栏/工具栏/时钟/Workspaces/便签/月历/待办清单全部正常，位置稳定。
+- **说明**：媒体控件新中文标签与缺失键仅告警一次的行为已通过构建产物确认；因用户前台持续全屏播放视频，未进行真实悬停 dock 触发 weg-preview 的日志无刷屏现场复验。

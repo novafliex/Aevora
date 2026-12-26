@@ -907,7 +907,10 @@ export class WorkspaceUI {
     const zoom = this.layout?.zoom || screen.zoom || 1;
     const settings = this.config.settings;
     const bottomLimit = screen.availTop + screen.availHeight - BOTTOM_RESERVE_PX;
-    const topBase = screen.availTop + screen.height * 0.295 + settings.offsetY * zoom;
+    // Do not add `availTop` twice: the fractional desktop offset is already relative to the
+    // screen origin, and `availTop` changes between startup and later reloads depending on
+    // whether the top toolbar reservation has been registered yet.
+    const topBase = screen.height * 0.295 + settings.offsetY * zoom;
     const maxTop = Math.max(screen.availTop + 8, bottomLimit - 150);
     const topCss = Math.round(Math.min(Math.max(screen.availTop + 8, topBase), maxTop));
     const availableCss = Math.max(140, bottomLimit - topCss);
