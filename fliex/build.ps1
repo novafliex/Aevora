@@ -29,6 +29,33 @@ function Invoke-Logged([string]$label, [string]$commandLine) {
     }
 }
 
+# Prefer an explicit local/workspace toolchain when present, otherwise use cargo from PATH.
+# Resolve this before any npm build step (the widget SDK runs `cargo test`).
+$cargo = $null
+$toolchainCandidates = @()
+if ($env:AEVORA_RUST_TOOLCHAIN) {
+    $toolchainCandidates += $env:AEVORA_RUST_TOOLCHAIN
+}
+$toolchainCandidates += (Join-Path (Split-Path $source -Parent) 'toolchain/rust-toolchain')
+
+foreach ($toolchain in $toolchainCandidates) {
+    $candidate = Join-Path $toolchain 'cargo/bin/cargo.exe'
+    if (Test-Path $candidate) {
+        $env:RUSTUP_HOME = Join-Path $toolchain 'rustup'
+        $env:CARGO_HOME = Join-Path $toolchain 'cargo'
+        $env:Path = (Join-Path $env:CARGO_HOME 'bin') + ';' + $env:Path
+        $cargo = $candidate
+        break
+    }
+}
+if (!$cargo) {
+    $cmd = Get-Command cargo.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $cargo = $cmd.Source }
+}
+if (!$cargo) {
+    throw 'Rust toolchain not found. Install Rust nightly-2026-05-22 (see rust-toolchain.toml) and ensure cargo is on PATH, or set AEVORA_RUST_TOOLCHAIN to a rustup toolchain directory.'
+}
+
 if ($Bundle -and $SkipUi) { throw 'Packaging requires a fresh UI build.' }
 if ($Bundle) {
     Invoke-Logged 'Widget SDK' 'npm.cmd run build:lib'
@@ -62,32 +89,6 @@ if ($SkipUi -and (Test-Path (Join-Path $source 'dist/svelte')) -and (Test-Path (
         New-Item -ItemType Directory -Force -Path $settingsDest | Out-Null
         Copy-Item (Join-Path $settingsTrans '*.yml') $settingsDest -Force
     }
-}
-
-# Prefer an explicit local/workspace toolchain when present, otherwise use cargo from PATH.
-$cargo = $null
-$toolchainCandidates = @()
-if ($env:AEVORA_RUST_TOOLCHAIN) {
-    $toolchainCandidates += $env:AEVORA_RUST_TOOLCHAIN
-}
-$toolchainCandidates += (Join-Path (Split-Path $source -Parent) 'toolchain/rust-toolchain')
-
-foreach ($toolchain in $toolchainCandidates) {
-    $candidate = Join-Path $toolchain 'cargo/bin/cargo.exe'
-    if (Test-Path $candidate) {
-        $env:RUSTUP_HOME = Join-Path $toolchain 'rustup'
-        $env:CARGO_HOME = Join-Path $toolchain 'cargo'
-        $env:Path = (Join-Path $env:CARGO_HOME 'bin') + ';' + $env:Path
-        $cargo = $candidate
-        break
-    }
-}
-if (!$cargo) {
-    $cmd = Get-Command cargo.exe -ErrorAction SilentlyContinue
-    if ($cmd) { $cargo = $cmd.Source }
-}
-if (!$cargo) {
-    throw 'Rust toolchain not found. Install Rust nightly-2026-05-22 (see rust-toolchain.toml) and ensure cargo is on PATH, or set AEVORA_RUST_TOOLCHAIN to a rustup toolchain directory.'
 }
 
 $env:CARGO_PROFILE_RELEASE_LTO = 'false'
