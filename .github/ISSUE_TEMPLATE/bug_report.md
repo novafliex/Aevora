@@ -32,7 +32,7 @@ A clear and concise description of the problem.
 
 - Screenshots or videos (remove personal wallpapers, desktop icons, user names and file paths first).
 - Relevant log lines (redact personal data, tokens and credentials):
-  `%LOCALAPPDATA%\com.seelen.seelen-ui\logs\Aevora.log` and `Aevora Service.log`.
+  `%LOCALAPPDATA%\com.novafliex.aevora\logs\Aevora.log` and `Aevora Service.log`.
 
 ### Additional context
 
