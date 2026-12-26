@@ -45,3 +45,5 @@
   justify-content: center;
   margin-left: var(--spacing-l);
 }
+
+:global(.appearanceDetails) .palette { height:10px;border-radius:3px }

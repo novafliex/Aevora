@@ -1,4 +1,4 @@
-// source/fliex/desktop-widget-source/workspaces/default-workspaces.json
+// fliex/desktop-widget-source/workspaces/default-workspaces.json
 var default_workspaces_default = {
   version: 1,
   settings: {
@@ -102,7 +102,7 @@ var default_workspaces_default = {
   ]
 };
 
-// source/fliex/desktop-widget-source/workspaces/model.ts
+// fliex/desktop-widget-source/workspaces/model.ts
 var WORKSPACE_CONFIG_VERSION = 1;
 var ITEM_TYPES = ["application", "folder", "file", "url", "command"];
 var DEFAULT_SETTINGS = {
@@ -537,7 +537,7 @@ function configSummary(config) {
   };
 }
 
-// source/fliex/desktop-widget-source/workspaces/ui.ts
+// fliex/desktop-widget-source/workspaces/ui.ts
 var ITEM_TYPE_LABELS = {
   application: "\u5E94\u7528\u7A0B\u5E8F",
   folder: "\u672C\u5730\u6587\u4EF6\u5939",
@@ -2186,7 +2186,7 @@ async function readImageAsIcon(file) {
   }
 }
 
-// source/fliex/desktop-widget-source/workspaces/harness.ts
+// fliex/desktop-widget-source/workspaces/harness.ts
 var STORAGE_KEY = "aevora-workspaces-harness-config";
 var BACKUP_KEY = "aevora-workspaces-harness-backup";
 var state = {

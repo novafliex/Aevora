@@ -1,5 +1,5 @@
 import type { WidgetId } from "@seelen-ui/lib/types";
-import { Switch } from "antd";
+import { Popconfirm, Switch } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
@@ -24,7 +24,7 @@ import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../../compon
 import { ResourceDescription } from "../ResourceCard.tsx";
 import { RenderBySettingsDeclaration } from "./ConfigRenderer.tsx";
 import { WidgetInstanceSelector } from "./InstanceSelector.tsx";
-import { SeelenWegSettings } from "./seelenweg/infra.tsx";
+import { DockPreview, SeelenWegSettings } from "./seelenweg/infra.tsx";
 import { FancyToolbarSettings } from "./fancyToolbar/infra.tsx";
 import { WallSettings } from "./Wall/infra.tsx";
 import { Icon } from "libs/ui/react/components/Icon/index.tsx";
@@ -86,9 +86,11 @@ function RootWidgetConfiguration({ widgetId, children }: Omit<Props, "monitorId"
 
   return (
     <>
-      <Note>
-        <ResourceDescription text={widget.metadata.description} />
-      </Note>
+      {widgetId !== "@seelen/weg" && (
+        <Note>
+          <ResourceDescription text={widget.metadata.description} />
+        </Note>
+      )}
 
       {widgetPlugins.length > 0 && (
         <SettingsGroup>
@@ -104,24 +106,47 @@ function RootWidgetConfiguration({ widgetId, children }: Omit<Props, "monitorId"
         </SettingsGroup>
       )}
 
-      <SettingsGroup>
-        <SettingsOption>
-          <b>{t("widget.enable")}</b>
-          <Switch
-            checked={fullConfigPatch.enabled}
-            onChange={(value) => {
-              onConfigChange("enabled", value);
-            }}
-          />
-        </SettingsOption>
-        <SettingsOption>
-          <b>{t("reset_configurations")}</b>
-          <Button onClick={() => resetWidgetConfig(widgetId)}>
-            <Icon iconName="RiResetLeftLine" />
-          </Button>
-        </SettingsOption>
-      </SettingsGroup>
-
+      {widgetId === "@seelen/weg"
+        ? (
+          <section className="panel dockHead">
+            <label>
+              <Switch checked={fullConfigPatch.enabled} onChange={(value) => onConfigChange("enabled", value)} />
+              {t("widget.enable")}
+            </label>
+            <DockPreview />
+            <Popconfirm
+              title={t("reset_configurations")}
+              description={t("action.confirm_body")}
+              onConfirm={() => resetWidgetConfig(widgetId)}
+            >
+              <Button icon={<Icon iconName="RiResetLeftLine" />}>{t("reset_configurations")}</Button>
+            </Popconfirm>
+          </section>
+        )
+        : (
+          <>
+            {" "}
+            <SettingsGroup>
+              <SettingsOption>
+                <b>{t("widget.enable")}</b>
+                <Switch
+                  checked={fullConfigPatch.enabled}
+                  onChange={(value) => {
+                    onConfigChange("enabled", value);
+                  }}
+                />
+              </SettingsOption>
+              <SettingsOption>
+                <b>{t("reset_configurations")}</b>
+                <Popconfirm title={t("reset_configurations")} onConfirm={() => resetWidgetConfig(widgetId)}>
+                  <Button>
+                    <Icon iconName="RiResetLeftLine" />
+                  </Button>
+                </Popconfirm>
+              </SettingsOption>
+            </SettingsGroup>
+          </>
+        )}
       {widget.instances === "Multiple" && (
         <SettingsGroup>
           <SettingsOption>

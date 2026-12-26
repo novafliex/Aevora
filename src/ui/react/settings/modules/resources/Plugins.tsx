@@ -3,12 +3,14 @@ import { ResourceText } from "libs/ui/react/components/ResourceText/index.tsx";
 import { useTranslation } from "react-i18next";
 import { useState } from "preact/hooks";
 import React from "react";
+import { Input } from "antd";
+import { LuSearch } from "react-icons/lu";
 
 import cs from "./infra.module.css";
 
 import { plugins, widgets } from "../../state/resources.ts";
 
-import { resolveDisplayName, ResourceCard, ResourceListHeader } from "./ResourceCard.tsx";
+import { resolveDisplayName, ResourceCard } from "./ResourceCard.tsx";
 
 export function PluginsView() {
   const { i18n } = useTranslation();
@@ -43,12 +45,19 @@ export function PluginsView() {
 
   return (
     <>
-      <ResourceListHeader
-        search={search}
-        onSearch={setSearch}
-      />
-
-      <div className={cs.list}>
+      <div className={cs.searchRow}>
+        <Input
+          aria-label={i18n.language.startsWith("zh") ? "搜索插件" : "Search plugins"}
+          prefix={<LuSearch size={16} />}
+          placeholder={i18n.language.startsWith("zh") ? "搜索插件" : "Search plugins"}
+          allowClear
+          value={search}
+          onChange={(e) => setSearch(e.currentTarget.value)}
+        />
+        <span>{filtered.length} / {plugins.value.length}</span>
+      </div>
+      {!filtered.length && <p>{i18n.language.startsWith("zh") ? "没有匹配的插件" : "No matching plugins"}</p>}
+      <div className={cs.list + " " + cs.pluginGrid}>
         {Object.values(groupedByTarget).map((group, idx) => (
           <React.Fragment key={idx}>
             <b>{group.label}</b>

@@ -1,77 +1,74 @@
-import { Icon } from "libs/ui/react/components/Icon/index.tsx";
-import { memo, useState } from "react";
-import { NavLink, useLocation } from "react-router";
+import { NavLink } from "react-router";
+import {
+  LuDock,
+  LuFlaskConical,
+  LuLayoutGrid,
+  LuMonitor,
+  LuMousePointerClick,
+  LuPalette,
+  LuPuzzle,
+  LuSettings,
+} from "react-icons/lu";
+import { EnvConfig } from "../../modules/shared/config/infra.ts";
+import { useTranslation } from "react-i18next";
 
-import { cx } from "../../modules/shared/utils/app.ts";
+export const pages = [
+  ["/aevora_components", "桌面", "Desktop", "定制你的桌面工作空间", LuMonitor],
+  ["/components", "组件", "Components", "管理桌面组件与布局", LuLayoutGrid],
+  ["/dock", "Dock", "Dock", "调整程序坞的位置与行为", LuDock],
+  ["/resources", "外观", "Appearance", "管理主题、色彩与材质", LuPalette],
+  ["/shortcuts", "交互", "Interaction", "自定义键盘快捷方式", LuMousePointerClick],
+  ["/common", "系统", "System", "启动、性能与配置管理", LuSettings],
+  ["/resources/plugin", "插件管理", "Plugins", "管理已安装的扩展", LuPuzzle],
+  ["/performance", "实验功能", "Experiments", "调整渲染与节能策略", LuFlaskConical],
+] as const;
 
-import { RouteIcons, RoutePath } from "./routes.tsx";
-import cs from "./index.module.css";
-
-const NAV_ITEMS: { route: RoutePath; zh: string; en: string }[] = [
-  { route: RoutePath.AevoraComponents, zh: "桌面", en: "Desktop" },
-  { route: RoutePath.Components, zh: "组件", en: "Components" },
-  { route: RoutePath.Dock, zh: "Dock", en: "Dock" },
-  { route: RoutePath.Common, zh: "通用", en: "General" },
-];
-
-export const Navigation = memo(() => {
-  const [collapsed, setCollapsed] = useState(false);
-  const location = useLocation();
-  const zh = navigator.language.startsWith("zh");
-
+export function Navigation() {
+  const zh = useTranslation().i18n.language.startsWith("zh");
   return (
-    <div
-      className={cx(cs.navigation, {
-        [cs.collapsed!]: collapsed,
-      })}
-    >
-      <div className={cs.header} onClick={() => setCollapsed(!collapsed)}>
-        <img src="./logo.svg" />
-        <h1>Aevora</h1>
-        <Icon className={cs.chevron} iconName="FaChevronLeft" />
+    <aside className="rail">
+      <div className="brand" data-tauri-drag-region="">
+        <svg viewBox="0 0 60 60" width="42" aria-hidden="true">
+          <path
+            d="M4 55L30 5L41 25M46 35L56 55"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="30" cy="35" r="3.7" fill="currentColor" />
+        </svg>
+        <span>
+          Aevora<small>Personal Desktop</small>
+        </span>
       </div>
-
-      <div className={cs.body}>
-        <div className={cs.group}>
-          {NAV_ITEMS.map(({ route, zh: zhLabel, en }) => (
-            <Item
-              key={route}
-              route={route}
-              isActive={location.pathname.startsWith(route)}
-              collapsed={collapsed}
-              label={zh ? zhLabel : en}
-              icon={RouteIcons[route]}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
+      <nav>
+        {pages.map(([path, cn, en, , Glyph], i) => (
+          <div key={path}>
+            {i === 6 && <small>{zh ? "扩展" : "Extensions"}</small>}
+            <NavLink end to={path} title={zh ? cn : en}>
+              <Glyph size={19} strokeWidth={1.65} />
+              <span>{zh ? cn : en}</span>
+            </NavLink>
+          </div>
+        ))}
+      </nav>
+      <svg className="terrain" viewBox="0 0 240 130" aria-hidden="true">
+        {Array.from({ length: 31 }, (_, i) => (
+          <path
+            key={i}
+            d={`M-5 ${92 + i} L${70 + i * 3} ${58 + i * 1.8} L${183 - i * 4} ${12 + i * 3.5} L245 ${50 + i * 2.5}`}
+          />
+        ))}
+      </svg>
+      <footer>
+        <i>⁄⁄</i>
+        <span>
+          Aevora v{EnvConfig.version}
+          <small>Built for Focus</small>
+        </span>
+      </footer>
+    </aside>
   );
-});
-
-interface ItemProps {
-  route: string;
-  isActive: boolean;
-  collapsed: boolean;
-  icon?: React.ReactNode;
-  label: React.ReactNode;
-  badge?: boolean;
 }
-
-const Item = ({ route, icon, label, isActive, collapsed, badge }: ItemProps) => {
-  return (
-    <NavLink
-      to={route}
-      className={cx(cs.item, {
-        [cs.active!]: isActive,
-      })}
-      title={collapsed ? (label as string) : undefined}
-    >
-      <div className={cs.iconWrapper}>
-        {icon}
-        {badge && <span className={cs.badge} />}
-      </div>
-      <span className={cs.label}>{label}</span>
-    </NavLink>
-  );
-};

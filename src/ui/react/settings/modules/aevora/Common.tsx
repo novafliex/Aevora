@@ -1,11 +1,8 @@
-import {
-  invoke,
-  SupportedLanguages,
-} from "@seelen-ui/lib";
+import { invoke, SupportedLanguages } from "@seelen-ui/lib";
 import { dialog } from "@seelen-ui/lib/tauri";
 import { PerformanceMode, type PerformanceModeSettings } from "@seelen-ui/lib/types";
 import { useComputed } from "@preact/signals";
-import { Button, Input, InputNumber, Select, Switch } from "antd";
+import { Button, Input, InputNumber, message, Select, Switch } from "antd";
 import { useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
@@ -44,7 +41,7 @@ export function Common() {
         else await startup.disable();
         autostart.value = await startup.isEnabled();
       } catch (error) {
-        console.error(error);
+        message.error(String(error));
       }
     });
   }
@@ -71,8 +68,9 @@ export function Common() {
         path: String(path),
         content: JSON.stringify(settings.value, null, 2),
       });
+      message.success(label("配置已导出", "Settings exported"));
     } catch (error) {
-      console.error(error);
+      message.error(String(error));
     }
   }
 
@@ -82,7 +80,9 @@ export function Common() {
         <SettingsSubGroup label={label("通用", "General")}>
           <SettingsOption
             label={t("general.startup")}
-            action={<Switch size="small" onChange={onAutoStart} checked={autostart.value} loading={changingAutostart} />}
+            action={
+              <Switch size="small" onChange={onAutoStart} checked={autostart.value} loading={changingAutostart} />
+            }
           />
           <SettingsOption
             label={t("general.language")}
@@ -131,7 +131,10 @@ export function Common() {
         <SettingsSubGroup label={label("性能", "Performance")}>
           <SettingsOption
             label={label("共享 WebView 渲染进程", "Shared WebView renderer")}
-            description={label("合并桌面组件渲染进程以降低内存；修改后需重启。", "Merge desktop renderers to save memory; restart required.")}
+            description={label(
+              "合并桌面组件渲染进程以降低内存；修改后需重启。",
+              "Merge desktop renderers to save memory; restart required.",
+            )}
             action={
               <Switch
                 size="small"
@@ -144,7 +147,9 @@ export function Common() {
           />
           <SettingsOption
             label={t("general.hardware_acceleration")}
-            action={<Switch size="small" onChange={setHardwareAcceleration} checked={current.value.hardwareAcceleration} />}
+            action={
+              <Switch size="small" onChange={setHardwareAcceleration} checked={current.value.hardwareAcceleration} />
+            }
           />
           <SettingsOption
             label={t("general.suspend_on_game_mode")}
@@ -166,15 +171,39 @@ export function Common() {
           />
           <SettingsOption
             label={t("general.performance_mode.plugged")}
-            action={<Select size="small" style={{ width: 140 }} value={perf.default} options={perfOptions} onSelect={(value) => patchPerf({ default: value })} />}
+            action={
+              <Select
+                size="small"
+                style={{ width: 140 }}
+                value={perf.default}
+                options={perfOptions}
+                onSelect={(value) => patchPerf({ default: value })}
+              />
+            }
           />
           <SettingsOption
             label={t("general.performance_mode.on_battery")}
-            action={<Select size="small" style={{ width: 140 }} value={perf.onBattery} options={perfOptions} onSelect={(onBattery) => patchPerf({ onBattery })} />}
+            action={
+              <Select
+                size="small"
+                style={{ width: 140 }}
+                value={perf.onBattery}
+                options={perfOptions}
+                onSelect={(onBattery) => patchPerf({ onBattery })}
+              />
+            }
           />
           <SettingsOption
             label={t("general.performance_mode.on_energy_saver")}
-            action={<Select size="small" style={{ width: 140 }} value={perf.onEnergySaver} options={perfOptions} onSelect={(onEnergySaver) => patchPerf({ onEnergySaver })} />}
+            action={
+              <Select
+                size="small"
+                style={{ width: 140 }}
+                value={perf.onEnergySaver}
+                options={perfOptions}
+                onSelect={(onEnergySaver) => patchPerf({ onEnergySaver })}
+              />
+            }
           />
         </SettingsSubGroup>
       </SettingsGroup>
@@ -183,9 +212,15 @@ export function Common() {
         <SettingsSubGroup label={label("配置", "Configuration")}>
           <SettingsOption
             label={label("导入配置", "Import settings")}
-            description={label("从 JSON 文件加载 Aevora 配置（自动保存）。", "Load an Aevora JSON settings file (auto-saved).")}
+            description={label(
+              "从 JSON 文件加载 Aevora 配置（自动保存）。",
+              "Load an Aevora JSON settings file (auto-saved).",
+            )}
             action={
-              <Button size="small" onClick={() => void LoadCustomConfigFile()}>
+              <Button
+                size="small"
+                onClick={() => void LoadCustomConfigFile().catch((error) => message.error(String(error)))}
+              >
                 {label("导入", "Import")}
               </Button>
             }

@@ -46,7 +46,7 @@ body {
 
   transition: transform 0.2s ease-in-out;
 
-  &:not(:hover) {
+  &:not(:hover), &:not(:has(.taskbar.pointer-in-band)) {
     &:has(.taskbar.hidden.left) {
       transform: translate(calc(var(--dock-size) * -1), 0);
     }

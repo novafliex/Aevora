@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use parking_lot::RwLock;
 use rand::RngExt;
-use seelen_core::resource::WallpaperId;
+use seelen_core::resource::{WallpaperId, WidgetId};
 use seelen_core::state::{WallpaperCollection, WorkspaceId};
 use seelen_core::system_state::MonitorId;
 use tokio::sync::{Notify, mpsc};
@@ -230,6 +230,14 @@ impl WorkspaceWallpapersManager {
     async fn rotation_loop(mut rx: mpsc::UnboundedReceiver<ChangeDirection>) -> Result<()> {
         let mut period_start = Instant::now();
         loop {
+            if !FULL_STATE.load().is_widget_enabled(&WidgetId::known_wall()) {
+                tokio::select! {
+                    _ = SETTINGS_CHANGED.notified() => {},
+                    value = rx.recv() => if value.is_none() { return Ok(()); },
+                }
+                period_start = Instant::now();
+                continue;
+            }
             // Recomputed on each iteration, so an interval change applies to the current period
             let deadline = period_start + Self::get_interval_duration();
 

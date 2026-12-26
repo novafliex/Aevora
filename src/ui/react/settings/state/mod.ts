@@ -1,5 +1,6 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import { batch, computed, effect, signal } from "@preact/signals";
+import { flushGlass } from "./glass.ts";
 import { Modal } from "antd";
 import { monitors } from "./system";
 import { cloneDeep } from "lodash";
@@ -11,8 +12,13 @@ export const DEFAULT_SETTINGS = await invoke(SeelenCommand.StateGetDefaultSettin
 export const settings = signal(await invoke(SeelenCommand.StateGetSettings, { path: null }));
 const initialSettings = signal(JSON.stringify(settings.value));
 subscribe(SeelenEvent.StateSettingsChanged, ({ payload }) => {
-  settings.value = payload;
-  initialSettings.value = JSON.stringify(payload);
+  const dirty = JSON.stringify(settings.peek()) !== initialSettings.peek();
+  if (!dirty) {
+    batch(() => {
+      settings.value = payload;
+      initialSettings.value = JSON.stringify(payload);
+    });
+  }
 });
 
 export const language = computed(() => settings.value.language);
@@ -24,7 +30,7 @@ export const needRestart = signal(false);
 const bundledAppConfigs = await invoke(SeelenCommand.StateGetSettingsByApp);
 export const appsConfig = computed(() => [...bundledAppConfigs, ...settings.value.byApp]);
 
-export async function saveSettings() {
+async function persist() {
   try {
     if (hasPermissionsChanges.value) {
       await savePermissions();
@@ -35,10 +41,11 @@ export async function saveSettings() {
       content: String(error),
       centered: true,
     });
+    return false;
   }
 
   if (!hasSettingsChanges.value) {
-    return;
+    return true;
   }
 
   const s = settings.value;
@@ -59,24 +66,39 @@ export async function saveSettings() {
   };
 
   try {
-    initialSettings.value = JSON.stringify(cleaned);
-    settings.value = cleaned;
     await invoke(SeelenCommand.StateWriteSettings, {
       settings: cleaned,
     });
+    batch(() => {
+      initialSettings.value = JSON.stringify(cleaned);
+      if (settings.peek() === s) settings.value = cleaned;
+    });
+    return true;
   } catch (error) {
     Modal.error({
       title: "Error on Save",
       content: String(error),
       centered: true,
     });
+    return false;
   }
+}
+
+let writes = Promise.resolve(true);
+export function saveSettings() {
+  clearTimeout(autoSaveTimer);
+  writes = writes.then(async () => {
+    await flushGlass();
+    return persist();
+  });
+  return writes;
 }
 
 let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
 // Aevora: settings auto-save shortly after any change; the header no longer needs explicit save.
 effect(() => {
+  void settings.value;
   if (!hasChanges.value) return;
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
   autoSaveTimer = setTimeout(() => {
@@ -87,15 +109,20 @@ effect(() => {
 
 const defaultMonitorConfig = await invoke(SeelenCommand.StateGetDefaultMonitorSettings);
 effect(() => {
-  const sanitized = settings.peek();
+  const current = settings.peek();
+  const baseline = JSON.parse(initialSettings.peek()) as typeof current;
+  const updated = { ...current.monitorsV3 };
+  let changed = false;
   for (const monitor of monitors.value) {
-    if (!sanitized.monitorsV3[monitor.id]) {
-      sanitized.monitorsV3[monitor.id] = cloneDeep(defaultMonitorConfig);
+    if (!updated[monitor.id]) {
+      updated[monitor.id] = cloneDeep(defaultMonitorConfig);
+      baseline.monitorsV3[monitor.id] ??= cloneDeep(defaultMonitorConfig);
+      changed = true;
     }
   }
-  batch(() => {
-    settings.value = sanitized;
-    initialSettings.value = JSON.stringify(sanitized);
+  if (changed) batch(() => {
+    settings.value = { ...current, monitorsV3: updated };
+    initialSettings.value = JSON.stringify(baseline);
   });
 });
 

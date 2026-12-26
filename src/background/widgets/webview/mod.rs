@@ -66,10 +66,10 @@ impl WidgetWebview {
         let mut builder = tauri::WebviewWindowBuilder::new(get_app_handle(), &label.raw, url)
             .title(title)
             .zoom_hotkeys_enabled(false);
-        // The local workspaces widget accepts native OS file/folder drops to create shortcuts.
+        // Workspaces and the Settings wallpaper preview accept native file drops.
         // Tauri's drag-drop handler is the only way to receive absolute dropped paths in WebView2;
         // all other widgets keep the WebView2-native HTML5 behavior.
-        if widget.id.to_string() != "@local/developer-shortcuts" {
+        if !matches!(widget.id.to_string().as_str(), "@local/developer-shortcuts" | "@seelen/settings") {
             builder = builder.disable_drag_drop_handler();
         }
         builder = builder.transparent(true).visible(false);

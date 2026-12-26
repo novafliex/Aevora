@@ -1,5 +1,5 @@
 import { HideMode, WegAttentionReveal, WindowAttention } from "@seelen-ui/lib/types";
-import { focused, interactables, virtualDesktops, widgetStatuses } from "./getters.svelte.ts";
+import { mousePos, focused, interactables, virtualDesktops, widgetStatuses } from "./getters.svelte.ts";
 import { settingsState } from "./settings.svelte.ts";
 import { systemState } from "./system.svelte.ts";
 import { windowsState } from "./windows.svelte.ts";
@@ -19,12 +19,22 @@ const isRevealedByAttention = $derived.by(() => {
   );
 });
 
+// A transparent WebView can miss pointerleave when Windows switches the hit-test target.
+const pointerInBand = $derived.by(() => {
+  const {x,y}=mousePos.value;
+  const r=settingsState.widgetRect.hitboxRect;
+  return x>=r.left && x<r.right && y>=r.top && y<r.bottom;
+});
+
 let _hiddenByAutohide = $state(false);
 let _isDraggingItem = $state(false);
 
 export const dockShouldBeHidden = {
   get value() {
     return _hiddenByAutohide;
+  },
+  get pointerInBand(){
+    return pointerInBand;
   },
 };
 
@@ -38,19 +48,10 @@ export const dockIsDragging = {
   },
 };
 
-$effect.root(() => {
-  let timeout: ReturnType<typeof setTimeout> | null = null;
-
-  $effect(() => {
-    if (isSwitchingWorkspace) {
-      if (timeout) {
-        clearTimeout(timeout);
-        timeout = null;
-      }
-      return;
-    }
-
-    const { delayToHide, delayToShow, hideMode, position } = settingsState;
+// Derive a scalar so frequent window/title updates cannot postpone the same deadline.
+const transition = $derived.by(() => {
+    if (isSwitchingWorkspace) return "pause";
+    const { hideMode, position } = settingsState;
     const isMouseOverEdge = systemState.mouseAtEdge === position;
     const activeWindow = interactables.value.find(w => w.id === focused.value?.id);
     const fullscreen = activeWindow?.monitor === systemState.currentMonitor.id && activeWindow.isFullscreen;
@@ -92,25 +93,20 @@ $effect.root(() => {
       hidden = true;
     }
 
-    if (hidden) {
-      timeout = setTimeout(() => {
-        _hiddenByAutohide = true;
-      }, delayToHide);
-    } else {
-      if (flush) {
-        _hiddenByAutohide = false;
-      } else {
-        timeout = setTimeout(() => {
-          _hiddenByAutohide = false;
-        }, delayToShow);
-      }
-    }
+    return flush ? "show-now" : hidden ? "hide" : "show";
+});
 
-    return () => {
-      if (timeout) {
-        clearTimeout(timeout);
-        timeout = null;
-      }
-    };
+$effect.root(() => {
+  $effect(() => {
+    const action = transition;
+    if (action === "pause") return;
+    if (action === "show-now") {
+      _hiddenByAutohide = false;
+      return;
+    }
+    const hide = action === "hide";
+    const delay = hide ? settingsState.delayToHide : settingsState.delayToShow;
+    const timeout = setTimeout(() => { _hiddenByAutohide = hide; }, delay);
+    return () => clearTimeout(timeout);
   });
 });

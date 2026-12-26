@@ -4,6 +4,7 @@ import { Icon } from "libs/ui/react/components/Icon/index.tsx";
 import { ResourceText } from "libs/ui/react/components/ResourceText/index.tsx";
 import { NavLink } from "react-router";
 
+import { LayoutTools } from "./Desktop.tsx";
 import { AevoraComponents } from "../aevoraComponents/index.tsx";
 import { SettingsGroup, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
 import { settings } from "../../state/mod.ts";
@@ -49,6 +50,9 @@ export function Components() {
 
   return (
     <>
+      <div style={{ marginBottom: 16 }}>
+        <LayoutTools />
+      </div>
       <SettingsGroup>
         <SettingsSubGroup label={label("已启用组件", "Enabled components")}>
           {enabledList.length === 0

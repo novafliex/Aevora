@@ -7,9 +7,11 @@ import { useTranslation } from "react-i18next";
 import { NavLink, useLocation, useSearchParams } from "react-router";
 
 import { RouteExtraInfo } from "./ExtraInfo.tsx";
-import cs from "./index.module.css";
+import { pages } from "../navigation/index.tsx";
+import { LuArrowLeft, LuMinus, LuSquare, LuX } from "react-icons/lu";
+import { useNavigate } from "react-router";
 import { themes as themeList, widgets as widgetList } from "../../state/resources.ts";
-import { hasChanges, needRestart, saveSettings } from "../../state/mod.ts";
+import { needRestart, saveSettings } from "../../state/mod.ts";
 
 const AEVORA_HEADER: Record<string, [string, string]> = {
   resources: ["外观", "Appearance"],
@@ -28,16 +30,12 @@ export const Header = () => {
   const { t, i18n } = useTranslation();
 
   const SaveOrQuit = async () => {
-    if (hasChanges.value) {
-      await saveSettings();
-    }
+    if (!(await saveSettings())) return;
     await getCurrentWebviewWindow().close();
   };
 
   const RestartNow = async () => {
-    if (hasChanges.value) {
-      await saveSettings();
-    }
+    if (!(await saveSettings())) return;
     await invoke(SeelenCommand.AppRestart);
   };
 
@@ -61,17 +59,17 @@ export const Header = () => {
 
     const aevoraLabel = parts.length === 1 && parts[0] ? AEVORA_HEADER[parts[0]] : undefined;
     if (aevoraLabel) {
-      label = <span className={cs.part}>{i18n.language.startsWith("zh") ? aevoraLabel[0] : aevoraLabel[1]}</span>;
+      label = <span>{i18n.language.startsWith("zh") ? aevoraLabel[0] : aevoraLabel[1]}</span>;
     } else {
       label = parts.map((part, idx) => (
         <React.Fragment key={part}>
           {idx !== parts.length - 1
             ? (
-              <NavLink to={`/${parts.slice(0, idx + 1).join("/")}`} className={cs.part}>
+              <NavLink to={`/${parts.slice(0, idx + 1).join("/")}`}>
                 {t(`header.labels.${part}`)}
               </NavLink>
             )
-            : <span className={cs.part}>{t(`header.labels.${part}`)}</span>}
+            : <span>{t(`header.labels.${part}`)}</span>}
           {++idx < parts.length ? ">" : ""}
         </React.Fragment>
       ));
@@ -80,22 +78,31 @@ export const Header = () => {
 
   const ExtraInfo = RouteExtraInfo[location.pathname];
 
+  const page = pages.find(([path]) => path === location.pathname);
+  const zh = i18n.language.startsWith("zh");
+  const win = getCurrentWebviewWindow();
+  const navigate = useNavigate();
+  if (page) label = zh ? page[1] : page[2];
   return (
-    <div className={cs.header}>
-      <div className={cs.title}>
-        {label}
-        {ExtraInfo && <ExtraInfo />}
+    <header className="bar" data-tauri-drag-region="">
+      {!page && (
+        <button title={zh ? "返回" : "Back"} onClick={() => navigate(-1)}>
+          <LuArrowLeft />
+        </button>
+      )}
+      <div>
+        {zh ? "设置" : "Settings"}　/　<strong>{label}</strong> {ExtraInfo && <ExtraInfo />}
       </div>
-      <div className={cs.actions}>
-        {needRestart.value && (
-          <Button style={{ minWidth: 60 }} size="small" type="primary" onClick={RestartNow}>
-            {saveBtnLabel}
-          </Button>
-        )}
-        <Button style={{ minWidth: 54 }} size="small" type="text" onClick={SaveOrQuit}>
-          {t("close")}
-        </Button>
-      </div>
-    </div>
+      {needRestart.value && <Button onClick={RestartNow}>{saveBtnLabel}</Button>}
+      <button title={zh ? "最小化" : "Minimize"} onClick={() => win.minimize()}>
+        <LuMinus />
+      </button>
+      <button title={zh ? "最大化或还原" : "Maximize or restore"} onClick={() => win.toggleMaximize()}>
+        <LuSquare size={13} />
+      </button>
+      <button title={t("close")} onClick={SaveOrQuit}>
+        <LuX />
+      </button>
+    </header>
   );
 };

@@ -534,6 +534,7 @@ export function reorderGroups(
   if (from < 0) return config;
   const groups = [...config.groups];
   const [group] = groups.splice(from, 1);
+  if (!group) return config;
   const index = Math.max(0, Math.min(groups.length, Math.trunc(targetIndex)));
   groups.splice(index, 0, group);
   return { ...config, groups };
@@ -550,6 +551,7 @@ export function moveGroup(
   if (to === from) return config;
   const groups = [...config.groups];
   const [group] = groups.splice(from, 1);
+  if (!group) return config;
   groups.splice(to, 0, group);
   return { ...config, groups };
 }
@@ -603,8 +605,8 @@ export function updateItem(
 ): WorkspaceConfig {
   return updateGroupIn(config, groupId, (group) => {
     const index = group.items.findIndex((item) => item.id === itemId);
-    if (index < 0) throw new Error("快捷入口不存在");
     const current = group.items[index];
+    if (!current) throw new Error("快捷入口不存在");
     group.items[index] = buildItem({ ...current, ...patch }, current.id);
     return group;
   });
@@ -642,12 +644,14 @@ export function moveItem(
   if (fromGroupId === toGroupId) {
     const items = source.items.map((item) => ({ ...item }));
     const [item] = items.splice(sourceIndex, 1);
+    if (!item) return config;
     const at = Math.max(0, Math.min(items.length, Math.trunc(targetIndex)));
     items.splice(at, 0, item);
     return updateGroupIn(config, fromGroupId, (group) => ({ ...group, items }));
   }
 
   const item = source.items[sourceIndex];
+  if (!item) return config;
   const next = updateGroupIn(config, fromGroupId, (group) => {
     group.items = group.items.filter((entry) => entry.id !== itemId);
     return group;
@@ -724,7 +728,8 @@ export function addDroppedPaths(
   }
   const items = createItemsFromDroppedPaths(paths, options);
   for (const item of items) {
-    if (options?.names?.[item.target]) item.name = options.names[item.target];
+    const name = options?.names?.[item.target];
+    if (name) item.name = name;
     next = addItem(next, targetGroupId, item).config;
   }
   return { config: next, added: items, groupId: targetGroupId };

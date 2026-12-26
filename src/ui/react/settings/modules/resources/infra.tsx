@@ -45,20 +45,8 @@ export function KindSelector({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={cx(cs.kindSelector, { [cs.compact!]: compact })}>
-      {kinds.map((kind) => {
-        const disabled = DISABLED_KINDS.includes(kind);
+      {kinds.filter((kind) => !DISABLED_KINDS.includes(kind)).map((kind) => {
         const label = t(`header.labels.${kind.toLowerCase()}`);
-
-        if (disabled) {
-          if (compact) return null;
-          return (
-            <div key={kind} className={cx(cs.kind, cs.kindDisabled)}>
-              <ResourceIcon kind={kind} />
-              <b>{label}</b>
-              <span className={cs.kindSoon}>{t("resources.coming_soon")}</span>
-            </div>
-          );
-        }
 
         return (
           <NavLink

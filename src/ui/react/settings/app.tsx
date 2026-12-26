@@ -1,15 +1,16 @@
 import { useDarkMode } from "libs/ui/react/utils/styling.ts";
 import { ConfigProvider, theme } from "antd";
 import { useEffect } from "react";
-import { Color, Widget } from "@seelen-ui/lib";
+import { Widget } from "@seelen-ui/lib";
 
 import { Routing } from "./router.tsx";
 import { ThumbnailGeneratorModal } from "./components/ThumbnailGeneratorModal/index.tsx";
 import { WelcomeModal } from "./components/WelcomeModal/infra.tsx";
-import { uiColors } from "./state/system.ts";
+import { mode } from "./mode.tsx";
 
 export function App() {
-  const isDarkMode = useDarkMode();
+  const systemDark = useDarkMode();
+  const isDarkMode = mode.value === "system" ? systemDark : mode.value === "dark";
 
   useEffect(() => {
     setTimeout(() => {
@@ -21,14 +22,19 @@ export function App() {
     Widget.self.ready();
   }, []);
 
-  const color = new Color(isDarkMode ? uiColors.value.accent_light : uiColors.value.accent_dark);
+  useEffect(() => {
+    document.documentElement.style.colorScheme = isDarkMode ? "dark" : "light";
+  }, [isDarkMode]);
 
   return (
     <ConfigProvider
       componentSize="small"
       theme={{
         token: {
-          colorPrimary: color.toHexString(),
+          colorPrimary: "#ff303d",
+          borderRadius: 7,
+          fontSize: 13,
+          colorBgContainer: isDarkMode ? "#202124" : "#fff",
         },
         algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
       }}

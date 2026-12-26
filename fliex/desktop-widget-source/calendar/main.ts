@@ -1,7 +1,20 @@
-import { Widget } from "@seelen-ui/lib";
+import { invoke, Widget } from "@seelen-ui/lib";
 
 const widget = Widget.self;
 await widget.init({ saveAndRestoreLastRect: false, useThemes: false });
+
+async function applyGlass(): Promise<void> {
+  try {
+    const raw = (await (invoke as any)("aevora_appearance_get")) as string;
+    const data = JSON.parse(raw);
+    const opacity = Math.min(100, Math.max(40, Number(data.glassOpacity ?? 100)));
+    document.documentElement.style.setProperty("--aevora-glass", (opacity / 100).toFixed(3));
+  } catch {
+    // appearance service unavailable: keep the default glass look
+  }
+}
+
+await applyGlass();
 
 const DEFAULT_WIDTH = 264;
 const DEFAULT_HEIGHT = 248;

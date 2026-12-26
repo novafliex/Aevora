@@ -1,3 +1,7 @@
+import { Modes } from "../../mode.tsx";
+import { GlassSection } from "./GlassSection.tsx";
+import { ThemeSection } from "./ThemeSection.tsx";
+import { useLocation } from "react-router";
 import { Colors } from "../general/infra/Colors.tsx";
 import { ResourcesView } from "../resources/infra.tsx";
 
@@ -5,7 +9,18 @@ import { ResourcesView } from "../resources/infra.tsx";
 export function Appearance() {
   return (
     <>
-      <Colors />
+      {useLocation().pathname === "/resources" && (
+        <>
+          <div className="pair">
+            <Modes />
+            <GlassSection />
+          </div>
+          <div className="pair appearanceDetails">
+            <Colors />
+            <ThemeSection />
+          </div>
+        </>
+      )}
       <ResourcesView />
     </>
   );

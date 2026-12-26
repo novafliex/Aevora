@@ -3,7 +3,8 @@ import { Outlet, useLocation } from "react-router";
 
 import { Header } from "../header/index.tsx";
 import { Navigation } from "../navigation/index.tsx";
-import cs from "./index.module.css";
+import { pages } from "../navigation/index.tsx";
+import { useTranslation } from "react-i18next";
 
 export function Layout() {
   const location = useLocation();
@@ -14,11 +15,21 @@ export function Layout() {
     contentRef.current?.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [location.pathname]);
 
+  const page = pages.find(([path]) => path === location.pathname);
+  const zh = useTranslation().i18n.language.startsWith("zh");
   return (
-    <div className={cs.layout}>
+    <div className="studio">
       <Navigation />
       <Header />
-      <div ref={contentRef} className={cs.content}>
+      <div ref={contentRef} className="canvas">
+        {page && (
+          <div className="heading">
+            <h1>{zh ? page[1] : page[2]}</h1>
+            {zh && <span>{page[3]}</span>}
+            <hr />
+            {zh && <small>⁄⁄　{page[2]}</small>}
+          </div>
+        )}
         <Outlet />
       </div>
     </div>

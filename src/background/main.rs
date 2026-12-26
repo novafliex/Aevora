@@ -3,6 +3,7 @@
 #![feature(never_type)]
 
 mod app;
+mod aevora_appearance;
 mod aevora_config;
 mod aevora_desktop;
 mod aevora_tray;

@@ -1,10 +1,29 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { invoke } from "@seelen-ui/lib";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { saveSettings } from "../../state/mod.ts";
+import { getWallpaperCollections } from "../resources/Widget/Wall/application.ts";
+import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { invoke, SeelenCommand } from "@seelen-ui/lib";
 import { dialog } from "@seelen-ui/lib/tauri";
-import { Button, Select } from "antd";
+import {
+  LuGrid2X2,
+  LuImage,
+  LuImages,
+  LuMaximize,
+  LuMonitor,
+  LuRectangleHorizontal,
+  LuScan,
+  LuShrink,
+  LuSlidersHorizontal,
+  LuUndo2,
+} from "react-icons/lu";
+import { NavLink } from "react-router";
+import { useRef } from "react";
+import { Select, Switch } from "antd";
+import { getWallConfig, patchWallConfig, setDefaultWallpaperCollection } from "../resources/Widget/Wall/application.ts";
+import { WallpaperCollectionSelector } from "../resources/Widget/Wall/WallpaperCollectionSelector.tsx";
 import { useEffect, useState } from "react";
 
-import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
 import cs from "./aevora.module.css";
 
 interface WallpaperInfo {
@@ -96,62 +115,169 @@ export function WallpaperSection() {
     }
   }
 
+  const wall = getWallConfig();
   const position = info?.position || "fill";
+  const photo = useRef<HTMLButtonElement>(null);
+  const collection = getWallpaperCollections().find((c) => c.id === wall.defaultCollection);
+  const canStep = wall.enabled && (collection?.wallpapers.length ?? 0) > 1;
+  async function step(next: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      if (await saveSettings()) await invoke(next ? SeelenCommand.WallpaperNext : SeelenCommand.WallpaperPrev);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    let disposed = false;
+    const listener = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (disposed || busy || payload.type !== "drop") return;
+      const rect = photo.current?.getBoundingClientRect();
+      const x = payload.position.x / devicePixelRatio, y = payload.position.y / devicePixelRatio;
+      if (!rect || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return;
+      const file = payload.paths[0];
+      if (file && payload.paths.length === 1) void apply(file, position);
+      else setError(label("请拖入一张图片", "Drop one image"));
+    }).catch(() => undefined);
+    return () => {
+      disposed = true;
+      void listener.then((stop) => stop?.());
+    };
+  }, [busy, position]);
 
+  const preview = useRef<HTMLDialogElement>(null);
+  const [resolution, setResolution] = useState("");
+  const path = info?.path || "";
+  const name = baseName(path);
+  const src = path ? convertFileSrc(path) : "";
+  const short = name.match(/(?:Shift-)?([a-z]+[0-9]+)#/i)?.[1];
+  const ext = name.includes(".") ? name.split(".").pop() : "";
   return (
-    <SettingsGroup>
-      <SettingsSubGroup label={label("壁纸", "Wallpaper")}>
-        {info?.path && (
-          <div className={cs.wallpaperPreviewWrap}>
+    <>
+      <div className="hero">
+        <button
+          ref={photo}
+          className="photo"
+          disabled={!path || busy}
+          title={label("放大预览", "Preview")}
+          onClick={() => preview.current?.showModal()}
+          style={position === "tile" ? { backgroundImage: 'url("' + src + '")', backgroundSize: "33% auto" } : {}}
+        >
+          {src && (
             <img
-              className={cs.wallpaperPreview}
-              src={convertFileSrc(info.path)}
-              style={{ objectFit: fitStyle(position) }}
+              key={src}
+              decoding="async"
+              src={src}
               alt=""
+              style={{
+                objectFit: position === "center" ? "none" : fitStyle(position),
+                visibility: position === "tile" ? "hidden" : "visible",
+              }}
+              onLoad={(e) => setResolution(e.currentTarget.naturalWidth + " × " + e.currentTarget.naturalHeight)}
+              onError={() => setResolution("")}
             />
-            <div className={cs.wallpaperMeta} title={info.path}>
-              <span>{baseName(info.path)}</span>
-              <span className={cs.wallpaperPath}>{info.path}</span>
+          )}
+          <LuMaximize />
+          {path && resolution && <small>{resolution}{ext && " · " + ext.toUpperCase()}</small>}
+        </button>
+        <dialog ref={preview} className="full" onClick={() => preview.current?.close()}>
+          <img loading="lazy" src={src || undefined} alt={name} />
+        </dialog>
+        <div className="current">
+          <h2>{label("当前壁纸", "Current wallpaper")}</h2>
+          {canStep && (
+            <div className="wallStep">
+              <button title={label("上一张", "Previous")} disabled={busy} onClick={() => step(false)}>
+                <LuChevronLeft />
+              </button>
+              <button title={label("下一张", "Next")} disabled={busy} onClick={() => step(true)}>
+                <LuChevronRight />
+              </button>
             </div>
+          )}
+          <p title={path}>
+            {name === "TranscodedWallpaper"
+              ? label("Windows 桌面壁纸", "Windows wallpaper")
+              : short
+              ? short + "." + ext
+              : name || label("未设置", "No wallpaper")}
+          </p>
+          <div className="choices">
+            <button disabled={busy} onClick={choose}>
+              <LuImage />
+              {label("更换", "Change")}
+            </button>
+            <NavLink to="/widget?id=%40seelen%2Fwallpaper-manager">
+              <LuImages />
+              {label("轮换", "Slideshow")}
+            </NavLink>
+            <button
+              onClick={() =>
+                document.querySelector<HTMLButtonElement>("#fit-options button[aria-pressed=true]")?.focus()}
+            >
+              <LuSlidersHorizontal />
+              {label("调整", "Adjust")}
+            </button>
+            <button disabled={busy || !info?.hasBackup} onClick={reset}>
+              <LuUndo2 />
+              {label("恢复", "Restore")}
+            </button>
           </div>
-        )}
-        <SettingsOption
-          label={label("本地图片", "Local image")}
-          description={label("选择图片后立即应用到 Windows 桌面壁纸。", "Picked images apply to the Windows desktop wallpaper immediately.")}
-          action={
-            <Button size="small" loading={busy} onClick={() => void choose()}>
-              {label("选择图片", "Choose image")}
-            </Button>
-          }
-        />
-        <SettingsOption
-          label={label("填充方式", "Fill mode")}
-          action={
+        </div>
+      </div>
+      {error && <div role="alert" className={cs.errorText}>{error}</div>}
+      <div className="pair">
+        <section className="panel" id="fit-options" tabIndex={-1}>
+          <h2>{label("填充方式", "Fit mode")}</h2>
+          <div className="choices">
+            {POSITIONS.map(({ value, zh: cn, en }, i) => {
+              const Glyph = [LuRectangleHorizontal, LuScan, LuMaximize, LuShrink, LuGrid2X2, LuMonitor][i] || LuMonitor;
+              return (
+                <button
+                  key={value}
+                  aria-pressed={position === value}
+                  disabled={busy || !path}
+                  onClick={() => apply(path, value)}
+                >
+                  <Glyph />
+                  {label(cn, en)}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+        <section className="panel rotation">
+          <h2>
+            {label("壁纸轮换", "Slideshow")}
+            <Switch checked={wall.enabled} onChange={(enabled) => patchWallConfig({ enabled })} />
+          </h2>
+          <div>
+            {label("时间间隔", "Interval")}
             <Select
-              size="small"
-              style={{ width: 130 }}
-              value={position}
-              options={POSITIONS.map((item) => ({ value: item.value, label: zh ? item.zh : item.en }))}
-              disabled={busy || !info?.path}
-              onChange={(value) => info?.path && void apply(info.path, value)}
+              value={wall.interval}
+              options={Array.from(new Set([wall.interval, 300, 900, 1800, 3600, 86400])).map((value) => ({
+                value,
+                label: value / 60 + label(" 分钟", " min"),
+              }))}
+              onChange={(interval) => patchWallConfig({ interval })}
             />
-          }
-        />
-        <SettingsOption
-          label={label("恢复默认", "Restore default")}
-          description={
-            info?.hasBackup && info.backupPath
-              ? label(`备份：${baseName(info.backupPath)}`, `Backup: ${baseName(info.backupPath)}`)
-              : label("尚未修改过壁纸", "Wallpaper has not been changed by Aevora")
-          }
-          action={
-            <Button size="small" disabled={busy || !info?.hasBackup} onClick={() => void reset()}>
-              {label("恢复默认", "Restore")}
-            </Button>
-          }
-        />
-        {error && <div className={cs.errorText}>{error}</div>}
-      </SettingsSubGroup>
-    </SettingsGroup>
+          </div>
+          <div>
+            <NavLink title={label("管理壁纸合集", "Manage collections")} to="/resources/wallpaper">
+              {label("来源", "Source")} ›
+            </NavLink>
+            <WallpaperCollectionSelector
+              style={{ width: "60%" }}
+              value={wall.defaultCollection}
+              onChange={setDefaultWallpaperCollection}
+              placeholder={label("选择合集", "Collection")}
+            />
+          </div>
+        </section>
+      </div>
+    </>
   );
 }

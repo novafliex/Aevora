@@ -427,6 +427,10 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         aevora_desktop_edit_start(),
+    AevoraAppearanceGet = aevora_appearance_get() -> String,
+    AevoraAppearanceSetGlass =
+        @fallible()
+        aevora_appearance_set_glass(opacity: u32),
     // Widgets
     DebugGetWidgetsStatuses = debug_get_widgets_statuses() -> Vec<WidgetDebugInfo>,
     DebugOpenDevTools =

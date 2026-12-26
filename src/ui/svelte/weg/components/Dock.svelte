@@ -132,6 +132,7 @@
   class:horizontal={isHorizontal}
   class:vertical={!isHorizontal}
   class:hidden={dockShouldBeHidden.value}
+  class:pointer-in-band={dockShouldBeHidden.pointerInBand}
   oncontextmenu={onContextMenu}
 >
   <BackgroundByLayers />

@@ -2,12 +2,13 @@
 import assert from "node:assert";
 import { test } from "node:test";
 import { isSameAppItem, isWindowOfItem } from "./appIdentity.ts";
-import { LAUNCH_LOCK_MS, launchOrActivate } from "./launchOrActivate.ts";
+import "./test-loader.mjs";
+const { LAUNCH_LOCK_MS, launchOrActivate } = await import("./launchOrActivate.ts");
 import type { UserAppWindow } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
 // The real backend is replaced by the loader used to run this file (see test-loader.mjs).
-import { invoke, calls, reset } from "@seelen-ui/lib";
+const { invoke, calls, reset } = await import("@seelen-ui/lib");
 
 const EXE = "C:\\Program Files\\Tencent\\Weixin\\Weixin.exe";
 

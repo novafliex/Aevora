@@ -9,6 +9,7 @@ import { Security } from "./modules/security/infra.tsx";
 import { Shortcuts } from "./modules/shortcuts/infrastructure.tsx";
 
 import { Appearance } from "./modules/aevora/Appearance.tsx";
+import { Performance } from "./modules/aevora/Performance.tsx";
 import { Dock } from "./modules/aevora/Dock.tsx";
 import { Desktop } from "./modules/aevora/Desktop.tsx";
 import { Components } from "./modules/aevora/Components.tsx";
@@ -27,7 +28,7 @@ export function Routing() {
       <Route Component={Layout}>
         <Route index element={<Navigate to={RoutePath.AevoraComponents} replace />} />
 
-        {/* Aevora settings center (four compact categories) */}
+        <Route path={RoutePath.Performance} Component={Performance} />
         <Route path={RoutePath.AevoraComponents} Component={Desktop} />
         <Route path={RoutePath.Dock} Component={Dock} />
         <Route path={RoutePath.Components} Component={Components} />

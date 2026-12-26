@@ -22,8 +22,8 @@ export function setWidgetPermission(widgetId: WidgetId, perm: WidgetPerm, state:
 
 export async function savePermissions() {
   const permissions = widgetPermissions.value;
-  initialPermissions.value = JSON.stringify(permissions);
   await invoke(SeelenCommand.SetWidgetPermissions, { permissions });
+  initialPermissions.value = JSON.stringify(permissions);
 }
 
 export function restorePermissionsToLastSaved() {

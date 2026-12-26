@@ -18,8 +18,14 @@ const { window } = Widget.self;
 
 await Promise.all([
   window.setDecorations(false),
+  window.setResizable(true),
   window.setSizeConstraints({ minWidth: 600, minHeight: 400 }),
-  window.setSize(new LogicalSize(800, 500)),
+  window.setSize(
+    new LogicalSize(
+      Math.min(1160, Math.floor(screen.availWidth * .94)),
+      Math.min(740, Math.floor(screen.availHeight * .92)),
+    ),
+  ),
 ]);
 await window.center();
 

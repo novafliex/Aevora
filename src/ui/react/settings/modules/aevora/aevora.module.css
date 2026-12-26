@@ -97,42 +97,6 @@
   white-space: nowrap;
 }
 
-.wallpaperPreviewWrap {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-s);
-  margin-bottom: var(--spacing-xs);
-}
-
-.wallpaperPreview {
-  width: 168px;
-  height: 94px;
-  flex: none;
-  border-radius: var(--radius-s);
-  border: 1px solid light-dark(rgba(20, 24, 32, 0.1), rgba(255, 255, 255, 0.12));
-  background: light-dark(#e9ebef, #0e1014);
-}
-
-.wallpaperMeta {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 0.84rem;
-  font-weight: 500;
-}
-
-.wallpaperPath {
-  font-size: 0.72rem;
-  font-weight: 400;
-  color: var(--color-gray-600);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
 .errorText {
   font-size: 0.75rem;
   color: var(--color-red-500);
@@ -149,4 +113,25 @@
     color: var(--color-gray-600);
     user-select: none;
   }
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.list .row {
+  padding: 14px;
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.list .rowDesc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+.list .rowName {
+  font-size: 14px;
 }

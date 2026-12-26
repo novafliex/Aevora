@@ -35,7 +35,7 @@ export function baseName(value: string | null | undefined): string {
 
 export function umidFromAppsFolder(target: string): string | null {
   const match = /^shell:AppsFolder\\(.+)$/i.exec(target.trim());
-  return match ? match[1].toLowerCase() : null;
+  return match?.[1]?.toLowerCase() ?? null;
 }
 
 /** Returns true when a window belongs to the configured application shortcut. */
