@@ -30,8 +30,9 @@ Key results:
   upstream public self-signed dev certificate (`.cert/`, public password `Seelen`, not a production secret) and legacy
   personal widget paths were removed from the current tree (they remain in historical commits). Transitive dev
   dependency `axios` was updated via the lockfile; `npm audit` reports 0 vulnerabilities.
-- Repository size: tracked tree reduced from **59.6 MB / 2,841 files** to **12.1 MB / 2,771 files (?80% size)** by removing unused upstream
-  documentation images, internal prototypes/logs, store/MSIX leftovers and duplicated widget build outputs.
+- Repository size: tracked tree reduced from **59.6 MB / 2,841 files** to **12.14 MB / 2,771 files (?80% size)** by
+  removing unused upstream documentation images, internal prototypes/logs, store/MSIX leftovers and duplicated widget
+  build outputs.
 - Performance (warm idle, same machine/session, single 15 s samples): Private **394.5 → 323.7 MB (−18%)**, CPU **0.055%
   → 0.047%** of all cores, threads **315 → 303**, handles **4,627 → 4,489**; working set **574.5 → 649.1 MB** (WebView2
   cache/settling variance; not claimed as a regression or improvement). See [`docs/performance.md`](performance.md).
@@ -144,7 +145,11 @@ verified** in this audit.
 - Installer smoke workflow: not run on GitHub in this audit; local installer build/uninstall **not verified**.
 - Release artifacts staged notices: PASS — `target/release/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}` were copied by
   `build.rs`; the five `aevora-*` widgets and `static/fliex/qrc2lrc-LICENSE` are present in `target/release/static/`.
-- Clean-environment build from a fresh clone: clean-clone verification pending (see final verification note)
+- Clean-environment build from a fresh clone: PARTIAL ? a fresh clone (no `node_modules`, `dist`, `target`, created from
+  the pushed branch) passed `npm ci` (10 min; audit 0 vulnerabilities, `postinstall` built `@seelen-ui/lib`), `npm run
+  type-check`, `npx oxlint`, and `npm test` (91 + 30 tests). The full clean-clone release compile was started but not
+  completed because it requires compiling all locked Rust dependencies from scratch (the workspace release compile alone
+  took 18m 43s with cached dependencies); run `.liexuild.ps1` on a fresh machine/CI runner to complete this check.
 - Release compiler warnings: 21 warnings in the `fliex-local` release build (mostly inherited dead-code items in
   `native_ui`/`aevora_engine`, plus one unused import, one missing unsafe block lint in `aevora_desktop`, and one unused
   assignment); build still succeeds. Warning cleanup remains a follow-up (changing Rust would require another long
