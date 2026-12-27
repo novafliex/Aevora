@@ -70,7 +70,6 @@ jobs:
             if ($process.ExitCode -ne 0) { throw "Uninstaller exited $($process.ExitCode)" }
             if (Test-Path (Join-Path $installDir 'aevora.exe')) { throw 'Application remains installed' }
             if (Get-ScheduledTask -TaskName 'Aevora Service' -TaskPath '\Aevora\' -ErrorAction SilentlyContinue) { throw 'Startup task remains registered' }
-          }
             if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.novafliex.aevora') { throw 'Registration remains' }
             foreach ($id in 'com.seelen.seelen-ui','com.novafliex.aevora') {
               if ((Get-Content "$env:APPDATA/$id/keep.txt" -ErrorAction Stop) -ne $id) { throw "Changed profile $id" }
