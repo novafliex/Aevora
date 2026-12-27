@@ -235,7 +235,10 @@ impl AppPreviewsManager {
         let Some(image) = self.platform.capture(hwnd)? else {
             return Ok(());
         };
-        if !self.current_ticket(&ticket) {
+        if !crate::platform::session::is_interactive()
+            || crate::platform::session::is_locked()
+            || !self.current_ticket(&ticket)
+        {
             return Ok(());
         }
         log::trace!("captured window ({hwnd:x})");
@@ -255,7 +258,10 @@ impl AppPreviewsManager {
         }
         let colors = sample_edge_colors(&image);
         let preview = encode_preview(image, hash)?;
-        if !self.current_ticket(&ticket) {
+        if !crate::platform::session::is_interactive()
+            || crate::platform::session::is_locked()
+            || !self.current_ticket(&ticket)
+        {
             return Ok(());
         }
         let published = self
