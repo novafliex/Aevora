@@ -70,8 +70,12 @@ pub fn get_tokio_handle() -> &'static tokio::runtime::Handle {
 async fn main() -> std::process::ExitCode {
     if let Err(err) = SeelenLogger::init() {
         let fallback = std::env::temp_dir().join("aevora-logger-error.log");
-        let _ = std::fs::write(&fallback, format!("Failed to initialize logger: {err:?}"));
-        return std::process::ExitCode::from(1);
+        let message =
+            format!("Failed to initialize logger: {err:?}; continuing application startup");
+        let _ = std::fs::write(&fallback, &message);
+        eprintln!("{message}");
+        // Log rotation or storage failures should not trigger the service's
+        // repeated-crash recovery path before Aevora can even start.
     }
 
     let open_settings = match handle_console_client().await {
