@@ -1,4 +1,5 @@
 import moment from "moment";
+import { AlignedTicker } from "./alignedTicker.ts";
 
 const momentJsLangMap: Record<string, string> = { no: "nb" };
 
@@ -9,28 +10,19 @@ let _dateFormat = $state("ddd D MMM, hh:mm A");
 
 const updatesEverySecond = $derived(_dateFormat.includes("ss"));
 
+let active = $state(false);
+let consumers = 0;
+const ticker = new AlignedTicker({
+  now: Date.now,
+  schedule: (callback, delay) => setTimeout(callback, delay),
+  clear: (handle) => clearTimeout(handle),
+}, (time) => { _date = time; });
+
 $effect.root(() => {
-  let timeout: ReturnType<typeof setTimeout> | null = null;
-
-  // The delay is recalculated on every tick. A fixed chained delay (`setTimeout(tick, 60000)`)
-  // keeps the lateness of each timer, so the clock slowly drifts away from the minute boundary and
-  // never recovers. Each monitor has its own webview, so each one drifts by a different amount.
-  function scheduleNextTick() {
-    const period = updatesEverySecond ? 1000 : 60000;
-    timeout = setTimeout(tick, period - (Date.now() % period));
-  }
-
-  function tick() {
-    _date = Date.now();
-    scheduleNextTick();
-  }
-
   $effect(() => {
-    scheduleNextTick();
-
-    return () => {
-      if (timeout) clearTimeout(timeout);
-    };
+    if (!active) return;
+    ticker.start(updatesEverySecond ? 1000 : 60_000);
+    return () => ticker.stop();
   });
 });
 
@@ -41,6 +33,19 @@ const _formatedDate = $derived.by(() => {
 });
 
 class DateState {
+  retain(): () => void {
+    if (++consumers === 1) active = true;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--consumers === 0) {
+        active = false;
+        ticker.stop();
+      }
+    };
+  }
+
   get date() {
     return _date;
   }

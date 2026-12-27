@@ -100,7 +100,7 @@ interface ScopeLease {
 }
 
 const scopesByName = new Map<string, readonly ScopeLease[]>([
-  ["date", []],
+  ["date", [dateState]],
   ["notifications", [_notifications, _notificationsMode]],
   ["media", [_mediaSessions, _mediaDevices]],
   ["network", [_networkOnline, _networkAdapters]],
