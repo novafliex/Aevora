@@ -120,3 +120,19 @@ test("dock placement preserves its slot, reconciles canonical IDs, and keeps oth
   assert.deepEqual(placeInHost([duplicate, left, right, duplicate, media], matches, "right", plugin), items);
   assert.deepEqual(placeInHost([left, plugin, media, right], matches, "center", plugin), [left, plugin, media, right]);
 });
+
+test("default card layout is translated relative to vertically stacked monitor work areas", () => {
+  const cards: Card[] = ["notes", "todo", "calendar", "focus", "performance"];
+  for (const scale of [1, 1.25, 1.5]) {
+    for (const top of [-1080, 120, 900]) {
+      const original = cards.map((card) => cardRect(card, { availWidth: 1536, availHeight: 816 }, scale));
+      const translated = cards.map((card) => cardRect(card, { availWidth: 1536, availHeight: 816, availTop: top }, scale));
+      translated.forEach((rect, i) => {
+        const base = original[i]!;
+        assert.equal(rect.top - base.top, top * scale);
+        assert.equal(rect.bottom - base.bottom, top * scale);
+        assert.ok(rect.top >= top * scale && rect.bottom <= (top + 816) * scale);
+      });
+    }
+  }
+});
