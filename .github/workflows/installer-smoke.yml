@@ -43,8 +43,16 @@ jobs:
           foreach ($attempt in 1,2) {
             $process = Start-Process -WindowStyle Hidden -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
-            if (!(Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.novafliex.aevora')) { throw 'Registration missing' }
+            $registration = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.novafliex.aevora' -ErrorAction Stop
+            if ($registration.InstallLocation.Trim('"') -ne $installDir) { throw 'Registration points outside the current install' }
             if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.seelen.seelen-ui') { throw 'Unexpected legacy registration' }
+            $task = Get-ScheduledTask -TaskName 'Aevora Service' -TaskPath '\Aevora\' -ErrorAction Stop
+            if (@($task.Actions).Count -ne 1 -or $task.Actions[0].Execute -ne (Join-Path $installDir 'aevora-service.exe') -or $task.Actions[0].Arguments -ne '--startup') {
+              throw 'Startup task does not reference this installed service'
+            }
+            foreach ($id in 'com.seelen.seelen-ui','com.novafliex.aevora') {
+              if ((Get-Content "$env:APPDATA/$id/keep.txt" -ErrorAction Stop) -ne $id) { throw "Changed profile $id during install/repair" }
+            }
           }
           foreach ($file in @('aevora.exe','aevora-cli.exe','aevora-service.exe','aevora_hook.dll','uninstall.exe','LICENSE','NOTICE','THIRD_PARTY_NOTICES.md','THIRD_PARTY_LICENSES.txt','license-inventory.json','static/fliex/qrc2lrc-LICENSE')) {
             if (!(Test-Path (Join-Path $installDir $file))) { throw "Missing installed file $file" }
