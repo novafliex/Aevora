@@ -22,6 +22,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { cursorPosition } from "@tauri-apps/api/window";
 import { OPTIMISTIC_FRAME } from "./abstractions/3_autosize.ts";
 import { HoverDismissal } from "./hover.ts";
+import { savedWidgetFrame } from "./savedFrame.ts";
 
 interface WidgetInternalState {
   initialized: boolean;
@@ -211,16 +212,11 @@ export class Widget extends WidgetBasics {
   private async persistPositionAndSize(): Promise<void> {
     const storage = globalThis.window.localStorage;
 
-    const [x, y, width, height] = [`x`, `y`, `width`, `height`].map((k) => storage.getItem(`${k}`));
-
-    if (x && y) {
-      const frame = await OPTIMISTIC_FRAME.runExclusive((ref) => ({
-        x: Number(x),
-        y: Number(y),
-        width: this.autoSize.enabled ? ref.width : Number(width),
-        height: this.autoSize.enabled ? ref.height : Number(height),
-      }));
-
+    const stored = ["x", "y", "width", "height"].map((key) => storage.getItem(key));
+    const frame = await OPTIMISTIC_FRAME.runExclusive((ref) =>
+      savedWidgetFrame(stored, ref, this.autoSize.enabled)
+    );
+    if (frame) {
       const safeFrame = fitIntoMonitor(frame);
       await this.setPosition({
         left: safeFrame.x,
