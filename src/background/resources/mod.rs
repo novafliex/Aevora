@@ -95,10 +95,15 @@ impl ResourceManager {
                 widget.metadata.internal.bundled =
                     path.starts_with(SEELEN_COMMON.bundled_widgets_path());
 
-                // A local override must never assume the identity of a privileged system widget.
+                // A local override must never claim the system widget namespace,
+                // including aliases of legacy data folder names.
                 if !widget.metadata.internal.bundled
-                    && (widget.id.to_string().starts_with("@seelen/")
-                        || matches!(widget.loader, seelen_core::state::WidgetLoader::Internal | seelen_core::state::WidgetLoader::InternalReact))
+                    && (widget.id.uses_reserved_data_namespace()
+                        || matches!(
+                            widget.loader,
+                            seelen_core::state::WidgetLoader::Internal
+                                | seelen_core::state::WidgetLoader::InternalReact
+                        ))
                 {
                     return Err("Reserved widget identity or internal loader".into());
                 }

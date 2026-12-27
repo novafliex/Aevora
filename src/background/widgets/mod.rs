@@ -21,7 +21,7 @@ use std::{
 use seelen_core::{
     Rect,
     handlers::SeelenEvent,
-    resource::{ResourceId, WidgetId},
+    resource::WidgetId,
     state::{
         Alignment, WidgetDebugInfo, WidgetInstanceMode, WidgetStatus, WidgetTriggerPayload,
         context_menu::ContextMenu, dialog::Dialog,
@@ -195,10 +195,28 @@ fn widget_data_dir(webview: &tauri::WebviewWindow) -> Result<PathBuf> {
     let label = WidgetWebviewLabel::try_from_raw(webview.label())?;
     let data_dir = SEELEN_COMMON.app_data_dir().join("data");
 
-    let folder = match &*label.widget_id {
-        ResourceId::Local(id) => id.trim_start_matches("@").replace("/", "-"),
-        ResourceId::Remote(uuid) => uuid.to_string(),
-    };
+    let folder = label.widget_id.legacy_data_dir_component();
+    let bundled = RESOURCES
+        .widgets
+        .read_sync(&label.widget_id, |_, widget| {
+            widget.metadata.internal.bundled
+        })
+        .ok_or("Widget is no longer installed")?;
+    // Preserve legacy folders for existing profiles, but an external widget
+    // must not access a different installed widget's folder or the system namespace.
+    if !bundled {
+        if label.widget_id.uses_reserved_data_namespace() {
+            return Err("Reserved widget data namespace".into());
+        }
+        let mut collision = false;
+        RESOURCES.widgets.iter_sync(|other, _| {
+            collision = label.widget_id.shares_legacy_data_folder(other);
+            !collision
+        });
+        if collision {
+            return Err("Ambiguous widget data directory".into());
+        }
+    }
 
     if !valid_data_component(&folder) {
         return Err("Invalid widget directory".into());

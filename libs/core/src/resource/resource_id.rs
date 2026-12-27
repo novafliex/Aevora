@@ -218,6 +218,30 @@ resource_id_variant!(WidgetId);
 resource_id_variant!(WallpaperId);
 
 impl WidgetId {
+    /// Historical widget data directory name. Keep the existing profile layout
+    /// for compatibility; the name is not injective for local IDs containing hyphens.
+    pub fn legacy_data_dir_component(&self) -> String {
+        match &self.0 {
+            ResourceId::Local(id) => id.trim_start_matches('@').replace('/', "-"),
+            ResourceId::Remote(uuid) => uuid.to_string(),
+        }
+    }
+
+    /// The original namespace is reserved even through case differences or a
+    /// hyphenated creator that maps into the same Windows directory prefix.
+    pub fn uses_reserved_data_namespace(&self) -> bool {
+        self.legacy_data_dir_component()
+            .to_ascii_lowercase()
+            .starts_with("seelen-")
+    }
+
+    /// Legacy folder names can collide on case-insensitive filesystems.
+    pub fn shares_legacy_data_folder(&self, other: &Self) -> bool {
+        self != other
+            && self.legacy_data_dir_component().to_lowercase()
+                == other.legacy_data_dir_component().to_lowercase()
+    }
+
     pub fn known_settings() -> Self {
         "@seelen/settings".into()
     }
@@ -235,5 +259,46 @@ impl WidgetId {
     }
     pub fn known_popup() -> Self {
         "@seelen/dialog".into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reserved_widget_data_namespace_includes_windows_aliases() {
+        let system = WidgetId::known_toolbar();
+        assert_eq!(system.legacy_data_dir_component(), "seelen-fancy-toolbar");
+        assert!(system.uses_reserved_data_namespace());
+        let case_alias: WidgetId = "@Seelen/fancy-toolbar".into();
+        let flattened_alias: WidgetId = "@seelen-fancy/toolbar".into();
+        for alias in [case_alias, flattened_alias] {
+            assert!(alias.is_valid());
+            assert!(system.shares_legacy_data_folder(&alias));
+            assert!(alias.uses_reserved_data_namespace());
+        }
+        let ordinary: WidgetId = "@local/aevora-notes".into();
+        assert_eq!(ordinary.legacy_data_dir_component(), "local-aevora-notes");
+        assert!(!ordinary.uses_reserved_data_namespace());
+        let remote = WidgetId::from(ResourceId::Remote(uuid::Uuid::nil()));
+        assert_eq!(
+            remote.legacy_data_dir_component(),
+            uuid::Uuid::nil().to_string()
+        );
+        assert!(!remote.uses_reserved_data_namespace());
+    }
+
+    #[test]
+    fn legacy_local_folder_collision_detection_preserves_exact_ids() {
+        let first: WidgetId = "@local/aevora-notes".into();
+        let alias: WidgetId = "@local-aevora/notes".into();
+        let case_alias: WidgetId = "@LOCAL/Aevora-notes".into();
+        let distinct: WidgetId = "@local/aevora-todo".into();
+        assert!(first.is_valid() && alias.is_valid() && case_alias.is_valid());
+        assert!(first.shares_legacy_data_folder(&alias));
+        assert!(first.shares_legacy_data_folder(&case_alias));
+        assert!(!first.shares_legacy_data_folder(&first));
+        assert!(!first.shares_legacy_data_folder(&distinct));
     }
 }
