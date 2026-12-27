@@ -66,11 +66,13 @@ impl crate::tauri_handlers::Handlers {
         opacity: u8,
     ) -> Result<seelen_core::system_state::LiveWindowPreviewState> {
         request_widget_permission(&webview, WidgetPerm::ManageAppWindows)?;
-        if targets
-            .iter()
-            .any(|target| !get_manager().contains_win(&Window::from(target.id.handle)))
-        {
-            return Err("A preview source is no longer tracked".into());
+        for target in &targets {
+            // Validate a process-scoped identity, not just the handle that may
+            // have been recycled after the popup requested its preview.
+            let window = Window::try_from(&target.id)?;
+            if !get_manager().contains_win(&window) {
+                return Err("A preview source is no longer tracked".into());
+            }
         }
         let sources: Vec<_> = targets.iter().map(|target| target.id).collect();
         let status = AppPreviewsManager::instance().update_live(
