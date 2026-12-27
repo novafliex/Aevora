@@ -8,7 +8,6 @@ import { isWindowOfItem } from "../appManagement/appIdentity.ts";
 import {
   focused,
   interactables,
-  previews,
   selfWinId,
   virtualDesktops,
   widgetStatuses,
@@ -16,7 +15,7 @@ import {
 } from "./getters.svelte.ts";
 import { mostRecentForeground, selectDockWindows, visibleDockWindows } from "./dockWindows.ts";
 
-export { focused, interactables, previews, widgetStatuses, windowsColors };
+export { focused, interactables, widgetStatuses, windowsColors };
 
 const widget = Widget.getCurrent();
 

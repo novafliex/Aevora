@@ -63,6 +63,7 @@
     frame = 0;
     clearTimeout(releaseTimer);
     live.clear();
+    if (!widget.visible) previewState.disableSnapshotFallback();
   }
 
   function measure(): void {
@@ -146,6 +147,7 @@
       observer.disconnect();
       unsubscribe();
       release();
+      previewState.disableSnapshotFallback();
     };
   });
 
