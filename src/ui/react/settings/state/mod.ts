@@ -1,11 +1,12 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import { batch, computed, effect, signal } from "@preact/signals";
 import { flushGlass } from "./glass.ts";
+import { SerialWorkQueue } from "libs/ui/svelte/utils/serialWorkQueue.ts";
 import { Modal } from "antd";
 import { monitors } from "./system";
 import { cloneDeep } from "lodash";
 import i18n from "../i18n";
-import { hasPermissionsChanges, restorePermissionsToLastSaved, savePermissions } from "./permissions";
+import { hasPermissionsChanges, restorePermissionsToLastSaved, savePermissions, permissionEditRevision } from "./permissions";
 
 export const DEFAULT_SETTINGS = await invoke(SeelenCommand.StateGetDefaultSettings);
 
@@ -84,14 +85,26 @@ async function persist() {
   }
 }
 
-let writes = Promise.resolve(true);
+const writes = new SerialWorkQueue();
 export function saveSettings() {
   clearTimeout(autoSaveTimer);
-  writes = writes.then(async () => {
+  autoSaveTimer = undefined;
+  return writes.enqueue(async () => {
     await flushGlass();
     return persist();
+  }).catch((error) => {
+    Modal.error({ title: "Error on Save", content: String(error), centered: true });
+    return false;
   });
-  return writes;
+}
+
+/** Explicit close/restart must not discard edits made during an older save. */
+export async function saveSettingsUntilClean(): Promise<boolean> {
+  do {
+    if (!(await saveSettings())) return false;
+    await flushGlass();
+  } while (hasChanges.value);
+  return true;
 }
 
 let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -99,8 +112,9 @@ let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
 // Aevora: settings auto-save shortly after any change; the header no longer needs explicit save.
 effect(() => {
   void settings.value;
-  if (!hasChanges.value) return;
+  void permissionEditRevision.value;
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  if (!hasChanges.value) return;
   autoSaveTimer = setTimeout(() => {
     autoSaveTimer = undefined;
     void saveSettings();

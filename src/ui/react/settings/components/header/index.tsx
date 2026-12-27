@@ -11,7 +11,7 @@ import { pages } from "../navigation/index.tsx";
 import { LuArrowLeft, LuMinus, LuSquare, LuX } from "react-icons/lu";
 import { useNavigate } from "react-router";
 import { themes as themeList, widgets as widgetList } from "../../state/resources.ts";
-import { needRestart, saveSettings } from "../../state/mod.ts";
+import { needRestart, saveSettingsUntilClean } from "../../state/mod.ts";
 
 const AEVORA_HEADER: Record<string, [string, string]> = {
   resources: ["外观", "Appearance"],
@@ -30,12 +30,12 @@ export const Header = () => {
   const { t, i18n } = useTranslation();
 
   const SaveOrQuit = async () => {
-    if (!(await saveSettings())) return;
+    if (!(await saveSettingsUntilClean())) return;
     await getCurrentWebviewWindow().close();
   };
 
   const RestartNow = async () => {
-    if (!(await saveSettings())) return;
+    if (!(await saveSettingsUntilClean())) return;
     await invoke(SeelenCommand.AppRestart);
   };
 
