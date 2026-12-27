@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::error::Result;
 
 /// OS contract of the taskbar module.
@@ -17,6 +19,75 @@ pub trait TaskbarSystem: Sized + Send + Sync {
     where
         F: Fn() -> bool;
 
-    /// Shows the native taskbars again with their default behavior.
+    /// Shows the native taskbars again and restores the native state observed before hiding.
     fn restore(&self) -> Result<()>;
+}
+
+/// Separates the requested visibility from the obligation to undo changes made
+/// to the native shell. All transitions are serialized by the manager's signal
+/// mutex; the hide worker may read the desired visibility without taking it.
+#[derive(Default)]
+pub struct TaskbarIntent {
+    hidden: AtomicBool,
+    restore_pending: AtomicBool,
+}
+
+impl TaskbarIntent {
+    pub fn request_hide(&self) {
+        self.restore_pending.store(true, Ordering::SeqCst);
+        self.hidden.store(true, Ordering::SeqCst);
+    }
+
+    pub fn request_restore(&self) -> bool {
+        self.hidden.store(false, Ordering::SeqCst);
+        self.needs_restore()
+    }
+
+    pub fn is_hidden(&self) -> bool {
+        self.hidden.load(Ordering::SeqCst)
+    }
+
+    pub fn needs_restore(&self) -> bool {
+        self.restore_pending.load(Ordering::SeqCst)
+    }
+
+    /// Only a successful restore clears the obligation, and a newer hide
+    /// request must not lose its own future restore.
+    pub fn finish_restore(&self) {
+        if !self.is_hidden() {
+            self.restore_pending.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TaskbarIntent;
+
+    #[test]
+    fn failed_restore_remains_retryable() {
+        let state = TaskbarIntent::default();
+        assert!(!state.request_restore());
+        state.request_hide();
+        assert!(state.is_hidden());
+        assert!(state.request_restore());
+        assert!(!state.is_hidden());
+        // Simulate a platform error: do not call finish_restore.
+        assert!(state.request_restore());
+        state.finish_restore();
+        assert!(!state.request_restore());
+    }
+
+    #[test]
+    fn new_hide_during_restore_preserves_restore_obligation() {
+        let state = TaskbarIntent::default();
+        state.request_hide();
+        assert!(state.request_restore());
+        state.request_hide();
+        state.finish_restore();
+        assert!(state.is_hidden());
+        assert!(state.request_restore());
+        state.finish_restore();
+        assert!(!state.needs_restore());
+    }
 }

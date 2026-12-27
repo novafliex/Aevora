@@ -41,10 +41,17 @@ impl AppBarData {
         unsafe { SHAppBarMessage(ABM_SETSTATE, &mut data) };
     }
 
-    pub fn is_auto_hide(&self) -> bool {
+    pub fn state(&self) -> AppBarDataState {
         let mut data = self.0;
         let state = unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data) };
-        state as u32 & ABS_AUTOHIDE != 0
+        AppBarDataState::from_bits(state as u32)
+    }
+
+    pub fn is_auto_hide(&self) -> bool {
+        matches!(
+            self.state(),
+            AppBarDataState::AutoHide | AppBarDataState::BothOn
+        )
     }
 
     /// `ABM_NEW`: registers the window as a new app bar. Returns `false` on failure.
@@ -67,12 +74,35 @@ impl AppBarData {
 }
 
 /// https://learn.microsoft.com/en-us/windows/win32/shell/abm-setstate#parameters
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppBarDataState {
     BothOff = 0,
     AutoHide = ABS_AUTOHIDE as isize,
     AlwaysOnTop = ABS_ALWAYSONTOP as isize,
     BothOn = 3,
+}
+
+impl AppBarDataState {
+    fn from_bits(bits: u32) -> Self {
+        match bits & (ABS_AUTOHIDE | ABS_ALWAYSONTOP) {
+            0 => Self::BothOff,
+            ABS_AUTOHIDE => Self::AutoHide,
+            ABS_ALWAYSONTOP => Self::AlwaysOnTop,
+            _ => Self::BothOn,
+        }
+    }
+}
+
+#[test]
+fn appbar_state_round_trips_all_known_flags() {
+    for state in [
+        AppBarDataState::BothOff,
+        AppBarDataState::AutoHide,
+        AppBarDataState::AlwaysOnTop,
+        AppBarDataState::BothOn,
+    ] {
+        assert_eq!(AppBarDataState::from_bits(state as u32), state);
+    }
 }
 
 impl From<AppBarDataState> for LPARAM {

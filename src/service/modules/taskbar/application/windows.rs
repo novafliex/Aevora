@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 use slu_ipc::taskbar_guard::DETACH_MESSAGE;
 use slu_utils::windows::{AppBarData, AppBarDataState, WindowEnumerator};
 use windows::{
@@ -17,11 +19,16 @@ const PRIMARY_TASKBAR_CLASS: &str = "Shell_TrayWnd";
 const SECONDARY_TASKBAR_CLASS: &str = "Shell_SecondaryTrayWnd";
 const GUARD_DETACH_TIMEOUT_MS: u32 = 1500;
 
-pub struct WindowsTaskbar;
+pub struct WindowsTaskbar {
+    // This is one shared Explorer setting, not one setting per monitor.
+    original_state: Mutex<Option<AppBarDataState>>,
+}
 
 impl TaskbarSystem for WindowsTaskbar {
     fn create() -> Self {
-        Self
+        Self {
+            original_state: Mutex::new(None),
+        }
     }
 
     fn hide<F>(&self, may_move_focus: bool, still_hidden: F) -> Result<bool>
@@ -44,7 +51,15 @@ impl TaskbarSystem for WindowsTaskbar {
             .find(|hwnd| WindowsApi::get_class(**hwnd) == PRIMARY_TASKBAR_CLASS)
             .unwrap_or(&handles[0]);
         let app_bar = AppBarData::from_handle(*primary);
-        if !app_bar.is_auto_hide() {
+        if !still_hidden() {
+            return Ok(false);
+        }
+        let current = app_bar.state();
+        self.original_state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get_or_insert(current);
+        if !matches!(current, AppBarDataState::AutoHide | AppBarDataState::BothOn) {
             app_bar.set_state(AppBarDataState::AutoHide);
         }
 
@@ -77,13 +92,45 @@ impl TaskbarSystem for WindowsTaskbar {
     }
 
     fn restore(&self) -> Result<()> {
-        for hwnd in get_taskbars_handles()? {
-            // The guard injected by the app turns any show into a hide while the app is alive
-            // (e.g. on quit the app asks the service to stop before exiting), so release it first.
-            detach_taskbar_guard(hwnd);
-            AppBarData::from_handle(hwnd).set_state(AppBarDataState::AlwaysOnTop);
-            WindowsApi::show_window_async(hwnd.0 as isize, SW_SHOWNORMAL.0)?;
+        let handles = get_taskbars_handles()?;
+        let Some(primary) = handles
+            .iter()
+            .find(|hwnd| WindowsApi::get_class(**hwnd) == PRIMARY_TASKBAR_CLASS)
+            .or_else(|| handles.first())
+        else {
+            return Err("Native taskbar unavailable; restoration must be retried".into());
+        };
+        let mut all_detached = true;
+        for hwnd in &handles {
+            // Release every guard before showing any taskbar.
+            all_detached &= detach_taskbar_guard(*hwnd);
         }
+        let mut original = self
+            .original_state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if let Some(saved) = *original {
+            let app_bar = AppBarData::from_handle(*primary);
+            if app_bar.state() != saved {
+                app_bar.set_state(saved);
+            }
+        }
+        let mut first_error = None;
+        for hwnd in handles {
+            // A failure on one monitor must not prevent restoration on others.
+            if let Err(error) = WindowsApi::show_window_async(hwnd.0 as isize, SW_SHOWNORMAL.0) {
+                first_error.get_or_insert(error);
+            }
+        }
+        if let Some(error) = first_error {
+            return Err(error);
+        }
+        if !all_detached {
+            return Err(
+                "Native taskbar guard detach incomplete; restoration must be retried".into(),
+            );
+        }
+        *original = None;
         Ok(())
     }
 }
@@ -91,10 +138,10 @@ impl TaskbarSystem for WindowsTaskbar {
 /// Asks the taskbar guard of `sluhk.dll` (if attached) to remove its subclass and uncloak the
 /// taskbar. The message is handled by the subclass itself, so it works from any process and is a
 /// no-op when no guard is attached.
-fn detach_taskbar_guard(hwnd: HWND) {
+fn detach_taskbar_guard(hwnd: HWND) -> bool {
     let message = unsafe { RegisterWindowMessageW(&HSTRING::from(DETACH_MESSAGE)) };
     if message == 0 {
-        return;
+        return false;
     }
     let delivered = unsafe {
         SendMessageTimeoutW(
@@ -113,6 +160,7 @@ fn detach_taskbar_guard(hwnd: HWND) {
             hwnd.0
         );
     }
+    delivered.0 != 0
 }
 
 fn get_taskbars_handles() -> Result<Vec<HWND>> {

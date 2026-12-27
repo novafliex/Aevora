@@ -2,19 +2,18 @@
 mod windows;
 
 use std::{
-    sync::{
-        Condvar, LazyLock, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Condvar, LazyLock, Mutex},
     time::Duration,
 };
 
 use crate::error::Result;
 
-use super::domain::TaskbarSystem;
+use super::domain::{TaskbarIntent, TaskbarSystem};
 
 #[cfg(windows)]
 type Platform = windows::WindowsTaskbar;
+#[cfg(windows)]
+pub type TaskbarManager = TaskbarManagerInner<Platform>;
 
 /// Delay before each check of a hide pass. The first checks are close together because the OS
 /// shell usually re-shows the taskbar right after it is hidden; the last ones are spaced out to
@@ -23,33 +22,39 @@ type Platform = windows::WindowsTaskbar;
 const HIDE_PASS_DELAYS_MS: [u64; 14] =
     [0, 50, 50, 50, 50, 50, 50, 50, 50, 50, 250, 500, 1000, 2000];
 
-pub struct TaskbarManager {
-    platform: Platform,
-    /// Tracks whether we actually hid the native taskbar, so we only restore it
-    /// when it was hidden by us (avoids unnecessary restores on settings changes/shutdown).
-    hidden: AtomicBool,
+pub struct TaskbarManagerInner<P: TaskbarSystem> {
+    platform: P,
+    /// Separates desired visibility from the obligation to restore native state.
+    intent: TaskbarIntent,
+    /// Serialize native hide/restore operations so a slow hide cannot modify the
+    /// shell after a completed restore.
+    platform_operation: Mutex<()>,
     /// Signals the hide worker to wake immediately on a new hide or restore request.
     hide_signal: (Mutex<HideWorkerState>, Condvar),
 }
 
-impl TaskbarManager {
+#[cfg(windows)]
+impl TaskbarManagerInner<Platform> {
     pub fn instance() -> &'static Self {
         static MANAGER: LazyLock<TaskbarManager> = LazyLock::new(TaskbarManager::create);
         &MANAGER
     }
+}
 
+impl<P: TaskbarSystem + 'static> TaskbarManagerInner<P> {
     fn create() -> Self {
         Self {
-            platform: Platform::create(),
-            hidden: AtomicBool::new(false),
+            platform: P::create(),
+            intent: TaskbarIntent::default(),
+            platform_operation: Mutex::new(()),
             hide_signal: (Mutex::new(HideWorkerState::default()), Condvar::new()),
         }
     }
 
     pub fn hide(&'static self) {
-        self.hidden.store(true, Ordering::SeqCst);
         let (lock, cvar) = &self.hide_signal;
         let mut state = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.intent.request_hide();
         state.requested = true;
         cvar.notify_one();
         if state.running {
@@ -61,26 +66,34 @@ impl TaskbarManager {
     }
 
     pub fn restore(&self) -> Result<()> {
-        if self
-            .hidden
-            .compare_exchange(true, false, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
-            return Ok(());
-        }
         {
             let _guard = self
                 .hide_signal
                 .0
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if !self.intent.request_restore() {
+                return Ok(());
+            }
             self.hide_signal.1.notify_one();
         }
-        self.platform.restore()
+        let _operation = self
+            .platform_operation
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        // A later hide request supersedes this restore. A concurrent successful
+        // restore may already have discharged the pending obligation.
+        if self.intent.is_hidden() || !self.intent.needs_restore() {
+            return Ok(());
+        }
+        self.platform.restore()?;
+        let _guard = self.hide_signal.0.lock().unwrap_or_else(|p| p.into_inner());
+        self.intent.finish_restore();
+        Ok(())
     }
 
     fn is_hidden(&self) -> bool {
-        self.hidden.load(Ordering::SeqCst)
+        self.intent.is_hidden()
     }
 
     fn run_hide_worker(&self) {
@@ -124,6 +137,10 @@ impl TaskbarManager {
                     continue;
                 }
             }
+            let _operation = self
+                .platform_operation
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             if !self.is_hidden() {
                 return;
             }
@@ -140,4 +157,123 @@ impl TaskbarManager {
 struct HideWorkerState {
     requested: bool,
     running: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct MockTaskbar {
+        restore_calls: AtomicUsize,
+    }
+
+    impl TaskbarSystem for MockTaskbar {
+        fn create() -> Self {
+            Self {
+                restore_calls: AtomicUsize::new(0),
+            }
+        }
+
+        fn hide<F>(&self, _may_move_focus: bool, _still_hidden: F) -> Result<bool>
+        where
+            F: Fn() -> bool,
+        {
+            Ok(false)
+        }
+
+        fn restore(&self) -> Result<()> {
+            if self.restore_calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                Err("synthetic restore failure".into())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    struct BlockingTaskbar {
+        started: (Mutex<bool>, Condvar),
+        release: (Mutex<bool>, Condvar),
+        finished: std::sync::atomic::AtomicBool,
+        restored: std::sync::atomic::AtomicBool,
+    }
+
+    impl TaskbarSystem for BlockingTaskbar {
+        fn create() -> Self {
+            Self {
+                started: (Mutex::new(false), Condvar::new()),
+                release: (Mutex::new(false), Condvar::new()),
+                finished: false.into(),
+                restored: false.into(),
+            }
+        }
+
+        fn hide<F>(&self, _may_move_focus: bool, _still_hidden: F) -> Result<bool>
+        where
+            F: Fn() -> bool,
+        {
+            *self.started.0.lock().unwrap() = true;
+            self.started.1.notify_one();
+            let gate = self.release.0.lock().unwrap();
+            let _gate = self.release.1.wait_while(gate, |open| !*open).unwrap();
+            self.finished.store(true, Ordering::SeqCst);
+            Ok(false)
+        }
+
+        fn restore(&self) -> Result<()> {
+            if !self.finished.load(Ordering::SeqCst) {
+                return Err("restore overlapped an in-flight native hide".into());
+            }
+            self.restored.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn native_restore_waits_until_the_in_flight_hide_stops() {
+        let manager = TaskbarManagerInner::<BlockingTaskbar>::create();
+        manager.intent.request_hide();
+        std::thread::scope(|scope| {
+            let hide = scope.spawn(|| manager.run_hide_pass());
+            let start = manager.platform.started.0.lock().unwrap();
+            let (start, _) = manager
+                .platform
+                .started
+                .1
+                .wait_timeout_while(start, Duration::from_secs(2), |started| !*started)
+                .unwrap();
+            let did_start = *start;
+            drop(start);
+            let restore = scope.spawn(|| manager.restore().unwrap());
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while manager.is_hidden() && std::time::Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let restore_requested = !manager.is_hidden();
+            let restore_before_release = manager.platform.restored.load(Ordering::SeqCst);
+            // Always release the mock, even if a timing assertion would fail.
+            *manager.platform.release.0.lock().unwrap() = true;
+            manager.platform.release.1.notify_one();
+            hide.join().unwrap();
+            restore.join().unwrap();
+            assert!(did_start && restore_requested);
+            assert!(!restore_before_release);
+            assert!(manager.platform.restored.load(Ordering::SeqCst));
+        });
+        assert!(!manager.intent.needs_restore());
+    }
+
+    #[test]
+    fn unsuccessful_native_restore_is_retried_by_the_manager() {
+        let manager = TaskbarManagerInner::<MockTaskbar>::create();
+        // Request a restore only after a hide obligation exists.
+        manager.restore().unwrap();
+        assert_eq!(manager.platform.restore_calls.load(Ordering::SeqCst), 0);
+        manager.intent.request_hide();
+        assert!(manager.restore().is_err());
+        assert!(!manager.is_hidden());
+        manager.restore().unwrap();
+        manager.restore().unwrap();
+        assert_eq!(manager.platform.restore_calls.load(Ordering::SeqCst), 2);
+    }
 }
