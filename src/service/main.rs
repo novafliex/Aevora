@@ -7,6 +7,7 @@ mod logger;
 mod logging_policy;
 mod modules;
 mod platform;
+mod state_backup;
 #[cfg(windows)]
 mod windows_api;
 
@@ -72,6 +73,9 @@ pub fn setup() -> Result<()> {
 
     let app_just_launched = if !AppIpc::can_stablish_connection() {
         platform::wait_for_native_shell();
+        // Recover any taskbar state left by an interrupted service in this
+        // logon before a newly launched Aevora takes ownership again.
+        log_error!(TaskbarManager::instance().restore());
         // A rejected launch gets no startup grace, so the monitor retries it right away.
         AppManager::instance()
             .launch_app()
@@ -119,9 +123,16 @@ async fn main() {
         log::warn!("Exit Seelen UI or legacy Aevora before starting Aevora Service.");
         return;
     }
-    if platform::is_already_running() {
-        println!("Aevora Service is already running");
-        return;
+    match platform::claim_service_instance() {
+        Ok(true) => {}
+        Ok(false) => {
+            println!("Aevora Service is already running");
+            return;
+        }
+        Err(error) => {
+            log::error!("Cannot claim exclusive service ownership: {error:?}");
+            std::process::exit(1);
+        }
     }
 
     ASYNC_RUNTIME_HANDLE

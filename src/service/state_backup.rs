@@ -9,7 +9,7 @@ use std::{
 const MAX_BACKUP_BYTES: usize = 8 * 1024 * 1024;
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-pub(super) fn load<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+pub(crate) fn load<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -21,7 +21,7 @@ pub(super) fn load<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     if bytes.len() > MAX_BACKUP_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "Native wallpaper backup too large",
+            "Native state backup too large",
         ));
     }
     serde_json::from_slice(&bytes)
@@ -31,13 +31,13 @@ pub(super) fn load<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
 
 /// Same-directory, create-new temporary file, flush before atomic rename.
 /// A crash or write failure cannot truncate the previous user's backup.
-pub(super) fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+pub(crate) fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let bytes = serde_json::to_vec_pretty(value)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     if bytes.len() > MAX_BACKUP_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "Native wallpaper backup too large",
+            "Native state backup too large",
         ));
     }
     let parent = path
@@ -59,7 +59,7 @@ pub(super) fn save<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     result
 }
 
-pub(super) fn remove(path: &Path) -> io::Result<()> {
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -69,7 +69,7 @@ pub(super) fn remove(path: &Path) -> io::Result<()> {
 
 /// Try every monitor even if one fails, but retain the first failure so the
 /// caller knows not to delete the original backup.
-pub(super) fn restore_each<T, E>(
+pub(crate) fn restore_each<T, E>(
     items: impl IntoIterator<Item = T>,
     mut apply: impl FnMut(T) -> Result<(), E>,
 ) -> Result<(), E> {

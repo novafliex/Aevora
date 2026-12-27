@@ -21,6 +21,11 @@ pub trait TaskbarSystem: Sized + Send + Sync {
 
     /// Shows the native taskbars again and restores the native state observed before hiding.
     fn restore(&self) -> Result<()>;
+
+    /// Persisted recovery from an interrupted service instance in this logon.
+    fn has_recovery(&self) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 /// Separates the requested visibility from the obligation to undo changes made

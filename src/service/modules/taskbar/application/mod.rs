@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod recovery;
+#[cfg(windows)]
 mod windows;
 
 use std::{
@@ -74,9 +76,7 @@ impl<P: TaskbarSystem + 'static> TaskbarManagerInner<P> {
                 .0
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if !self.intent.request_restore() {
-                return Ok(());
-            }
+            self.intent.request_restore();
             self.hide_signal.1.notify_one();
         }
         let _operation = self
@@ -85,13 +85,19 @@ impl<P: TaskbarSystem + 'static> TaskbarManagerInner<P> {
             .unwrap_or_else(|p| p.into_inner());
         // A later hide request supersedes this restore. A concurrent successful
         // restore may already have discharged the pending obligation.
-        if self.intent.is_hidden() || !self.intent.needs_restore() {
+        if self.intent.is_hidden()
+            || (!self.intent.needs_restore() && !self.platform.has_recovery()?)
+        {
             return Ok(());
         }
         self.platform.restore()?;
         let _guard = self.hide_signal.0.lock().unwrap_or_else(|p| p.into_inner());
         self.intent.finish_restore();
         Ok(())
+    }
+
+    pub fn has_persisted_recovery(&self) -> Result<bool> {
+        self.platform.has_recovery()
     }
 
     /// Last-chance restoration on orderly service exit. Block new hide requests
@@ -186,12 +192,14 @@ mod tests {
 
     struct MockTaskbar {
         restore_calls: AtomicUsize,
+        persisted: std::sync::atomic::AtomicBool,
     }
 
     impl TaskbarSystem for MockTaskbar {
         fn create() -> Self {
             Self {
                 restore_calls: AtomicUsize::new(0),
+                persisted: false.into(),
             }
         }
 
@@ -206,9 +214,26 @@ mod tests {
             if self.restore_calls.fetch_add(1, Ordering::SeqCst) == 0 {
                 Err("synthetic restore failure".into())
             } else {
+                self.persisted.store(false, Ordering::SeqCst);
                 Ok(())
             }
         }
+
+        fn has_recovery(&self) -> Result<bool> {
+            Ok(self.persisted.load(Ordering::SeqCst))
+        }
+    }
+
+    #[test]
+    fn a_new_manager_recovers_persisted_state_even_without_in_memory_hide_intent() {
+        let manager = TaskbarManagerInner::<MockTaskbar>::create();
+        manager.platform.persisted.store(true, Ordering::SeqCst);
+        assert!(!manager.intent.needs_restore());
+        assert!(manager.restore().is_err());
+        assert!(manager.platform.persisted.load(Ordering::SeqCst));
+        manager.restore().unwrap();
+        manager.restore().unwrap();
+        assert_eq!(manager.platform.restore_calls.load(Ordering::SeqCst), 2);
     }
 
     struct BlockingTaskbar {

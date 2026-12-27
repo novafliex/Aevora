@@ -57,6 +57,9 @@
   DetailPrint 'Exec: aevora-service.exe stop'
   nsExec::Exec '"$INSTDIR\aevora-service.exe" stop'
   Pop $0
+  ${If} $0 != 0
+    Abort "Aevora could not safely stop or restore the desktop. Repair or retry before uninstalling."
+  ${EndIf}
   ; Remove the service
   DetailPrint 'Exec: aevora-service.exe uninstall'
   nsExec::Exec '"$INSTDIR\aevora-service.exe" uninstall'

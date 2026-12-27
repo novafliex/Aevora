@@ -8,7 +8,11 @@ use crate::{
     SERVICE_DISPLAY_NAME,
     error::Result,
     logger::SluServiceLogger,
-    modules::{environment::EnvironmentManager, startup::StartupManager},
+    modules::{
+        environment::EnvironmentManager, native_wallpaper::NativeWallpaperManager,
+        startup::StartupManager, taskbar::TaskbarManager,
+    },
+    platform,
 };
 
 pub struct ServiceSubcommands;
@@ -50,12 +54,13 @@ pub async fn handle_console_client() -> Result<()> {
             StartupManager::instance().register_service()?;
         }
         Some((ServiceSubcommands::UNINSTALL, _)) => {
-            SluServiceLogger::uninstall_old_logging()?;
-            EnvironmentManager::instance().remove_installation_dir_from_path()?;
-            StartupManager::instance().unregister_service()?;
+            let logging = SluServiceLogger::uninstall_old_logging();
+            let path = EnvironmentManager::instance().remove_installation_dir_from_path();
+            let task = StartupManager::instance().unregister_service();
+            logging.and(path).and(task)?;
         }
         Some((ServiceSubcommands::STOP, _)) => {
-            ServiceIpc::send(SvcAction::Stop).await?;
+            stop_and_recover().await?;
         }
         _ => {}
     }
@@ -64,4 +69,45 @@ pub async fn handle_console_client() -> Result<()> {
         std::process::exit(0);
     }
     Ok(())
+}
+
+/// An acknowledged stop only means the service accepted the request, not that
+/// its native restoration completed. Wait for exclusive ownership before a
+/// repair or uninstall may replace its executable. If it had crashed, recover
+/// only recorded Aevora state; never touch a concurrently running legacy shell.
+async fn stop_and_recover() -> Result<()> {
+    use std::time::Duration;
+    let stopped =
+        tokio::time::timeout(Duration::from_secs(6), ServiceIpc::send(SvcAction::Stop)).await;
+    if !matches!(stopped, Ok(Ok(()))) {
+        log::warn!(
+            "Service did not acknowledge stop; checking exclusive ownership before recovery"
+        );
+    }
+    for _ in 0..60 {
+        if platform::claim_service_instance()? {
+            if slu_ipc::identity::legacy_shell_running(
+                crate::windows_api::WindowsApi::current_session_id(),
+            ) {
+                if TaskbarManager::instance().has_persisted_recovery()?
+                    || NativeWallpaperManager::has_persisted_recovery()?
+                {
+                    return Err("Close the legacy desktop shell before restoring Aevora's native desktop state".into());
+                }
+                return Ok(());
+            }
+            let cleanup = tokio::task::spawn_blocking(|| {
+                let taskbar = TaskbarManager::instance().stop_and_restore();
+                let wallpaper = NativeWallpaperManager::instance().stop_and_restore();
+                taskbar.and(wallpaper)
+            });
+            return match tokio::time::timeout(Duration::from_secs(10), cleanup).await {
+                Ok(Ok(result)) => result,
+                Ok(Err(error)) => Err(error.to_string().into()),
+                Err(_) => Err("Native desktop recovery timed out; backups retained".into()),
+            };
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Err("Aevora service did not release exclusive ownership before the timeout".into())
 }

@@ -1,7 +1,7 @@
 //! All the work runs on a single worker thread: it owns the native layer and the saved state,
 //! so requests are serialized without locks.
 
-mod backup;
+use crate::state_backup as backup;
 mod stop_gate;
 #[cfg(windows)]
 mod windows;
@@ -59,6 +59,13 @@ impl NativeWallpaperManager {
     /// Restores the user's original wallpaper, no-op if it was never changed. Blocks until restored.
     pub fn restore(&self) -> Result<()> {
         self.request(Job::Restore)
+    }
+
+    pub fn has_persisted_recovery() -> Result<bool> {
+        Ok(platform::local_data_dir()?
+            .join("native-wallpaper")
+            .join(STATE_FILENAME)
+            .try_exists()?)
     }
 
     /// Last-chance service cleanup. Refuse any queued/new mirror requests and
