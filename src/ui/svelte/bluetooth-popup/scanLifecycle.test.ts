@@ -44,8 +44,8 @@ test("hiding while starting stops after the start settles; reopening during stop
 test("failed start reports once and can retry on new intent", async () => {
   let calls = 0;
   const errors: unknown[] = [];
-  const scan = new ScanLifecycle(async () => {
-    if (++calls === 1) throw new Error("radio off");
+  const scan = new ScanLifecycle(() => {
+    return ++calls === 1 ? Promise.reject(new Error("radio off")) : Promise.resolve();
   }, () => {}, (error) => errors.push(error));
   await scan.setDesired(true);
   assert.equal(calls, 1);
