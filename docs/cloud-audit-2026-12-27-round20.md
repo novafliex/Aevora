@@ -10,6 +10,6 @@ Continuation at 69180aaf. Scope: reproducible Windows verification, trustworthy 
 
 16 portable engineering tests (CI, license and resource verification) passed; GitHub workflow syntax/policy and PowerShell synthetic tests passed. The remote main/phase1 refs were rechecked as 9381d874 and v2 as 827adcf7, unchanged. The host is still Linux without MSVC, and no GitHub workflow was run or pushed.
 
-**Current daily-use conclusion:** not yet proven on the independent Windows build. The cloud code and tests provide a candidate for Windows testing, not evidence that installer, shell recovery, multi-monitor, hardware controls, real-app behavior or process tree performance are ready for daily use. Refer to  for the executable handoff.
+**Current daily-use conclusion:** not yet proven on the independent Windows build. The cloud code and tests provide a candidate for Windows testing, not evidence that installer, shell recovery, multi-monitor, hardware controls, real-app behavior or process tree performance are ready for daily use. Refer to [Windows acceptance checklist](windows-acceptance-2026-12-27.md) for the executable handoff.
 
 Next: only fix further concrete, testable priority issues; do not fabricate improvements or repeat the known blocked native build.
