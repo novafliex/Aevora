@@ -143,7 +143,10 @@ impl AppManager {
             // Failure: either the app was connected and just disappeared (runtime crash),
             // or a grace window expired without the app establishing IPC.
             // IPC can time out after the suspend callback has already run.
-            if !self.power.still_awake(awake) {
+            if crate::EXITING.load(Ordering::SeqCst) {
+                return;
+            }
+            if !self.power.recovery_allowed(awake, &crate::EXITING) {
                 continue;
             }
             app_was_connected = false;
@@ -155,13 +158,19 @@ impl AppManager {
                 break;
             }
 
+            if !self.power.recovery_allowed(awake, &crate::EXITING) {
+                continue;
+            }
             log_error!(self.kill_app_instances());
 
             // Linear back-off: 500 ms, 1000 ms, 1500 ms, …
             let backoff = Duration::from_millis(500 * crash_count as u64);
             log::info!("Restarting Aevora in {}ms…", backoff.as_millis());
             std::thread::sleep(backoff);
-            if !self.power.still_awake(awake) {
+            if crate::EXITING.load(Ordering::SeqCst) {
+                return;
+            }
+            if !self.power.recovery_allowed(awake, &crate::EXITING) {
                 continue;
             }
             // A rejected launch gets no grace: the next check counts it as a failure.
@@ -173,7 +182,9 @@ impl AppManager {
             grace_ends_on_connect = grace_until.is_some();
         }
 
-        log::error!("Aevora monitoring stopped after repeated failures.");
-        exit(1);
+        if !crate::EXITING.load(Ordering::SeqCst) {
+            log::error!("Aevora monitoring stopped after repeated failures.");
+            exit(1);
+        }
     }
 }

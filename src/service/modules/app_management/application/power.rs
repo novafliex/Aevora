@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Even generations are awake. A resume advances the generation even if the
 /// monitoring thread slept through the entire suspend/resume sequence.
@@ -27,11 +27,29 @@ impl PowerState {
     pub(super) fn still_awake(&self, before_probe: u64) -> bool {
         self.awake_generation() == Some(before_probe)
     }
+
+    /// Re-check immediately before a destructive/restart action after a
+    /// blocking health probe or sleep; orderly shutdown invalidates recovery.
+    pub(super) fn recovery_allowed(&self, before_probe: u64, exiting: &AtomicBool) -> bool {
+        !exiting.load(Ordering::SeqCst) && self.still_awake(before_probe)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shutdown_invalidates_an_in_flight_health_probe_or_backoff() {
+        let power = PowerState::default();
+        let exiting = AtomicBool::new(false);
+        let generation = power.awake_generation().unwrap();
+        assert!(power.recovery_allowed(generation, &exiting));
+        exiting.store(true, Ordering::SeqCst);
+        assert!(!power.recovery_allowed(generation, &exiting));
+        power.resume();
+        assert!(!power.recovery_allowed(power.awake_generation().unwrap(), &exiting));
+    }
 
     #[test]
     fn suspend_invalidates_an_in_flight_health_check() {
