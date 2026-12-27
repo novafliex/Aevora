@@ -30,12 +30,22 @@ pub trait TaskbarSystem: Sized + Send + Sync {
 pub struct TaskbarIntent {
     hidden: AtomicBool,
     restore_pending: AtomicBool,
+    stopping: AtomicBool,
 }
 
 impl TaskbarIntent {
-    pub fn request_hide(&self) {
+    pub fn request_hide(&self) -> bool {
+        if self.stopping.load(Ordering::SeqCst) {
+            return false;
+        }
         self.restore_pending.store(true, Ordering::SeqCst);
         self.hidden.store(true, Ordering::SeqCst);
+        true
+    }
+
+    pub fn stop(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
+        self.hidden.store(false, Ordering::SeqCst);
     }
 
     pub fn request_restore(&self) -> bool {
@@ -76,6 +86,19 @@ mod tests {
         assert!(state.request_restore());
         state.finish_restore();
         assert!(!state.request_restore());
+    }
+
+    #[test]
+    fn shutdown_blocks_new_hide_without_discarding_pending_restore() {
+        let state = TaskbarIntent::default();
+        assert!(state.request_hide());
+        state.stop();
+        assert!(!state.request_hide());
+        assert!(!state.is_hidden());
+        assert!(state.request_restore());
+        state.finish_restore();
+        assert!(!state.needs_restore());
+        assert!(!state.request_hide());
     }
 
     #[test]

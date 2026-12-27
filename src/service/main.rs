@@ -86,7 +86,8 @@ pub fn setup() -> Result<()> {
 
 /// Restores what the service changed on the system: native taskbar, wallpaper and shortcuts.
 fn cleanup() {
-    log_error!(TaskbarManager::instance().restore());
+    EXITING.store(true, std::sync::atomic::Ordering::SeqCst);
+    log_error!(TaskbarManager::instance().stop_and_restore());
     log_error!(NativeWallpaperManager::instance().restore());
     HotkeysManager::instance().stop();
 }

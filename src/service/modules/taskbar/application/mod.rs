@@ -54,7 +54,9 @@ impl<P: TaskbarSystem + 'static> TaskbarManagerInner<P> {
     pub fn hide(&'static self) {
         let (lock, cvar) = &self.hide_signal;
         let mut state = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        self.intent.request_hide();
+        if !self.intent.request_hide() {
+            return;
+        }
         state.requested = true;
         cvar.notify_one();
         if state.running {
@@ -89,6 +91,24 @@ impl<P: TaskbarSystem + 'static> TaskbarManagerInner<P> {
         self.platform.restore()?;
         let _guard = self.hide_signal.0.lock().unwrap_or_else(|p| p.into_inner());
         self.intent.finish_restore();
+        Ok(())
+    }
+
+    /// Last-chance restoration on orderly service exit. Block new hide requests
+    /// and retry one transient failure, without an unbounded shutdown wait.
+    pub fn stop_and_restore(&self) -> Result<()> {
+        {
+            let _guard = self.hide_signal.0.lock().unwrap_or_else(|p| p.into_inner());
+            self.intent.stop();
+            self.hide_signal.1.notify_one();
+        }
+        if let Err(error) = self.restore() {
+            log::warn!(
+                "Native taskbar restore failed during service shutdown; retrying: {error:?}"
+            );
+            std::thread::sleep(Duration::from_millis(150));
+            self.restore()?;
+        }
         Ok(())
     }
 
@@ -260,6 +280,16 @@ mod tests {
             assert!(!restore_before_release);
             assert!(manager.platform.restored.load(Ordering::SeqCst));
         });
+        assert!(!manager.intent.needs_restore());
+    }
+
+    #[test]
+    fn shutdown_retries_once_and_rejects_later_hide_intent() {
+        let manager = TaskbarManagerInner::<MockTaskbar>::create();
+        assert!(manager.intent.request_hide());
+        manager.stop_and_restore().unwrap();
+        assert_eq!(manager.platform.restore_calls.load(Ordering::SeqCst), 2);
+        assert!(!manager.intent.request_hide());
         assert!(!manager.intent.needs_restore());
     }
 
