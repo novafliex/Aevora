@@ -26,10 +26,12 @@ pub struct WindowsTaskbar {
     original_state: Mutex<Option<Recovery>>,
 }
 
+fn recovery_folder() -> Result<PathBuf> {
+    Ok(platform::local_data_dir()?.join("native-taskbar"))
+}
+
 fn recovery_path() -> Result<PathBuf> {
-    Ok(platform::local_data_dir()?
-        .join("native-taskbar")
-        .join(format!("{}.json", platform::logon_key()?)))
+    Ok(recovery_folder()?.join(format!("{}.json", platform::logon_key()?)))
 }
 
 fn load_recovery(path: &std::path::Path) -> Result<Option<Recovery>> {
@@ -145,6 +147,9 @@ impl TaskbarSystem for WindowsTaskbar {
             .is_some()
         {
             return Ok(true);
+        }
+        if !recovery_folder()?.try_exists()? {
+            return Ok(false);
         }
         Ok(recovery_path()?.try_exists()?)
     }
