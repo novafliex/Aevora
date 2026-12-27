@@ -24,7 +24,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Missing pinned toolchain' }
           npm ci
           if ($LASTEXITCODE) { throw 'npm ci failed' }
-          node --test scripts/license-bundle.test.mjs scripts/migrate-profile.test.mjs
+          node --test scripts/license-bundle.test.mjs scripts/migrate-profile.test.mjs scripts/verify-release.test.mjs
           if ($LASTEXITCODE) { throw 'Migration or licensing tests failed' }
           ./fliex/build.ps1 -Bundle -InternalTest
       - name: Install twice and verify profile isolation
