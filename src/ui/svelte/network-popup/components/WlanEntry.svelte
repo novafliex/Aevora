@@ -7,6 +7,7 @@
   import { t } from "../i18n";
   import { useTransition } from "libs/ui/svelte/utils/hooks.svelte";
   import { globalState } from "../state.svelte";
+  import { networkSelectionKey } from "../networkGroups.ts";
 
   interface Props {
     group: WlanBssEntry[];
@@ -18,11 +19,7 @@
 
   let entry = $derived(group[0]!);
   let isHiddenGroup = $derived(!entry.ssid);
-  let selected = $derived(
-    globalState.selectedSsid !== null &&
-      (globalState.selectedSsid === entry.ssid ||
-        (isHiddenGroup && globalState.selectedSsid === "__HIDDEN_SSID__")),
-  );
+  let selected = $derived(globalState.selectedSsid === networkSelectionKey(entry.ssid));
 
   let loading = $derived(transition.loading);
   let error = $derived(transition.error);
@@ -175,14 +172,14 @@
   class:wlan-entry-selected={selected}
   onclick={() => {
     if (!selected) {
-      globalState.selectedSsid = isHiddenGroup ? "__HIDDEN_SSID__" : entry.ssid!;
+      globalState.selectedSsid = networkSelectionKey(entry.ssid);
     }
   }}
   role="button"
   tabindex="0"
   onkeydown={(e) => {
     if (e.key === "Enter" || e.key === " ") {
-      globalState.selectedSsid = isHiddenGroup ? "__HIDDEN_SSID__" : entry.ssid!;
+      globalState.selectedSsid = networkSelectionKey(entry.ssid);
     }
   }}
 >
