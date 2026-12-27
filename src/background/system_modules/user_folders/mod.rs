@@ -19,13 +19,15 @@ fn get_manager() -> Option<&'static UserFoldersManager> {
     REGISTER.call_once(|| {
         UserFoldersManager::subscribe(|event| match event {
             UserFoldersEvent::FolderChanged { folder } => {
-                emit_to_webviews(
-                    SeelenEvent::UserFolderChanged,
-                    FolderChangedArgs {
-                        of_folder: folder,
-                        content: folder_content(folder),
-                    },
-                );
+                if crate::server::events::EVENTS_HUB.has_listeners(SeelenEvent::UserFolderChanged) {
+                    emit_to_webviews(
+                        SeelenEvent::UserFolderChanged,
+                        FolderChangedArgs {
+                            of_folder: folder,
+                            content: folder_content(folder),
+                        },
+                    );
+                }
             }
         });
     });

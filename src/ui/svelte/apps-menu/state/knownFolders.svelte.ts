@@ -1,6 +1,7 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
-import { FolderType, type StartMenuItem } from "@seelen-ui/lib/types";
+import { FolderType } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
+import { uniqueFolderItems } from "./knownFolderItems.ts";
 
 const desktop = lazyRune(() => invoke(SeelenCommand.GetUserFolderContent, { folderType: FolderType.Desktop }));
 const downloads = lazyRune(() => invoke(SeelenCommand.GetUserFolderContent, { folderType: FolderType.Downloads }));
@@ -9,7 +10,9 @@ const music = lazyRune(() => invoke(SeelenCommand.GetUserFolderContent, { folder
 const pictures = lazyRune(() => invoke(SeelenCommand.GetUserFolderContent, { folderType: FolderType.Pictures }));
 const videos = lazyRune(() => invoke(SeelenCommand.GetUserFolderContent, { folderType: FolderType.Videos }));
 
-subscribe(SeelenEvent.UserFolderChanged, ({ payload: { ofFolder, content } }) => {
+const folderRevisions = new Map<FolderType, number>();
+const subscriptionReady = subscribe(SeelenEvent.UserFolderChanged, ({ payload: { ofFolder, content } }) => {
+  folderRevisions.set(ofFolder, (folderRevisions.get(ofFolder) ?? 0) + 1);
   switch (ofFolder) {
     case FolderType.Desktop:
       desktop.value = content;
@@ -41,61 +44,28 @@ await Promise.all([
   videos.init(),
 ]);
 
-function pathAsItem(path: string): StartMenuItem {
-  return {
-    path,
-    umid: null,
-    display_name: path.split(/[\\/]/g).pop() || "",
-    target: null,
-    toast_activator: null,
-  };
-}
+// Do not block launcher startup on a websocket acknowledgement. Once it
+// arrives, retry currently empty folders in case initial indexing completed
+// before the server subscribed this WebView.
+void subscriptionReady.then(async () => {
+  const entries = [
+    [FolderType.Desktop, desktop], [FolderType.Downloads, downloads],
+    [FolderType.Documents, documents], [FolderType.Music, music],
+    [FolderType.Pictures, pictures], [FolderType.Videos, videos],
+  ] as const;
+  await Promise.all(entries.filter(([, signal]) => signal.value.length === 0).map(async ([folderType, signal]) => {
+    const revision = folderRevisions.get(folderType) ?? 0;
+    const content = await invoke(SeelenCommand.GetUserFolderContent, { folderType });
+    if (revision === (folderRevisions.get(folderType) ?? 0) && signal.value.length === 0) signal.value = content;
+  }));
+}).catch(console.error);
 
-const _foldersAsStartMenuItems = $derived.by(() => {
-  return [
-    desktop.value.map(pathAsItem),
-    downloads.value.map(pathAsItem),
-    documents.value.map(pathAsItem),
-    music.value.map(pathAsItem),
-    pictures.value.map(pathAsItem),
-    videos.value.map(pathAsItem),
-  ].flat();
-});
+const _foldersAsStartMenuItems = $derived(uniqueFolderItems([
+  desktop.value, downloads.value, documents.value, music.value, pictures.value, videos.value,
+]));
 
 export const foldersAsStartMenuItems = {
   get value() {
     return _foldersAsStartMenuItems;
   },
 };
-
-// =======================================================
-// ======================For Debug========================
-// =======================================================
-
-const extensionCounts: Record<string, number> = {};
-let index = 0;
-function process(deadline: IdleDeadline) {
-  while (index < _foldersAsStartMenuItems.length && deadline.timeRemaining() > 0) {
-    const item = _foldersAsStartMenuItems[index++];
-    const extension = item?.path.split(".").pop();
-    if (extension) {
-      extensionCounts[extension] ??= 0;
-      extensionCounts[extension]++;
-    }
-  }
-
-  if (index < _foldersAsStartMenuItems.length) {
-    requestIdleCallback(process);
-    return;
-  }
-
-  invoke(SeelenCommand.WriteFile, {
-    filename: "index.log",
-    content: JSON.stringify({
-      totalFiles: _foldersAsStartMenuItems.length,
-      extensionCounts,
-    }),
-  });
-}
-
-requestIdleCallback(process);

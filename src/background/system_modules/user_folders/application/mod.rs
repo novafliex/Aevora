@@ -1,9 +1,10 @@
+mod scan;
 #[cfg(windows)]
 mod windows;
 
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         LazyLock, Once,
         atomic::{AtomicBool, Ordering},
@@ -14,9 +15,8 @@ use seelen_core::system_state::FolderType;
 
 use crate::{error::ResultLogExt, event_manager, utils::lock_free::TracedMutex};
 
-use super::domain::{
-    UserFoldersEvent, UserFoldersSystem, is_ignored_entry, is_ignored_file, max_scan_depth,
-};
+use super::domain::{UserFoldersEvent, UserFoldersSystem};
+use scan::scan_folder;
 
 #[cfg(windows)]
 type Platform = windows::WindowsUserFolders;
@@ -116,7 +116,7 @@ impl UserFoldersManager {
         }
     }
 
-    /// Returns false if the folder is not indexed.
+    /// Returns false if the folder is not indexed or its contents are unchanged.
     fn reload_folder(&self, folder: FolderType) -> bool {
         let Some(path) = self.folders.lock().get(&folder).map(|d| d.path.clone()) else {
             return false;
@@ -124,9 +124,13 @@ impl UserFoldersManager {
         // scanning can be slow, so it is done without holding the lock
         let content = scan_folder(&path, folder);
         if let Some(details) = self.folders.lock().get_mut(&folder) {
+            if details.content == content {
+                return false;
+            }
             details.content = content;
+            return true;
         }
-        true
+        false
     }
 
     pub fn folder_content(&self, folder: FolderType) -> Vec<PathBuf> {
@@ -142,17 +146,4 @@ impl UserFoldersManager {
 struct FolderDetails {
     path: PathBuf,
     content: Vec<PathBuf>,
-}
-
-/// Files of the folder, skipping the ignored entries.
-fn scan_folder(base_path: &Path, folder: FolderType) -> Vec<PathBuf> {
-    walkdir::WalkDir::new(base_path)
-        .follow_links(false)
-        .max_depth(max_scan_depth(folder))
-        .into_iter()
-        .filter_entry(|e| !is_ignored_entry(e.path()))
-        .filter_map(|e| e.ok())
-        .map(|entry| entry.into_path())
-        .filter(|path| path.is_file() && !is_ignored_file(path))
-        .collect()
 }
