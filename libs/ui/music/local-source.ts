@@ -3,9 +3,12 @@ import type { MediaPlayer } from "@seelen-ui/lib/types";
 import { basename, loadLyrics, parseLrc, trackKey } from "./policy";
 
 const pending = new Map<string, Promise<string | null>>();
+export function supportsQqLocalLyrics(session: MediaPlayer): boolean {
+  return basename(session.umid) === "qqmusic.exe" && !!session.title && !!session.author;
+}
 /** Only local files in the current QQ Music cache are decoded by the native command. */
 export async function getQqLyrics(session: MediaPlayer): Promise<string | null> {
-  if (basename(session.umid)!=="qqmusic.exe" || !session.title || !session.author || loadLyrics(session).length) return null;
+  if (!supportsQqLocalLyrics(session) || loadLyrics(session).length) return null;
   const key=trackKey(session);
   const existing=pending.get(key);
   if(existing)return await existing;

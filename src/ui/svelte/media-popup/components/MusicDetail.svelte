@@ -8,7 +8,8 @@
   import { FileIcon } from "libs/ui/svelte/components/Icon";
   import { activatePlayer } from "libs/ui/music/activation";
   import { chooseSource, loadPrefs, savePrefs, loadLyrics, storeLyrics, linesAt, trackKey, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
-  import {getQqLyrics} from "libs/ui/music/local-source";
+  import {getQqLyrics, supportsQqLocalLyrics} from "libs/ui/music/local-source";
+  import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import MediaProgress from "./MediaProgress.svelte";
   import { globalState } from "../state.svelte";
@@ -16,17 +17,32 @@
   let revision=$state(0);
   let message=$state("");
   const selected=$derived(chooseSource(globalState.sessions,prefs));
-  let pos=$state(0);
-  let stamp=$state(Date.now());
-  let now=$state(Date.now());
-  $effect(()=>{pos=Number(selected?.timeline.position || 0)/1e6;stamp=Date.now();now=stamp});
-  $effect(()=>{if(!screen.active||!selected?.playing)return;const timer=setInterval(()=>{if(!document.hidden)now=Date.now()},250);return ()=>clearInterval(timer)});
-  const current=$derived(Math.min(Number(selected?.timeline.end||0)/1e6,pos+(selected?.playing?now-stamp:0)));
+  let anchor = $state.raw<PlaybackAnchor | null>(null);
+  let now = $state(Date.now());
+  $effect(() => {
+    const sample = mediaPlaybackSample(selected);
+    const time = Date.now();
+    const previous = untrack(() => anchor);
+    const next = updatePlaybackAnchor(previous, sample, time);
+    if (next !== previous) { anchor = next; now = time; }
+  });
+  $effect(() => {
+    const playback = anchor;
+    if (!screen.active || !playback?.sample.playing) return;
+    now = Date.now();
+    const timer = setInterval(() => {
+      const time = Date.now();
+      now = time;
+      if (playback.endMs > playback.startMs && playbackPositionMs(playback, time) >= playback.endMs) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  });
+  const current = $derived(playbackPositionMs(anchor, now));
   const lines=$derived.by(()=>{revision;return loadLyrics(selected)});
   const requestKey=$derived(selected?trackKey(selected):"");
   $effect(()=>{
     const key=requestKey,player=untrack(()=>selected);
-    if(!key||!player||loadLyrics(player).length)return;
+    if(!key||!player||!screen.active||!supportsQqLocalLyrics(player)||loadLyrics(player).length)return;
     let canceled=false;
     let timer:ReturnType<typeof setTimeout>|undefined;
     async function request(retry:boolean){

@@ -6,6 +6,8 @@
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { nanosecondsToPlayingTime } from "libs/ui/utils";
   import { throttle } from "lodash";
+  import { untrack } from "svelte";
+  import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
 
   interface Props {
     session: MediaPlayer;
@@ -19,35 +21,33 @@
   let isSeeking = $state(false);
   let seekingPositionSeconds = $state(0);
 
-  // The backend only pushes a new `timeline.position` when it changes on the OS side
-  // (which happens infrequently), so while playing we interpolate locally using the
-  // elapsed wall-clock time since the last snapshot instead of freezing the display.
-  let basePosition = $state(0);
-  let baseTimestamp = $state(Date.now());
+  let anchor = $state.raw<PlaybackAnchor | null>(null);
   let now = $state(Date.now());
 
-  // reset state
   $effect(() => {
-    basePosition = session.timeline.position;
+    const sample = mediaPlaybackSample(session);
     const timestamp = Date.now();
-    baseTimestamp = timestamp;
-    now = timestamp;
+    const previous = untrack(() => anchor);
+    const next = updatePlaybackAnchor(previous, sample, timestamp);
+    if (next !== previous) { anchor = next; now = timestamp; }
   });
 
   $effect(() => {
-    if (!screen.active || !session.playing) return;
+    const playback = anchor;
+    if (!screen.active || !playback?.sample.playing) return;
+    now = Date.now();
     const interval = setInterval(() => {
-      now = Date.now();
+      const timestamp = Date.now();
+      now = timestamp;
+      if (playback.endMs > playback.startMs && playbackPositionMs(playback, timestamp) >= playback.endMs) clearInterval(interval);
     }, 500);
     return () => clearInterval(interval);
   });
 
-  const livePosition = $derived(
-    session.playing ? basePosition + (now - baseTimestamp) * NS_PER_MS : basePosition,
-  );
+  const livePosition = $derived(playbackPositionMs(anchor, now) * NS_PER_MS);
 
   const position = $derived(
-    isSeeking ? seekingPositionSeconds * NS_PER_SECOND : Math.min(livePosition, session.timeline.end),
+    isSeeking ? seekingPositionSeconds * NS_PER_SECOND : livePosition,
   );
 
   const onSeek = throttle((positionSeconds: number) => {
