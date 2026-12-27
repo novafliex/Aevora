@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod commands;
+mod custom_icon_files;
 mod emitters;
 pub mod icon_extractor;
 mod system_icon_pack;
