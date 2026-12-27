@@ -1,5 +1,6 @@
 import { Widget_3 } from "./3_autosize.ts";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { closeHiddenWindowIfCurrent, LatestVisibilityQueue } from "../lazyClose.ts";
 
 /** Max time given to widgets to play their hide animation before the window is really hidden */
 const HIDE_ANIMATION_MAX_MS = 200;
@@ -15,6 +16,7 @@ export class Widget_4 extends Widget_3 {
    * by a newer one after each `await` and bail out.
    */
   private _visibilityToken = 0;
+  private _nativeVisibility = new LatestVisibilityQueue();
   protected _visible = false;
 
   private cancelScheduledClose(): void {
@@ -27,13 +29,15 @@ export class Widget_4 extends Widget_3 {
   private scheduleClose(): void {
     this.cancelScheduledClose();
     const delay = Math.max(0, this._closeOnHideDelayMs);
-    this._closeTimer = window.setTimeout(async () => {
+    const token = this._visibilityToken;
+    this._closeTimer = window.setTimeout(() => {
       this._closeTimer = undefined;
-      const window = getCurrentWindow();
-      // safety net, never close a window that the user is looking at
-      if (!(await window.isVisible())) {
-        await window.close();
-      }
+      const nativeWindow = getCurrentWindow();
+      void closeHiddenWindowIfCurrent(
+        () => token === this._visibilityToken && !this._visible,
+        () => nativeWindow.isVisible(),
+        () => nativeWindow.close(),
+      ).catch(console.error);
     }, delay);
   }
 
@@ -71,7 +75,7 @@ export class Widget_4 extends Widget_3 {
     const token = ++this._visibilityToken;
     this.setVisible(true);
     this.cancelScheduledClose();
-    await this.window.show();
+    await this._nativeVisibility.run(() => token === this._visibilityToken, () => this.window.show());
     // a hide() was called while showing, it already owns the attribute.
     if (token === this._visibilityToken) {
       delete globalThis.document.documentElement.dataset.widgetHidden;
@@ -87,7 +91,7 @@ export class Widget_4 extends Widget_3 {
     if (token !== this._visibilityToken) {
       return;
     }
-    await this.window.hide();
+    await this._nativeVisibility.run(() => token === this._visibilityToken, () => this.window.hide());
     // a show() may have been called while the window was hiding, don't schedule the close.
     if (this._destroyOnHide && token === this._visibilityToken) {
       this.scheduleClose();
