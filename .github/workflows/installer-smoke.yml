@@ -17,6 +17,21 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - name: Verify migration and licensing on Windows
+        shell: pwsh
+        run: |
+          # The migration tool rejects short paths and junctions. Exercise it on
+          # the system volume with the same canonical profile roots as users.
+          $testRoot = Join-Path $env:LOCALAPPDATA "AevoraChecks-$env:GITHUB_RUN_ID"
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          $env:TEMP = node -p "require('fs').realpathSync.native(process.argv[1])" $testRoot
+          $env:TMP = $env:TEMP
+          node --test --test-reporter=spec scripts/license-bundle.test.mjs scripts/migrate-profile.test.mjs 2>&1 | Tee-Object -FilePath checks.log
+          if ($LASTEXITCODE) {
+            Select-String -Path checks.log -Pattern '✖|AssertionError|actual:|expected:|Error:|error code' |
+              Select-Object -Last 48 | ForEach-Object { Write-Host "::error::$($_.Line)" }
+            throw 'Migration or licensing tests failed'
+          }
       - name: Install locked dependencies and build SDK
         shell: pwsh
         run: |
@@ -24,14 +39,6 @@ jobs:
           if ($LASTEXITCODE) { throw 'Missing pinned toolchain' }
           npm ci
           if ($LASTEXITCODE) { throw 'npm ci failed' }
-      - name: Verify migration and licensing on Windows
-        shell: pwsh
-        run: |
-          node --test --test-reporter=spec scripts/license-bundle.test.mjs scripts/migrate-profile.test.mjs 2>&1 | Tee-Object -FilePath checks.log
-          if ($LASTEXITCODE) {
-            Get-Content checks.log -Tail 90 | ForEach-Object { Write-Host "::error::$_" }
-            throw 'Migration or licensing tests failed'
-          }
       - name: Build unsigned local installer without a target cache
         shell: pwsh
         run: |

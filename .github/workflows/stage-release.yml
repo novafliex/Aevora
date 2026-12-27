@@ -1,0 +1,66 @@
+name: Stage verified Windows release assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft tag (e.g. v2.8.13-aevora.3)
+        required: true
+        type: string
+      installer_run:
+        description: Successful installer-smoke.yml run ID for the draft commit
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      RUN_ID: ${{ inputs.installer_run }}
+    steps:
+      - name: Verify draft and build provenance
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-aevora\.[0-9]+$ ]]
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          jq -e '.path == ".github/workflows/installer-smoke.yml" and
+            .event == "workflow_dispatch" and .head_branch == "main" and
+            .conclusion == "success"' <<< "$run"
+          sha=$(jq -r .head_sha <<< "$run")
+          draft=$(gh release view "$TAG" --json isDraft,targetCommitish)
+          jq -e --arg sha "$sha" '.isDraft and .targetCommitish == $sha' <<< "$draft"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+      - name: Attach installer, matching sources, notices and checksums to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d)
+          gh run download "$RUN_ID" --name Aevora-Windows-x64 --dir "$dir/build"
+          shopt -s nullglob
+          installers=("$dir"/build/*.exe)
+          [[ ${#installers[@]} -eq 1 && -f "${installers[0]}" && ! -L "${installers[0]}" ]]
+          version=${TAG#v}
+          cp "${installers[0]}" "$dir/Aevora-Setup-$version-x64.exe"
+          git archive --prefix="Aevora-$version/" -o "$dir/Aevora-$version-source.tar.gz" HEAD
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$dir/"
+          cd "$dir"
+          files=(*.exe *.tar.gz LICENSE NOTICE THIRD_PARTY_NOTICES.md)
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release upload "$TAG" "${files[@]}" SHA256SUMS.txt
