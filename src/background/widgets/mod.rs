@@ -38,7 +38,10 @@ use crate::{
     platform::{cursor, shell},
     resources::RESOURCES,
     state::FULL_STATE,
-    utils::{atomic_write_file, constants::SEELEN_COMMON, lock_free::SyncHashMap},
+    utils::{
+        atomic_write_file, coalesced_worker::CoalescedWorker, constants::SEELEN_COMMON,
+        lock_free::SyncHashMap,
+    },
     widgets::{manager::WIDGET_MANAGER, webview::WidgetWebviewLabel},
 };
 
@@ -72,16 +75,6 @@ fn trigger_widget_inner(
         payload.instance_id.as_ref(),
     )?;
 
-    if let (WidgetInstanceMode::Multiple, Some(instance_id)) =
-        (&widget.instances, &payload.instance_id)
-    {
-        WIDGET_MANAGER.deployments.get(&payload.id, |container| {
-            if !container.pods.contains_key(&label) {
-                container.create_runtime_instance(instance_id, owner_hwnd);
-            }
-        });
-    }
-
     match &mut payload.desired_position {
         None => payload.desired_position = Some(cursor::position()?),
         // `i32::MIN` marks an axis as unset, so it falls back to the cursor position on
@@ -96,6 +89,30 @@ fn trigger_widget_inner(
             }
         }
         Some(_) => {}
+    }
+
+    // Lazy widgets can be triggered before the asynchronous reconcile pass
+    // has created their static pod. Ensure the addressed pod exists before
+    // enqueuing a trigger; an unavailable monitor must not leave a stale entry.
+    let available = WIDGET_MANAGER
+        .deployments
+        .get(&payload.id, |deployment| {
+            ensure_addressed_pod(
+                || deployment.pods.contains_key(&label),
+                || {
+                    if let (WidgetInstanceMode::Multiple, Some(instance_id)) =
+                        (&widget.instances, &payload.instance_id)
+                    {
+                        deployment.create_runtime_instance(instance_id, owner_hwnd);
+                    } else {
+                        deployment.reconcile();
+                    }
+                },
+            )
+        })
+        .unwrap_or(false);
+    if !available {
+        return Err("Widget deployment or addressed instance is unavailable".into());
     }
 
     let should_start_webview = if WIDGET_MANAGER.is_ready(&label) {
@@ -128,6 +145,37 @@ fn trigger_widget_inner(
         creation.execute();
     }
     Ok(())
+}
+
+fn ensure_addressed_pod(exists: impl Fn() -> bool, create: impl FnOnce()) -> bool {
+    if exists() {
+        return true;
+    }
+    create();
+    exists()
+}
+
+#[cfg(test)]
+mod trigger_availability_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn already_registered_instance_needs_no_reconcile() {
+        assert!(ensure_addressed_pod(|| true, || panic!("existing pod must not be recreated")));
+    }
+
+    #[test]
+    fn lazy_first_trigger_creates_missing_static_pod_before_queueing() {
+        let registered = Cell::new(false);
+        assert!(ensure_addressed_pod(|| registered.get(), || registered.set(true)));
+        assert!(registered.get());
+    }
+
+    #[test]
+    fn unavailable_instance_is_rejected_instead_of_queueing() {
+        assert!(!ensure_addressed_pod(|| false, || {}));
+    }
 }
 
 /// Delivers the trigger postponed for a pod that became ready without reporting its status,
@@ -231,25 +279,36 @@ fn widget_data_dir(webview: &tauri::WebviewWindow) -> Result<PathBuf> {
     Ok(path)
 }
 
+static STATUS_SNAPSHOT_WORKER: CoalescedWorker = CoalescedWorker::new(
+    "SLU - Widget status snapshot",
+    publish_widget_statuses,
+    || log::error!("Widget status snapshot worker panicked"),
+);
+
 pub fn notify_widget_statuses_change() {
-    std::thread::spawn(|| {
-        let mut result = Vec::new();
-        WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
-            deployment.pods.for_each(|(_, pod)| {
-                result.push(WidgetDebugInfo {
-                    label: pod.label.raw.clone(),
-                    widget_id: pod.label.widget_id.to_string(),
-                    monitor_id: pod.label.monitor_id.as_ref().map(|m| m.to_string()),
-                    instance_id: pod.label.instance_id.map(|id| id.to_string()),
-                    status: *pod.status(),
-                    webview_window_id: pod
-                        .hwnd()
-                        .map(|h| crate::platform::window::Window::from(h).id()),
-                });
+    if let Err(error) = STATUS_SNAPSHOT_WORKER.request() {
+        log::error!("Failed to schedule widget status snapshot: {error}");
+    }
+}
+
+// This event is a replaceable snapshot, not a per-status transition stream.
+fn publish_widget_statuses() {
+    let mut result = Vec::new();
+    WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
+        deployment.pods.for_each(|(_, pod)| {
+            result.push(WidgetDebugInfo {
+                label: pod.label.raw.clone(),
+                widget_id: pod.label.widget_id.to_string(),
+                monitor_id: pod.label.monitor_id.as_ref().map(|m| m.to_string()),
+                instance_id: pod.label.instance_id.map(|id| id.to_string()),
+                status: *pod.status(),
+                webview_window_id: pod
+                    .hwnd()
+                    .map(|h| crate::platform::window::Window::from(h).id()),
             });
         });
-        emit_to_webviews(SeelenEvent::WidgetDebugInfoChanged, result);
     });
+    emit_to_webviews(SeelenEvent::WidgetDebugInfoChanged, result);
 }
 
 fn valid_data_component(name: &str) -> bool {
