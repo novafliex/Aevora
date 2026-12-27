@@ -20,12 +20,20 @@ use desktop_switch::{DesktopSwitchState, SwitchError};
 use crate::error::{Result, ResultLogExt};
 
 static AEVORA_DESKTOP_ACTIVE: AtomicBool = AtomicBool::new(false);
+static DESKTOP_EXITING: AtomicBool = AtomicBool::new(false);
 static DESKTOP_SWITCH: Mutex<DesktopSwitchState> = Mutex::new(DesktopSwitchState::new());
 
 /// Whether the Aevora desktop is active (`false` = native Windows desktop, the
 /// default while Aevora idles in the notification area).
 pub fn is_aevora_desktop_active() -> bool {
-    AEVORA_DESKTOP_ACTIVE.load(Ordering::Acquire)
+    !DESKTOP_EXITING.load(Ordering::Acquire) && AEVORA_DESKTOP_ACTIVE.load(Ordering::Acquire)
+}
+
+/// Stop accepting new taskbar-hide intents before the service stop ACK
+/// handshake begins; do not block Tauri's main exit callback on a transition.
+pub fn begin_exit() {
+    DESKTOP_EXITING.store(true, Ordering::Release);
+    AEVORA_DESKTOP_ACTIVE.store(false, Ordering::Release);
 }
 
 /// Switches the active desktop: `true` shows the Aevora desktop (hides the
@@ -35,6 +43,9 @@ pub fn is_aevora_desktop_active() -> bool {
 /// No-op when the requested state is already active.
 pub fn set_aevora_desktop(active: bool) -> Result<()> {
     let mut switch = DESKTOP_SWITCH.lock().unwrap_or_else(|error| error.into_inner());
+    if DESKTOP_EXITING.load(Ordering::Acquire) {
+        return Err("Aevora is exiting".into());
+    }
     let result = switch.transition(
         &AEVORA_DESKTOP_ACTIVE,
         active,
@@ -45,6 +56,9 @@ pub fn set_aevora_desktop(active: bool) -> Result<()> {
             } else {
                 // No Dock: keep a usable native Windows taskbar.
                 crate::widgets::weg::SeelenWeg::restore_native_taskbar()?;
+            }
+            if DESKTOP_EXITING.load(Ordering::Acquire) {
+                return Err("Aevora is exiting".into());
             }
             crate::widgets::manager::WIDGET_MANAGER.resume_all()?;
             Ok(())
@@ -88,6 +102,7 @@ pub fn start() -> Result<()> {
 
 /// Removes the tray icon and stops the message loop (app exit cleanup).
 pub fn shutdown() {
+    begin_exit();
     #[cfg(windows)]
     imp::shutdown();
 }

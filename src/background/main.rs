@@ -150,7 +150,7 @@ async fn setup(app_handle: &tauri::AppHandle<tauri::Wry>, open_settings: bool) -
     create_main_folders()?;
 
     SelfPipe::start_listener()?;
-    if !ServicePipe::is_running() {
+    if !ServicePipe::is_running().await {
         ServicePipe::start_service().await?;
     }
 
@@ -222,6 +222,7 @@ fn app_callback(handle: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
                 // exit, and the watchdog interpreted a deliberate quit as a crash.
                 api.prevent_exit();
                 if USER_EXIT.begin() {
+                    crate::aevora_tray::begin_exit();
                     let handle = (*handle).clone();
                     get_tokio_handle().spawn(async move {
                         match tokio::time::timeout(

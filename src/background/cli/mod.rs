@@ -1,5 +1,6 @@
 mod debugger;
 mod self_pipe;
+mod service_readiness;
 pub mod shortcuts;
 mod svc_pipe;
 mod uri;

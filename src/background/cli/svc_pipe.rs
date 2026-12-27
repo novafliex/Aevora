@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
-use slu_ipc::{IPC, ServiceIpc, messages::SvcAction};
+use slu_ipc::{ServiceIpc, messages::SvcAction};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::{
@@ -9,6 +9,8 @@ use crate::{
     get_tokio_handle,
     platform::{shell, startup},
 };
+
+use super::service_readiness::wait_until_ready;
 
 pub struct ServicePipe;
 
@@ -28,28 +30,45 @@ impl ServicePipe {
         Ok(())
     }
 
-    pub fn is_running() -> bool {
-        ServiceIpc::can_stablish_connection()
+    pub async fn is_running() -> bool {
+        ServiceIpc::is_ready().await
+    }
+
+    async fn wait_ready() -> bool {
+        wait_until_ready(
+            Duration::from_secs(10),
+            Duration::from_millis(150),
+            Self::is_running,
+        )
+        .await
     }
 
     pub fn service_path() -> Result<PathBuf> {
         Ok(std::env::current_exe()?.with_file_name(slu_ipc::identity::SERVICE_EXE))
     }
 
-    // the service should be running since installer will start it or startup task scheduler
-    // so if the service is not running, we need to start it (common on msix setup)
+    // Installer/task scheduler launch is asynchronous. Never assume the
+    // service is ready just because Task Scheduler accepted the request.
     pub async fn start_service() -> Result<()> {
-        let Err(err) = startup::launch_service(&Self::service_path()?) else {
-            return Ok(());
-        };
-
-        log::debug!("Can not start service via startup entry: {err}");
-
         let service_path = Self::service_path()?;
-        let result = shell::execute(&service_path.to_string_lossy(), None, None, true);
+        match startup::launch_service(&service_path) {
+            Ok(()) => {
+                if Self::wait_ready().await {
+                    return Ok(());
+                }
+                log::warn!("Scheduled service launch was accepted, but IPC did not become ready");
+            }
+            Err(error) => log::debug!("Can not start service via startup entry: {error}"),
+        }
 
-        if let Err(err) = result {
-            log::error!("First attempt to start service failed: {err}");
+        // Avoid launching a duplicate if the scheduled service became ready
+        // at the end of the grace interval.
+        if Self::is_running().await {
+            return Ok(());
+        }
+        let launch = || shell::execute(&service_path.to_string_lossy(), None, None, true);
+        if let Err(error) = launch() {
+            log::error!("First attempt to start service failed: {error}");
             let try_again = get_app_handle()
                 .dialog()
                 .message(t!("service.not_running_description"))
@@ -59,31 +78,24 @@ impl ServicePipe {
                     t!("service.not_running_ok").to_string(),
                 ))
                 .blocking_show();
-
-            if try_again {
-                shell::execute(&service_path.to_string_lossy(), None, None, true)?;
+            if !try_again {
+                return Err(error);
             }
-            return Err(err);
+            // A successful explicit retry must continue to the readiness
+            // check instead of returning the original launch error.
+            launch()?;
         }
 
-        let mut counter = 0;
-        while !Self::is_running() && counter < 10 {
-            log::debug!("Waiting for service IPC...");
-            counter += 1;
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        }
-
-        if counter == 10 {
+        if !Self::wait_ready().await {
             get_app_handle()
                 .dialog()
                 .message(t!("service.not_running_description"))
                 .title(t!("service.not_running"))
-                .kind(MessageDialogKind::Error)
+                .kind(MessageDialogKind::Info)
                 .buttons(MessageDialogButtons::Ok)
                 .blocking_show();
             return Err("Service not running".into());
         }
-
         Ok(())
     }
 }

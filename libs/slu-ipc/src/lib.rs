@@ -7,6 +7,7 @@ mod frame;
 pub mod messages;
 pub mod identity;
 pub mod service;
+pub mod service_reply;
 pub mod taskbar_guard;
 #[cfg(windows)]
 mod windows;

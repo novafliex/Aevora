@@ -67,7 +67,7 @@ pub fn exit(code: u32) {
 
 pub fn setup() -> Result<()> {
     platform::prepare_process()?;
-    ServiceIpc::start(crate::cli::processing::process_action)?;
+    ServiceIpc::start_with_replies(crate::cli::processing::process_action)?;
     // suspend/resume and end of session (shutdown, logoff, package update) listeners
     LifecycleManager::instance();
 
