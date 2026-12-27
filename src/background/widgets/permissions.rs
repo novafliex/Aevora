@@ -10,7 +10,10 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 pub use seelen_core::state::WidgetPerm;
 
-use super::permission_snapshot::{commit_snapshot, enqueue_permission_request};
+use super::permission_snapshot::{
+    commit_snapshot, commit_snapshot_if_unchanged, enqueue_permission_request,
+    existing_dialog_decision,
+};
 
 use crate::{
     app::{emit_to_webviews, get_app_handle},
@@ -97,13 +100,25 @@ impl PermissionsManager {
     }
 
     /// Replaces all stored decisions (used by the settings app to review them).
-    pub fn set_all(&self, mut permissions: WidgetPermissions) -> Result<()> {
+    pub fn set_all(&self, permissions: WidgetPermissions) -> Result<()> {
+        self.set_all_if_unchanged(None, permissions)
+    }
+
+    fn set_all_if_unchanged(
+        &self,
+        expected: Option<&WidgetPermissions>,
+        mut permissions: WidgetPermissions,
+    ) -> Result<()> {
         {
             let mut data = self.data.lock();
             retain_installed_widgets(&mut permissions);
-            commit_snapshot(&mut *data, permissions, |candidate| {
-                self.write_snapshot(candidate)
-            })?;
+            commit_snapshot_if_unchanged(
+                &mut *data,
+                expected,
+                permissions,
+                || "Widget permissions changed; reload and retry".into(),
+                |candidate| self.write_snapshot(candidate),
+            )?;
         }
         Self::send(PermissionsEvent::Changed);
         Ok(())
@@ -140,7 +155,7 @@ impl PermissionsManager {
         widget_id: WidgetId,
         command: WidgetPerm,
         granted: bool,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let state = if granted {
             WidgetPermState::Allowed
         } else {
@@ -153,6 +168,13 @@ impl PermissionsManager {
             if RESOURCES.widgets.read_sync(&widget_id, |_, _| ()).is_none() {
                 return Err("Permission request widget is no longer installed".into());
             }
+            let existing = data
+                .get(&widget_id)
+                .and_then(|perms| perms.get(&command))
+                .map(|state| *state == WidgetPermState::Allowed);
+            if let Some(effective) = existing_dialog_decision(existing, granted) {
+                return Ok(effective);
+            }
             let mut candidate = data.clone();
             candidate
                 .entry(widget_id)
@@ -163,7 +185,7 @@ impl PermissionsManager {
             })?;
         }
         Self::send(PermissionsEvent::Changed);
-        Ok(())
+        Ok(granted)
     }
 
     /// Main entry point. Grants permission immediately for bundled widgets.
@@ -231,7 +253,7 @@ impl PermissionsManager {
             .blocking_show();
 
         match self.persist_decision(widget_id.clone(), command.clone(), granted) {
-            Ok(()) => granted,
+            Ok(effective) => effective,
             Err(error) => {
                 log::error!("Could not persist widget permission decision: {error}");
                 false
@@ -325,6 +347,21 @@ impl crate::tauri_handlers::Handlers {
             );
         }
         get_manager().set_all(permissions)
+    }
+
+    pub fn set_widget_permissions_if_unchanged(
+        webview: tauri::WebviewWindow,
+        expected: WidgetPermissions,
+        permissions: WidgetPermissions,
+    ) -> Result<()> {
+        let label = WidgetWebviewLabel::try_from_raw(webview.label())
+            .map_err(|_| "Permission denied: caller is not a widget webview.")?;
+        if label.widget_id != WidgetId::known_settings() {
+            return Err(
+                "Permission denied: only the settings app can edit widget permissions.".into(),
+            );
+        }
+        get_manager().set_all_if_unchanged(Some(&expected), permissions)
     }
 }
 

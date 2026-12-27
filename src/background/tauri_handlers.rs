@@ -104,6 +104,7 @@ fn settings_only(command: &str) -> bool {
             | "set_auto_start"
             | "get_user_envs"
             | "set_widget_permissions"
+            | "set_widget_permissions_if_unchanged"
             | "aevora_settings_export"
             | "state_set_plugin_placement"
             | "aevora_appearance_set_glass"
@@ -125,6 +126,7 @@ mod tests {
             "wlan_connect",
             "clipboard_get_data",
             "set_widget_permissions",
+            "set_widget_permissions_if_unchanged",
             "get_user_envs",
             "get_user_folder_content",
             "unknown",
@@ -143,6 +145,7 @@ mod tests {
             "set_auto_start",
             "get_user_envs",
             "set_widget_permissions",
+            "set_widget_permissions_if_unchanged",
             "aevora_settings_export",
             "state_set_plugin_placement",
             "aevora_wallpaper_set",

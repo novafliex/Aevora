@@ -1,6 +1,6 @@
 export type PermissionDraft<V> = Record<string, Record<string, V | undefined> | undefined>;
 interface Edit<V> { widget: string; permission: string; value: V | undefined; token: number }
-export interface PermissionWrite<V> { permissions: PermissionDraft<V>; edits: Edit<V>[] }
+export interface PermissionWrite<V> { expected: PermissionDraft<V>; permissions: PermissionDraft<V>; edits: Edit<V>[] }
 
 const keyOf = (widget: string, permission: string) => JSON.stringify([widget, permission]);
 
@@ -58,7 +58,7 @@ export class PermissionDraftModel<V> {
     if (!this.dirty) return null;
     const edits = [...this.#edits.values()];
     this.#active = new Map(edits.map((edit) => [keyOf(edit.widget,edit.permission),edit]));
-    return {permissions: this.value, edits};
+    return {expected: this.#baseline, permissions: this.value, edits};
   }
 
   acknowledge(write: PermissionWrite<V>, actual: PermissionDraft<V>): void {

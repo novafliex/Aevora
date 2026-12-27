@@ -34,7 +34,7 @@ export function setWidgetPermission(widgetId: WidgetId, perm: WidgetPerm, state:
 }
 
 export async function savePermissions() {
-  // Refresh unrelated decisions shortly before writing the legacy map API.
+  // Refresh unrelated decisions, then write only if this baseline is still current.
   const beforeRead = revision;
   const fresh = await invoke(SeelenCommand.GetWidgetPermissions);
   if (revision === beforeRead) model.accept(fresh as PermissionDraft<WidgetPermState>);
@@ -44,7 +44,10 @@ export async function savePermissions() {
 
   const beforeWrite = revision;
   try {
-    await invoke(SeelenCommand.SetWidgetPermissions, { permissions: write.permissions as WidgetPermissions });
+    await invoke(SeelenCommand.SetWidgetPermissionsIfUnchanged, {
+      expected: write.expected as WidgetPermissions,
+      permissions: write.permissions as WidgetPermissions,
+    });
   } catch (error) {
     model.fail();
     publishPermissions();

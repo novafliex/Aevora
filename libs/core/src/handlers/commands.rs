@@ -508,6 +508,11 @@ slu_commands_declaration! {
         @fallible()
         set_widget_permissions(permissions: std::collections::HashMap<WidgetId, std::collections::HashMap<WidgetPerm, WidgetPermState>>),
 
+    SetWidgetPermissionsIfUnchanged =
+        @webview()
+        @fallible()
+        set_widget_permissions_if_unchanged(expected: std::collections::HashMap<WidgetId, std::collections::HashMap<WidgetPerm, WidgetPermState>>, permissions: std::collections::HashMap<WidgetId, std::collections::HashMap<WidgetPerm, WidgetPermState>>),
+
     // User
     GetUser = get_user() -> User,
     GetUserFolderContent = get_user_folder_content(folder_type: FolderType) -> Vec<std::path::PathBuf>,
