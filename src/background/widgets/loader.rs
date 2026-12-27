@@ -437,6 +437,11 @@ pub struct WebviewCreation {
 
 impl WebviewCreation {
     pub fn execute(self) {
+        // A prior creation may take seconds. Skip queued work whose pod was
+        // disabled, replaced or cleared during that interval.
+        if self.with_pod(|_| ()).is_none() {
+            return;
+        }
         let window = match WidgetWebview::create(&self.definition, &self.label, self.owner_hwnd) {
             Ok(window) => window,
             Err(err) => {
