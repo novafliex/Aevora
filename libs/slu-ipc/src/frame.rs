@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn empty_ping_and_exact_limit_are_valid_frames() {
-        assert_eq!(read_bounded(Cursor::new([ETB]), ETB, 4).unwrap(), []);
+        assert!(read_bounded(Cursor::new([ETB]), ETB, 4).unwrap().is_empty());
         assert_eq!(
             read_bounded(Cursor::new(b"1234\x17"), ETB, 4).unwrap(),
             b"1234"
