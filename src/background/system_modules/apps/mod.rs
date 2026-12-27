@@ -38,10 +38,14 @@ fn get_manager() -> &'static UserAppsManager {
 
         AppPreviewsManager::subscribe(|event| match event {
             PreviewsEvent::Captured { .. } | PreviewsEvent::Cleaned { .. } => {
-                emit_to_webviews(
-                    SeelenEvent::UserAppWindowsPreviewsChanged,
-                    AppPreviewsManager::instance().previews(),
-                );
+                // Preview bytes are private and only useful to a subscribed
+                // visible consumer. Do not even clone the full cache when idle.
+                if crate::server::events::EVENTS_HUB.has_listeners(SeelenEvent::UserAppWindowsPreviewsChanged) {
+                    emit_to_webviews(
+                        SeelenEvent::UserAppWindowsPreviewsChanged,
+                        AppPreviewsManager::instance().previews(),
+                    );
+                }
             }
             PreviewsEvent::ColorsUpdated { .. } => {
                 emit_to_webviews(

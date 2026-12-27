@@ -35,6 +35,13 @@ where
         return;
     }
 
+    // Private events have no legacy Tauri receivers. Avoid serializing
+    // potentially large snapshots when the authenticated hub has no listeners.
+    let public = SeelenEvent::external_widget_allowed(event);
+    if !public && !crate::server::events::EVENTS_HUB.has_listeners(event) {
+        return;
+    }
+
     // serialized once and shared by both transports
     let payload = match serde_json::to_string(&payload) {
         Ok(payload) => payload,
@@ -49,7 +56,7 @@ where
     // listener is not authenticated by the websocket policy, and even a
     // targeted Tauri emit may reach listeners registered with Any.
     // Built-in consumers of private events use the authenticated SDK subscribe().
-    if SeelenEvent::external_widget_allowed(event) {
+    if public {
         get_app_handle().emit_str(event, payload).log_error();
     }
 }
