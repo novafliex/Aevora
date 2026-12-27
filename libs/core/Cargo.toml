@@ -33,7 +33,7 @@ grass = { version = "0.13.4", default-features = false, features = ['random'] }
 tokio = { workspace = true, features = ["fs", "io-util", "rt", "macros"] }
 futures = { workspace = true }
 num_enum = "0.7.6"
-jiff = { version = "0.2.45", default-features = false, features = ["std", "serde"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
 # Preserve salvo::oapi derives without pulling in documentation servers and unrelated formats.
 salvo = { package = "salvo-oapi", version = "1.2.1", features = ["url", "uuid"], optional = true }
 
