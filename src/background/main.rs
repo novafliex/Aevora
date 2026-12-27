@@ -2,12 +2,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![feature(never_type)]
 
-mod app;
 mod aevora_appearance;
 mod aevora_config;
 mod aevora_desktop;
 mod aevora_tray;
 mod aevora_wallpaper;
+mod app;
 mod backups;
 mod cli;
 mod error;
@@ -25,6 +25,7 @@ mod tauri_context;
 mod tauri_handlers;
 mod tauri_plugins;
 mod telemetry;
+mod user_exit;
 mod utils;
 mod virtual_desktops;
 mod widgets;
@@ -41,12 +42,10 @@ use app::SeelenUI;
 use cli::{SelfPipe, ServicePipe, handle_console_client};
 use error::Result;
 use logger::SeelenLogger;
-use slu_ipc::messages::SvcAction;
+use slu_ipc::{ServiceIpc, messages::SvcAction};
 use tauri_handlers::register_invoke_handler;
 use tauri_plugins::register_plugins;
-use utils::integrity::{
-    is_already_running, print_initial_information, warn_if_elevated,
-};
+use utils::integrity::{is_already_running, print_initial_information, warn_if_elevated};
 
 use crate::{app::get_app_handle, error::ResultLogExt, utils::constants::SEELEN_COMMON};
 
@@ -55,6 +54,7 @@ static TOKIO_RUNTIME_HANDLE: OnceLock<tokio::runtime::Handle> = OnceLock::new();
 
 static SILENT: AtomicBool = AtomicBool::new(false);
 static VERBOSE: AtomicBool = AtomicBool::new(false);
+static USER_EXIT: user_exit::ExitHandshake = user_exit::ExitHandshake::new();
 
 pub fn is_local_dev() -> bool {
     cfg!(dev)
@@ -88,10 +88,17 @@ async fn main() -> std::process::ExitCode {
     }
 
     if slu_ipc::identity::legacy_shell_running(windows_api::WindowsApi::current_session_id()) {
-        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING};
+        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MessageBoxW};
         use windows::core::w;
         unsafe {
-            MessageBoxW(None, w!("Exit Seelen UI or legacy Aevora before starting Aevora.\n请先退出 Seelen UI 或旧版 Aevora。"), w!("Aevora"), MB_ICONWARNING);
+            MessageBoxW(
+                None,
+                w!(
+                    "Exit Seelen UI or legacy Aevora before starting Aevora.\n请先退出 Seelen UI 或旧版 Aevora。"
+                ),
+                w!("Aevora"),
+                MB_ICONWARNING,
+            );
         }
         return std::process::ExitCode::from(1);
     }
@@ -189,9 +196,13 @@ fn create_main_folders() -> Result<()> {
     Ok(())
 }
 
-fn app_callback(_: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
+fn app_callback(handle: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
     match event {
-        tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } => {
             server::events::revoke(&label);
         }
         tauri::RunEvent::Ready => {
@@ -201,12 +212,34 @@ fn app_callback(_: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
             log::info!("Tauri Event Loop was resumed.");
         }
         tauri::RunEvent::ExitRequested { api, code, .. } => match code {
-            Some(code) => {
-                // if exit code is 0 it means that the app was closed by the user
-                if code == 0 {
-                    ServicePipe::request(SvcAction::Stop).log_error();
+            Some(0) if !USER_EXIT.is_complete() => {
+                // Keep the runtime alive until the stop request is acknowledged
+                // or times out. Previously fire-and-forget could be dropped on
+                // exit, and the watchdog interpreted a deliberate quit as a crash.
+                api.prevent_exit();
+                if USER_EXIT.begin() {
+                    let handle = (*handle).clone();
+                    get_tokio_handle().spawn(async move {
+                        match tokio::time::timeout(
+                            std::time::Duration::from_secs(6),
+                            ServiceIpc::send(SvcAction::Stop),
+                        )
+                        .await
+                        {
+                            Ok(Ok(())) => {}
+                            Ok(Err(error)) => {
+                                log::warn!("Could not acknowledge service stop: {error:?}")
+                            }
+                            Err(_) => {
+                                log::warn!("Service stop acknowledgement timed out during exit")
+                            }
+                        }
+                        USER_EXIT.complete();
+                        handle.exit(0);
+                    });
                 }
             }
+            Some(_) => {}
             // prevent close background on webview windows closing
             None => api.prevent_exit(),
         },
