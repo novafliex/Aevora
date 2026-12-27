@@ -1,7 +1,7 @@
 use slu_ipc::messages::SvcAction;
 use tauri::{AppHandle, Emitter, Wry};
 
-use seelen_core::state::shortcuts::resolve_shortcuts;
+use seelen_core::{handlers::SeelenEvent, state::shortcuts::resolve_shortcuts};
 
 use crate::{
     APP_HANDLE,
@@ -45,8 +45,13 @@ where
     };
 
     crate::server::events::EVENTS_HUB.publish(event, &payload);
-    // kept for backward compatibility with widgets listening via the tauri api
-    get_app_handle().emit_str(event, payload).log_error();
+    // Keep the legacy Tauri transport only for public events. A global Tauri
+    // listener is not authenticated by the websocket policy, and even a
+    // targeted Tauri emit may reach listeners registered with Any.
+    // Built-in consumers of private events use the authenticated SDK subscribe().
+    if SeelenEvent::external_widget_allowed(event) {
+        get_app_handle().emit_str(event, payload).log_error();
+    }
 }
 
 pub struct SeelenUI {}

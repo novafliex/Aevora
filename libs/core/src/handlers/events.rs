@@ -175,6 +175,59 @@ slu_events_declaration! {
     WidgetDebugInfoChanged(Vec<WidgetDebugInfo>) as "widget::debug-info-changed",
 }
 
+impl SeelenEvent {
+    /// External widgets cannot subscribe to private user/session or network data.
+    /// The same policy applies to the legacy global Tauri broadcast; otherwise
+    /// a direct Tauri event listener would bypass websocket authentication.
+    pub fn external_widget_allowed(event: &str) -> bool {
+        Self::exists(event)
+            && !event.starts_with("clipboard::")
+            && !event.starts_with("session::")
+            && !event.starts_with("user::")
+            && !matches!(
+                event,
+                Self::Notifications
+                    | Self::NetworkHotspotChanged
+                    | Self::UserChanged
+                    | Self::NetworkWlanScanned
+            )
+    }
+}
+
+#[cfg(test)]
+mod external_event_tests {
+    use super::SeelenEvent;
+
+    #[test]
+    fn private_events_cannot_use_the_external_or_legacy_global_path() {
+        for event in [
+            SeelenEvent::ClipboardDataChanged,
+            SeelenEvent::SeelenSessionChanged,
+            SeelenEvent::UserChanged,
+            SeelenEvent::UserFolderChanged,
+            SeelenEvent::UserAppWindowsChanged,
+            SeelenEvent::UserAppWindowsPreviewsChanged,
+            SeelenEvent::Notifications,
+            SeelenEvent::NetworkHotspotChanged,
+            SeelenEvent::NetworkWlanScanned,
+            "unknown-event",
+        ] {
+            assert!(!SeelenEvent::external_widget_allowed(event), "{event}");
+        }
+        for event in [
+            SeelenEvent::NotificationsModeChanged,
+            SeelenEvent::PowerMode,
+            SeelenEvent::BatteriesStatus,
+            SeelenEvent::SystemCoresChanged,
+            SeelenEvent::SystemMemoryChanged,
+            SeelenEvent::SystemMonitorsChanged,
+            SeelenEvent::StateSettingsChanged,
+        ] {
+            assert!(SeelenEvent::external_widget_allowed(event), "{event}");
+        }
+    }
+}
+
 /// Credentials of a webview to connect to the global events websocket.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(

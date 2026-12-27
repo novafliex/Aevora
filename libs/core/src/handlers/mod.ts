@@ -41,7 +41,7 @@ export type AllSeelenEventPayloads = UnionToIntersection<SeelenEventPayload>;
 
 /**
  * Subscribes to a global event through the events websocket.
- * Resolves once the subscription is active, so events emitted after it are not missed.
+ * Resolves once acknowledged (or the channel reconnects); rejects a denied subscription.
  */
 export function subscribe<T extends SeelenEvent>(
   event: T,

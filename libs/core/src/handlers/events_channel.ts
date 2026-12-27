@@ -12,12 +12,16 @@ const GLOBAL_KEY = Symbol.for("@seelen-ui/lib/events-channel");
 type Listener = EventCallback<unknown>;
 
 type ClientMessage = { type: "subscribe"; event: string } | { type: "unsubscribe"; event: string };
-type ServerMessage = { type: "ack"; event: string } | { type: "event"; event: string; payload: unknown };
+type ServerMessage =
+  | { type: "ack"; event: string }
+  | { type: "denied"; event: string }
+  | { type: "event"; event: string; payload: unknown };
 
 interface Subscription {
   /** resolves once the server acknowledged the subscription (or the connection failed) */
   ready: Promise<void>;
   resolve: () => void;
+  reject: (reason: Error) => void;
 }
 
 /**
@@ -138,6 +142,14 @@ class EventsChannel {
       this.#pendingAcks.get(message.event)?.shift()?.();
       return;
     }
+    if (message.type === "denied") {
+      const subscription = this.#subscriptions.get(message.event);
+      this.#pendingAcks.delete(message.event);
+      this.#subscriptions.delete(message.event);
+      this.#listeners.delete(message.event);
+      subscription?.reject(new Error(`Event subscription denied: ${message.event}`));
+      return;
+    }
 
     const listeners = this.#listeners.get(message.event);
     if (!listeners) {
@@ -180,8 +192,12 @@ class EventsChannel {
 
 function createSubscription(): Subscription {
   let resolve!: () => void;
-  const ready = new Promise<void>((r) => (resolve = r));
-  return { ready, resolve };
+  let reject!: (reason: Error) => void;
+  const ready = new Promise<void>((r, j) => {
+    resolve = r;
+    reject = j;
+  });
+  return { ready, resolve, reject };
 }
 
 export function getEventsChannel(): EventsChannel {
