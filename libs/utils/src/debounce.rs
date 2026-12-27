@@ -238,4 +238,23 @@ mod tests {
         assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), 2);
         assert!(rx.recv_timeout(Duration::from_secs(2)).is_err());
     }
+    #[test]
+    fn a_panicking_callback_does_not_disable_subsequent_work() {
+        let (tx, rx) = mpsc::channel();
+        let debouncer = debounce(
+            move |value| {
+                tx.send(value).unwrap();
+                if value == 1 {
+                    panic!("synthetic callback failure");
+                }
+            },
+            Duration::from_secs(1),
+        );
+        debouncer.call(1);
+        debouncer.terminate();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), 1);
+        debouncer.call(2);
+        debouncer.terminate();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), 2);
+    }
 }
