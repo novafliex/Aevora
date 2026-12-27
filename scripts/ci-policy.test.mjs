@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { test } from "node:test";
+import yaml from "js-yaml";
+
+const workflows = readdirSync(new URL("../.github/workflows/", import.meta.url))
+  .filter((name) => /\.ya?ml$/.test(name));
+const readYaml = (path) => yaml.load(readFileSync(new URL(path, import.meta.url), "utf8"));
+
+test("every workflow has read-only permissions and checkout disables persisted credentials", () => {
+  for (const file of workflows) {
+    const workflow = readYaml("../.github/workflows/" + file);
+    assert.deepEqual(workflow.permissions, { contents: "read" }, file);
+    for (const job of Object.values(workflow.jobs)) {
+      if (job.permissions) assert.deepEqual(job.permissions, { contents: "read" }, file);
+      for (const step of job.steps ?? []) {
+        if (step.uses?.startsWith("actions/checkout@")) {
+          assert.equal(step.with?.["persist-credentials"], false, file);
+        }
+      }
+    }
+  }
+});
+
+test("external workflow and local composite actions use immutable commit pins", () => {
+  const allSteps = [...workflows.flatMap((file) =>
+    Object.values(readYaml("../.github/workflows/" + file).jobs).flatMap((job) => job.steps ?? [])
+  ), ...readYaml("../.github/actions/setup/action.yml").runs.steps];
+  for (const step of allSteps) {
+    if (!step.uses || step.uses.startsWith("./")) continue;
+    assert.match(step.uses, /^[^@]+@[0-9a-f]{40}$/, "Unpinned action: " + step.uses);
+  }
+});
+
+test("CI builds the UI and verifies optional bundles; toolchain-aware cache excludes executables", () => {
+  const ci = readYaml("../.github/workflows/ci.yml");
+  const steps = ci.jobs.frontend.steps;
+  assert.ok(steps.some((step) => step.run?.includes("npm run build:ui")));
+  assert.ok(steps.some((step) => step.run?.includes("git diff --exit-code -- src/static/widgets/aevora-")));
+  const setup = readYaml("../.github/actions/setup/action.yml").runs.steps;
+  const cache = setup.find((step) => step.uses?.startsWith("actions/cache@"));
+  assert.ok(cache);
+  assert.ok(!cache.with.path.includes("~/.cargo/bin"));
+  assert.match(cache.with.key, /rust-toolchain\.toml/);
+  assert.match(cache.with.key, /Cargo\.lock/);
+  assert.match(cache.with["restore-keys"], /rust-toolchain\.toml/);
+});

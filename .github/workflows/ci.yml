@@ -8,17 +8,38 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
 
       - run: npm ci
       - run: npx oxlint
       - run: npm run type-check
       - run: npm test
+      - run: node --test scripts/ci-policy.test.mjs
+      - run: npm run build:ui -- --production
+      - run: node build-custom.mjs
+      - name: Verify committed optional widget bundles match their sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          for widget in notes calendar todo performance focus; do
+            node "fliex/desktop-widget-source/$widget/build.mjs"
+          done
+          git diff --exit-code -- src/static/widgets/aevora-*
 
   migration-and-licenses:
     runs-on: windows-2025
@@ -30,15 +51,18 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - run: node --test scripts/migrate-profile.test.mjs scripts/license-bundle.test.mjs
+      - run: node --test scripts/migrate-profile.test.mjs scripts/license-bundle.test.mjs scripts/verify-release.test.mjs
       - name: Verify process sampler with synthetic snapshots
         shell: pwsh
         run: ./fliex/sample.test.ps1
 
   rust-check:
     runs-on: windows-2025
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           node: false
@@ -52,8 +76,11 @@ jobs:
 
   rust-test:
     runs-on: windows-2025
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           node: false
