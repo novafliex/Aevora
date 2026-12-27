@@ -54,11 +54,20 @@ fn save_state() -> Result<()> {
     Ok(())
 }
 
+static SAVE_GATE: crate::utils::save_gate::SaveGate = crate::utils::save_gate::SaveGate::new();
+
+/// Flush the last requested layout on orderly exit without initializing a
+/// manager that never requested a save.
+pub(super) fn flush_save() -> Result<()> {
+    SAVE_GATE.flush_if_requested(save_state)
+}
+
 pub fn request_save() {
+    SAVE_GATE.request();
     static SAVE_DEBOUNCER: LazyLock<Debounce<()>> = LazyLock::new(|| {
         debounce(
             |_| {
-                save_state().log_error();
+                SAVE_GATE.write(save_state).log_error();
             },
             std::time::Duration::from_secs(2),
         )

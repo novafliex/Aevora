@@ -248,6 +248,8 @@ fn app_callback(handle: &tauri::AppHandle<tauri::Wry>, event: tauri::RunEvent) {
             None => api.prevent_exit(),
         },
         tauri::RunEvent::Exit => {
+            crate::virtual_desktops::flush_storage_on_exit().log_error();
+            crate::widgets::window_manager::flush_storage_on_exit().log_error();
             crate::aevora_tray::shutdown();
             crate::native_ui::shutdown();
             crate::system_modules::app_previews::clear_native_previews();
