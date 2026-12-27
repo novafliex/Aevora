@@ -8,6 +8,8 @@ use windows::Win32::{
 };
 use windows_core::{BSTR, Interface};
 
+use super::task_error::{folder_already_exists, task_missing};
+
 use crate::{error::Result, modules::startup::domain::StartupSystem};
 
 use slu_ipc::identity::{TASK_FOLDER as GROUP_FOLDER, TASK_NAME as SERVICE_TASK_NAME};
@@ -56,11 +58,30 @@ impl StartupSystem for WindowsStartup {
         Com::run_with_context(|| unsafe {
             let task_service = Self::get_task_service()?;
             // Preserve disabled logon on repair. Never inspect or delete upstream tasks.
-            let old_task = task_service
-                .GetFolder(&GROUP_FOLDER.into())
-                .and_then(|folder| folder.GetTask(&SERVICE_TASK_NAME.into()))
-                .ok();
-            let root_folder = task_service.GetFolder(&"\\".into())?;
+            // Create the independent scheduler folder explicitly on a clean
+            // install. RegisterTask is documented as registering *in* a folder.
+            let folder = match task_service.GetFolder(&GROUP_FOLDER.into()) {
+                Ok(folder) => folder,
+                Err(error) if task_missing(error.code().0) => {
+                    let root = task_service.GetFolder(&"\\".into())?;
+                    match root.CreateFolder(
+                        &GROUP_FOLDER.trim_start_matches('\\').into(),
+                        &Default::default(),
+                    ) {
+                        Ok(folder) => folder,
+                        Err(error) if folder_already_exists(error.code().0) => {
+                            task_service.GetFolder(&GROUP_FOLDER.into())?
+                        }
+                        Err(error) => return Err(error.into()),
+                    }
+                }
+                Err(error) => return Err(error.into()),
+            };
+            let old_task = match folder.GetTask(&SERVICE_TASK_NAME.into()) {
+                Ok(task) => Some(task),
+                Err(error) if task_missing(error.code().0) => None,
+                Err(error) => return Err(error.into()),
+            };
 
             let task = task_service.NewTask(0)?;
             task.Principal()?.SetRunLevel(TASK_RUNLEVEL_HIGHEST)?;
@@ -87,11 +108,7 @@ impl StartupSystem for WindowsStartup {
 
             let mut task_xml = BSTR::new();
             task.XmlText(&mut task_xml)?;
-            Self::register_task(
-                &root_folder,
-                &format!("{GROUP_FOLDER}\\{SERVICE_TASK_NAME}"),
-                &task_xml,
-            )?;
+            Self::register_task(&folder, SERVICE_TASK_NAME, &task_xml)?;
             Ok(())
         })
     }
@@ -117,11 +134,19 @@ impl StartupSystem for WindowsStartup {
     fn unregister_service(&self) -> Result<()> {
         Com::run_with_context(|| unsafe {
             let task_service = Self::get_task_service()?;
-            if let Ok(folder) = task_service.GetFolder(&GROUP_FOLDER.into()) {
-                if folder.GetTask(&SERVICE_TASK_NAME.into()).is_ok() {
-                    folder.DeleteTask(&SERVICE_TASK_NAME.into(), 0)?;
-                }
+            let folder = match task_service.GetFolder(&GROUP_FOLDER.into()) {
+                Ok(folder) => folder,
+                Err(error) if task_missing(error.code().0) => return Ok(()),
+                Err(error) => return Err(error.into()),
+            };
+            // Delete directly. Access denied/RPC failures must reach the
+            // uninstaller rather than pretending the task no longer exists.
+            match folder.DeleteTask(&SERVICE_TASK_NAME.into(), 0) {
+                Ok(()) => {}
+                Err(error) if task_missing(error.code().0) => {}
+                Err(error) => return Err(error.into()),
             }
+
             Ok(())
         })
     }
