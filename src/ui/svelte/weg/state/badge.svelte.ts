@@ -41,6 +41,15 @@ type Badge =
   | { type: "icon"; name: IconName }
   | { type: "image"; src: string };
 
+// A notification snapshot is shared by every Dock item, including split windows.
+const notificationCounts = $derived.by(() => {
+  const counts = new Map<string, number>();
+  for (const { appUmid } of notifications.value) {
+    counts.set(appUmid, (counts.get(appUmid) ?? 0) + 1);
+  }
+  return counts;
+});
+
 export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badge | null {
   const badgeValue = windows.find((w) => w.badgeValue)?.badgeValue;
   if (badgeValue) {
@@ -57,9 +66,13 @@ export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badg
     }
   }
 
-  const winWithBadge = windows
-    .toSorted((a, b) => b.badgeUpdatedAt - a.badgeUpdatedAt)
-    .find((a) => a.badgeIconPath);
+  // Keep input order when two icons have the same timestamp.
+  let winWithBadge: UserAppWindow | undefined;
+  for (const win of windows) {
+    if (win.badgeIconPath && (!winWithBadge || win.badgeUpdatedAt > winWithBadge.badgeUpdatedAt)) {
+      winWithBadge = win;
+    }
+  }
   if (winWithBadge && winWithBadge.badgeIconPath && winWithBadge.badgeUpdatedAt) {
     return {
       type: "image",
@@ -67,7 +80,7 @@ export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badg
     };
   }
 
-  const notificationsCount = notifications.value.filter((n) => n.appUmid === item.umid).length;
+  const notificationsCount = item.umid == null ? 0 : notificationCounts.get(item.umid);
   if (notificationsCount) {
     return { type: "count", count: Math.min(notificationsCount, 99) };
   }

@@ -8,46 +8,75 @@ interface JumpListApp {
   relaunch: Relaunch | null;
 }
 
-/** Jump Lists of the dock apps, by app. Loaded in background so the context menu never waits. */
-const jumpLists = new Map<string, AppJumpList>();
-const apps = new Map<string, JumpListApp>();
+interface TrackedApp {
+  app: JumpListApp;
+  users: number;
+  list?: AppJumpList;
+  pending?: Promise<void>;
+  queued?: Promise<void>;
+}
+
+const apps = new Map<string, TrackedApp>();
 
 function appOf(item: AppOrFileWegItem): JumpListApp {
   return { path: item.path || null, umid: item.umid ?? null, relaunch: item.relaunch ?? null };
 }
 
-function keyOf(app: JumpListApp): string {
-  return JSON.stringify(app);
-}
-
-async function fetchJumpList(key: string, app: JumpListApp) {
-  const list = await invoke(SeelenCommand.GetAppJumpList, app).catch(console.error);
-  if (list) {
-    jumpLists.set(key, list);
+function refresh(entry: TrackedApp): Promise<void> {
+  if (entry.pending) {
+    // A disk change during a read needs one more read, even if many events arrive.
+    entry.queued ??= entry.pending.then(() => {
+      delete entry.queued;
+      return entry.users ? refresh(entry) : undefined;
+    });
+    return entry.queued;
   }
+
+  entry.pending = invoke(SeelenCommand.GetAppJumpList, entry.app)
+    .then((list) => {
+      entry.list = list;
+    })
+    .catch(console.error)
+    .finally(() => {
+      delete entry.pending;
+    });
+  return entry.pending;
 }
 
 subscribe(SeelenEvent.JumpListsChanged, () => {
-  apps.forEach((app, key) => fetchJumpList(key, app));
+  for (const entry of apps.values()) {
+    if (entry.users) void refresh(entry);
+  }
 });
 
 export const jumpListsState = {
-  /** Starts loading the item's Jump List, once per app (later changes come from the backend). */
+  /** Split windows and drag overlays share one list. Svelte releases each user on effect cleanup. */
   load(item: AppOrFileWegItem) {
     const app = appOf(item);
-    const key = keyOf(app);
-    if (apps.has(key)) return;
-    apps.set(key, app);
-    fetchJumpList(key, app);
+    const key = JSON.stringify(app);
+    const entry: TrackedApp = apps.get(key) ?? { app, users: 0 };
+    if (!apps.has(key)) {
+      apps.set(key, entry);
+      void refresh(entry);
+    }
+    entry.users++;
+    return () => {
+      if (--entry.users) return;
+      // Let a same-flush remount reuse the list without retaining closed apps.
+      queueMicrotask(() => {
+        if (!entry.users && apps.get(key) === entry) apps.delete(key);
+      });
+    };
   },
-  /** Reads the item's Jump List again, resolving once it's up to date. */
+  /** A removed app must not reopen its menu or overwrite a later mount's list. */
   async reload(item: AppOrFileWegItem) {
-    const app = appOf(item);
-    const key = keyOf(app);
-    apps.set(key, app);
-    await fetchJumpList(key, app);
+    const key = JSON.stringify(appOf(item));
+    const entry = apps.get(key);
+    if (!entry?.users) return false;
+    await refresh(entry);
+    return entry.users > 0 && apps.get(key) === entry;
   },
   get(item: AppOrFileWegItem): AppJumpList | undefined {
-    return jumpLists.get(keyOf(appOf(item)));
+    return apps.get(JSON.stringify(appOf(item)))?.list;
   },
 };

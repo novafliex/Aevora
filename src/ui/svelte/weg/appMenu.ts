@@ -102,8 +102,9 @@ Widget.self.webview.listen(onAppMenuClick, ({ payload }) => {
 
 /** Secondary actions keep the menu open: trigger it again once its Jump List is reloaded. */
 async function refreshOpenMenu(args: MenuArgs) {
-  await jumpListsState.reload(args.item);
-  openUserApplicationContextMenu(args);
+  if (current !== args) return;
+  const active = await jumpListsState.reload(args.item);
+  if (active && current === args) openUserApplicationContextMenu(args);
 }
 
 export function openUserApplicationContextMenu(args: MenuArgs) {
