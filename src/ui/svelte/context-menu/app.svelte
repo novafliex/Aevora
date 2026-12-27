@@ -14,24 +14,32 @@
   // - left/right mouse press outside this menu's window rect (click-away),
   // - Escape pressed while the menu window does not have keyboard focus.
   $effect(() => {
-    if (!state.data) return;
+    const activeMenu = state.data;
+    if (!activeMenu) return;
     let disposed = false;
+    let polling = false;
     let wasPressed = true; // ignore the click that just opened the menu
-    let wasEsc = false;
     const openedAt = performance.now();
     const timer = window.setInterval(async () => {
-      if (disposed) return;
+      // A slow IPC round must not queue more polls or reorder button edges.
+      if (disposed || polling || state.data !== activeMenu) return;
+      polling = true;
       try {
         const [left, right, esc] = await Promise.all([
           invoke(SeelenCommand.GetKeyState, { key: "0x01" }),
           invoke(SeelenCommand.GetKeyState, { key: "0x02" }),
-          invoke(SeelenCommand.GetKeyState, { key: "0x1B" }),
+          // The capture-phase keydown handler already receives Escape while focused.
+          document.hasFocus() ? false : invoke(SeelenCommand.GetKeyState, { key: "0x1B" }),
         ]);
-        if (disposed || !state.data) return;
+        if (disposed || state.data !== activeMenu) return;
+        if (esc) {
+          state.clear();
+          return;
+        }
         const pressed = left || right;
         if (pressed && !wasPressed && performance.now() - openedAt >= 150) {
           const [x, y] = await invoke(SeelenCommand.GetMousePosition);
-          if (disposed || !state.data) return;
+          if (disposed || state.data !== activeMenu) return;
           const r = Widget.self.rect;
           const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
           if (!inside) {
@@ -40,13 +48,10 @@
           }
         }
         wasPressed = pressed;
-        if (esc && !wasEsc) {
-          state.clear();
-          return;
-        }
-        wasEsc = esc;
       } catch {
         // Ignore transient IPC failures; the menu can still be closed by its own UI.
+      } finally {
+        polling = false;
       }
     }, 50);
     return () => {
@@ -81,7 +86,9 @@
     window.addEventListener("keydown", focusNext, true);
     window.addEventListener("wheel", cancel, { passive: true });
     window.addEventListener("contextmenu", cancel, true);
-    const dismiss = listen<string>("fliex::menu-dismiss", ({ payload }) => { if (payload !== state.owner) state.clear(); });
+    const dismiss = listen<string>("fliex::menu-dismiss", ({ payload }) => {
+      if (state.data && payload !== state.owner) state.clear();
+    });
     return () => {
       window.removeEventListener("pointerdown", onPointer, true);
       window.removeEventListener("pointerup", onPointer, true);

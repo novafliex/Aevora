@@ -1,6 +1,7 @@
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
-use rustfft::{Fft, num_complex::Complex};
+use rustfft::{Fft, FftPlanner, num_complex::Complex};
+use seelen_core::system_state::AudioWaveform;
 
 use crate::error::Result;
 
@@ -38,73 +39,79 @@ pub enum WaveformEvent {
     Tick,
 }
 
-/// Re-orders the ring buffer into chronological order (oldest sample first).
-pub fn build_ordered_samples(ring: &[f32], write_pos: usize) -> Vec<f32> {
-    let len = ring.len();
-    let start = write_pos % len;
-    let mut out = Vec::with_capacity(len);
-    out.extend_from_slice(&ring[start..]);
-    out.extend_from_slice(&ring[..start]);
-    out
+/// The FFT size and sample rate are fixed for the lifetime of a capture device.
+pub struct WaveformAnalyzer {
+    fft: Arc<dyn Fft<f32>>,
+    window: Vec<f32>,
+    bins: [Range<usize>; FFT_BINS],
+    buffer: Vec<Complex<f32>>,
+    scratch: Vec<Complex<f32>>,
 }
 
-/// Applies a Hann window, runs forward FFT, and returns FFT_BINS magnitudes in dBFS.
-///
-/// Pipeline:
-///   1. Hann window: w[i] = 0.5 × (1 − cos(2π·i / (N−1)))
-///   2. rustfft forward FFT on windowed complex buffer
-///   3. Use only bins 0..N/2 (positive-frequency half; Hermitian symmetry)
-///   4. Group into FFT_BINS buckets with logarithmic frequency spacing (20 Hz → Nyquist)
-///   5. Normalize by N, convert to dBFS: 20·log10(mag), clamped at SILENCE_DBFS
-pub fn compute_frequency_bins(
-    samples: &[f32],
-    fft: &Arc<dyn Fft<f32>>,
-    sample_rate: u32,
-) -> Vec<f32> {
-    let n = samples.len();
+impl WaveformAnalyzer {
+    pub fn new(n: usize, sample_rate: u32) -> Self {
+        let fft = FftPlanner::new().plan_fft_forward(n);
+        let window = (0..n)
+            .map(|i| 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos()))
+            .collect();
 
-    let mut buf: Vec<Complex<f32>> = samples
-        .iter()
-        .enumerate()
-        .map(|(i, &s)| {
-            let w = 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos());
-            Complex::new(s * w, 0.0)
-        })
-        .collect();
+        // Preserve the logarithmic spacing from 20 Hz to Nyquist (capped at 20 kHz).
+        let half = n / 2;
+        let nyquist = sample_rate as f32 / 2.0;
+        let hz_per_fft_bin = nyquist / half as f32;
+        let log_ratio = (nyquist.min(20_000.0) / 20.0).ln();
+        let boundary = |b: usize| {
+            let t = b as f32 / FFT_BINS as f32;
+            (20.0 * (t * log_ratio).exp() / hz_per_fft_bin) as usize
+        };
+        let bins = std::array::from_fn(|b| {
+            let start = boundary(b).min(half - 1);
+            start..boundary(b + 1).clamp(start + 1, half)
+        });
 
-    fft.process(&mut buf);
+        Self {
+            scratch: vec![Complex::default(); fft.get_inplace_scratch_len()],
+            fft,
+            window,
+            bins,
+            buffer: vec![Complex::default(); n],
+        }
+    }
 
-    let half = n / 2;
-    let nyquist = sample_rate as f32 / 2.0;
-    let hz_per_fft_bin = nyquist / half as f32;
+    /// Write chronological samples and dBFS magnitudes into the reusable back buffer.
+    pub fn analyze(&mut self, ring: &[f32], write_pos: usize, output: &mut AudioWaveform) {
+        let n = ring.len();
+        debug_assert_eq!(n, self.fft.len());
+        debug_assert!(write_pos < n);
+        output.samples.clear();
+        output.samples.extend_from_slice(&ring[write_pos..]);
+        output.samples.extend_from_slice(&ring[..write_pos]);
+        output.frequencies.resize(FFT_BINS, SILENCE_DBFS);
 
-    // Logarithmic frequency axis: 20 Hz → Nyquist, matching human hearing perception.
-    let min_hz: f32 = 20.0;
-    let max_hz: f32 = nyquist.min(20_000.0);
-    let log_ratio = (max_hz / min_hz).ln();
+        // A silent packet alone is insufficient: the window may still contain older audio.
+        if output.samples.iter().all(|&s| s == 0.0) {
+            output.frequencies.fill(SILENCE_DBFS);
+            return;
+        }
 
-    (0..FFT_BINS)
-        .map(|b| {
-            let t0 = b as f32 / FFT_BINS as f32;
-            let t1 = (b + 1) as f32 / FFT_BINS as f32;
-            let f_start = min_hz * (t0 * log_ratio).exp();
-            let f_end = min_hz * (t1 * log_ratio).exp();
+        for ((slot, sample), weight) in self.buffer.iter_mut().zip(&output.samples).zip(&self.window)
+        {
+            *slot = Complex::new(sample * weight, 0.0);
+        }
+        self.fft
+            .process_with_scratch(&mut self.buffer, &mut self.scratch);
 
-            let bin_start = ((f_start / hz_per_fft_bin) as usize).min(half - 1);
-            let bin_end = ((f_end / hz_per_fft_bin) as usize).clamp(bin_start + 1, half);
-            let count = (bin_end - bin_start) as f32;
-
-            let avg_mag = buf[bin_start..bin_end]
+        for (level, range) in output.frequencies.iter_mut().zip(&self.bins) {
+            let avg_mag = self.buffer[range.clone()]
                 .iter()
                 .map(|c| c.norm() / n as f32)
                 .sum::<f32>()
-                / count;
-
-            if avg_mag > 1e-10 {
+                / range.len() as f32;
+            *level = if avg_mag > 1e-10 {
                 (20.0 * avg_mag.log10()).max(SILENCE_DBFS)
             } else {
                 SILENCE_DBFS
-            }
-        })
-        .collect()
+            };
+        }
+    }
 }

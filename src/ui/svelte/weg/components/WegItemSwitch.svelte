@@ -16,7 +16,7 @@
 
   const pluginPayload = $derived(
     item.type === "Plugin"
-      ? (plugins.value.find((p) => p.id === item.plugin)?.plugin as WegPluginPayload | undefined)
+      ? (plugins.byId.get(item.plugin)?.plugin as WegPluginPayload | undefined)
       : undefined,
   );
 </script>

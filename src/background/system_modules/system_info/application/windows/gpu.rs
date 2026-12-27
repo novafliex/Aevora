@@ -66,10 +66,11 @@ impl GpuMonitor {
 
         // instance: `pid_1234_luid_0x00000000_0x0000d1b2_phys_0_eng_0_engtype_3d`
         // the same engine is reported once per process, so we sum them by engine
-        let mut engines: HashMap<String, f64> = HashMap::new();
-        for (instance, value) in read_counter(self.engine_utilization)? {
-            if let Some(engine) = engine_key(&instance) {
-                *engines.entry(engine.to_string()).or_default() += value;
+        let utilization = read_counter(self.engine_utilization)?;
+        let mut engines: HashMap<&str, f64> = HashMap::new();
+        for (instance, value) in &utilization {
+            if let Some(engine) = engine_key(instance) {
+                *engines.entry(engine).or_default() += *value;
             }
         }
 
@@ -222,9 +223,14 @@ fn read_counter(counter: PDH_HCOUNTER) -> Result<Vec<(String, f64)>> {
                     || item.FmtValue.CStatus == PDH_CSTATUS_NEW_DATA
             })
             .filter_map(|item| {
-                let name = unsafe { item.szName.to_string() }.ok()?;
+                let mut name = unsafe { item.szName.to_string() }.ok()?;
+                if name.is_ascii() {
+                    name.make_ascii_lowercase();
+                } else {
+                    name = name.to_lowercase();
+                }
                 let value = unsafe { item.FmtValue.Anonymous.doubleValue };
-                Some((name.to_lowercase(), value))
+                Some((name, value))
             })
             .collect());
     }

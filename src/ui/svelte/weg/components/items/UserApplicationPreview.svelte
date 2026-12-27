@@ -1,7 +1,16 @@
+<script module lang="ts">
+  import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
+  import { lazyRune } from "libs/ui/svelte/utils";
+
+  // Only inline previews need snapshots here. The separate preview popup owns its own cache.
+  const previews = lazyRune(() => invoke(SeelenCommand.GetUserAppWindowsPreviews));
+  await subscribe(SeelenEvent.UserAppWindowsPreviewsChanged, previews.setByPayload);
+  await previews.init();
+</script>
+
 <script lang="ts">
-  import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { Icon, MissingIcon } from "libs/ui/svelte/components/Icon/index.ts";
-  import { previews, windowsState } from "../../state/windows.svelte.ts";
+  import { windowsState } from "../../state/windows.svelte.ts";
 
   interface Props {
     title: string;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { choosePolicy, policyMenu } from "../state/policy.svelte";
   import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
-  import type { ContextMenu, ContextMenuItem, PluginId, WidgetId } from "@seelen-ui/lib/types";
+  import type { ContextMenu, ContextMenuItem, WidgetId } from "@seelen-ui/lib/types";
   import { Alignment, FancyToolbarSide } from "@seelen-ui/lib/types";
   import { DragDropProvider, DragOverlay } from "@dnd-kit/svelte";
   import { move } from "@dnd-kit/helpers";
@@ -97,9 +97,7 @@
   function buildContextMenu(): ContextMenu {
     const language = locale.value;
 
-    function isAlreadyAdded(id: PluginId): boolean {
-      return toolbarState.items.some((item) => item === id);
-    }
+    const addedPlugins = new Set(toolbarState.items.filter((item) => typeof item === "string"));
 
     return {
       identifier,
@@ -126,7 +124,7 @@
                 label: getResourceText(plugin.metadata.displayName, language),
                 icon: plugin.icon,
                 callbackEvent: onTogglePluginEvent,
-                checked: isAlreadyAdded(plugin.id),
+                checked: addedPlugins.has(plugin.id),
               }))
               .toSorted((p1, p2) => p1.label.localeCompare(p2.label)),
           ],
@@ -191,7 +189,7 @@
     const entry = toolbarState.items.find((i) => matchIds(i, sourceId));
     if (!entry) return null;
     if (typeof entry === "string") {
-      const plugin = plugins.value.find((p) => p.id === entry);
+      const plugin = plugins.byId.get(entry);
       if (!plugin) return null;
       return { ...(plugin.plugin as any), id: entry };
     }

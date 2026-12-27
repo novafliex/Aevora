@@ -137,7 +137,7 @@ async fn handle_client_message(
 /// by the hub and sent on the next wake up (the notify permit is kept).
 async fn send_pending(ws: &mut WebSocket, connection: &Connection) -> salvo::Result<()> {
     for pending in connection.drain() {
-        ws.send(Message::text(pending.frame.to_string())).await?;
+        ws.send(Message::text(pending.into_text())).await?;
     }
     Ok(())
 }

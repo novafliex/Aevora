@@ -208,8 +208,8 @@ subscribe(SeelenEvent.PluginEnabled, (e) => {
 
 $effect.root(() => {
   $effect(() => {
-    const pluginIds = new Set(plugins.value.map((p) => p.id));
-    const isStale = (item: ToolbarItem2) => typeof item === "string" && !pluginIds.has(item);
+    const byId = plugins.byId;
+    const isStale = (item: ToolbarItem2) => typeof item === "string" && !byId.has(item);
 
     if (!_toolbarState.items.some(isStale)) return;
 
@@ -236,7 +236,7 @@ export const toolbarActions = {
     };
   },
   addItem(id: PluginId) {
-    if (!plugins.value.some((p) => p.id === id)) return;
+    if (!plugins.byId.has(id)) return;
     if (_toolbarState.items.some((item) => matchIds(item, id))) return;
     _toolbarState = {
       ..._toolbarState,

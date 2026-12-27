@@ -159,12 +159,10 @@ export class IconPackManager {
   }
 
   public getIconEntry(args: GetIconArgs): IconPackEntry | null {
-    const {
-      path,
-      umid,
-      __seen = new Set<string>(),
-    } = args as GetIconArgs & { __seen?: Set<string> };
+    return this.findIconEntry(args);
+  }
 
+  private findIconEntry({ path, umid }: GetIconArgs, seen?: Set<string>): IconPackEntry | null {
     // If neither path nor UMID is provided, return null
     if (!path && !umid) {
       return null;
@@ -174,54 +172,31 @@ export class IconPackManager {
 
     // Extract extension only when there's an actual dot after the last path separator,
     // to avoid treating directory names without dots as extensions.
-    const lastDot = lowerPath?.lastIndexOf(".");
+    const lastDot = lowerPath?.lastIndexOf(".") ?? -1;
     const lastSlash = lowerPath?.lastIndexOf("\\") ?? -1;
-    const extension = lastDot !== undefined && lastDot > lastSlash ? lowerPath!.slice(lastDot + 1) : undefined;
-
-    // Add the starting path to __seen so that direct A→B→A cycles are caught in 2 hops.
-    if (lowerPath) {
-      __seen.add(lowerPath);
-    }
+    const extension = lastDot > lastSlash ? lowerPath?.slice(lastDot + 1) : undefined;
+    // Compute once per lookup. A separator keeps "mysteam.exe" from matching "steam.exe".
+    const filename = extension === "exe" ? lowerPath?.slice(lastSlash + 1) : undefined;
+    const suffix = filename ? "\\" + filename : undefined;
 
     for (const pack of this.activeIconPacks) {
-      let entry: Extract<IconPackEntry, { type: "unique" }> | undefined;
-
-      if (umid) {
-        entry = pack.entries.find(
-          (e) => e.type === "unique" && !!e.umid && e.umid === umid,
-        ) as Extract<IconPackEntry, { type: "unique" }>;
-      }
-
+      // A UMID hit takes priority within this pack and needs no path scan.
+      let entry = umid ? pack.entries.find((e) => e.type === "unique" && e.umid === umid) : undefined;
       if (!entry && lowerPath) {
-        entry = pack.entries.find((e) => {
-          if (e.type !== "unique" || !e.path) {
-            return false;
-          }
-
-          if (e.path === lowerPath) {
-            return true;
-          }
-
-          // only search for filename in case of executable files
-          if (extension === "exe") {
-            const filename = lowerPath.split("\\").pop();
-            // Use separator-aware check to avoid partial name matches (e.g. "mysteam.exe" != "steam.exe")
-            if (filename && (e.path === filename || e.path.endsWith("\\" + filename))) {
-              return true;
-            }
-          }
-          return false;
-        }) as Extract<IconPackEntry, { type: "unique" }>;
+        entry = pack.entries.find((e) =>
+          e.type === "unique" && !!e.path &&
+          (e.path === lowerPath || e.path === filename || (suffix !== undefined && e.path.endsWith(suffix)))
+        );
       }
 
-      if (entry) {
+      if (entry?.type === "unique") {
         if (entry.redirect) {
-          // break circular references
-          if (__seen.has(entry.redirect)) {
-            return null;
-          }
-          __seen.add(entry.redirect);
-          return this.getIconEntry({ path: entry.redirect, __seen } as GetIconArgs);
+          // Ordinary lookups need no set. Track redirect paths only when following a link.
+          seen ??= new Set<string>();
+          if (lowerPath) seen.add(lowerPath);
+          if (seen.has(entry.redirect)) return null;
+          seen.add(entry.redirect);
+          return this.findIconEntry({ path: entry.redirect }, seen);
         }
 
         if (entry.icon) {

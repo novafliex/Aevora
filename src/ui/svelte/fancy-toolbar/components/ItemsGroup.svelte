@@ -21,7 +21,7 @@
       }
 
       const index = itemIndexById.get(entry) ?? 0;
-      const plugin = plugins.value.find((p) => p.id === entry);
+      const plugin = plugins.byId.get(entry);
       if (plugin) {
         expanded.push({
           item: { ...(plugin.plugin as ToolbarItem), id: plugin.id },

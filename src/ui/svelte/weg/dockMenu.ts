@@ -114,10 +114,11 @@ export function getSeelenWegMenu(
   _t = t;
   const { isReorderDisabled } = dockState;
   const language = locale.value;
-  const hasMedia = dockState.items.some((i) => i.type === "Media");
-
-  function isPluginAdded(id: PluginId): boolean {
-    return dockState.items.some((item) => item.type === "Plugin" && item.plugin === id);
+  let hasMedia = false;
+  const addedPlugins = new Set<PluginId>();
+  for (const item of dockState.items) {
+    if (item.type === "Media") hasMedia = true;
+    if (item.type === "Plugin") addedPlugins.add(item.plugin);
   }
 
   const pluginList = [
@@ -135,7 +136,7 @@ export function getSeelenWegMenu(
       label: getResourceText(plugin.metadata.displayName, language),
       icon: plugin.icon,
       callbackEvent: PLUGINS_SUBMENU_EVENT,
-      checked: isPluginAdded(plugin.id),
+      checked: addedPlugins.has(plugin.id),
     })),
   ].toSorted((p1, p2) => p1.label.localeCompare(p2.label)) as ContextMenuItem[];
 

@@ -19,10 +19,19 @@ pub enum ServerMessage {
 
 /// Builds the `{"type":"event","event":...,"payload":...}` frame from an already serialized payload.
 pub fn event_frame(event: &str, payload_json: &str) -> serde_json::Result<String> {
-    Ok(format!(
-        r#"{{"type":"event","event":{},"payload":{payload_json}}}"#,
-        serde_json::to_string(event)?
-    ))
+    const PREFIX: &str = r#"{"type":"event","event":"#;
+    const PAYLOAD: &str = r#","payload":"#;
+    let quoted = serde_json::to_string(event)?;
+    // Include the closing brace up front. Appending just one byte to a full
+    // preview frame can otherwise double the capacity of a multi-MiB string.
+    let len = PREFIX.len() + quoted.len() + PAYLOAD.len() + payload_json.len() + 1;
+    let mut frame = String::with_capacity(len);
+    frame.push_str(PREFIX);
+    frame.push_str(&quoted);
+    frame.push_str(PAYLOAD);
+    frame.push_str(payload_json);
+    frame.push('}');
+    Ok(frame)
 }
 
 #[cfg(test)]

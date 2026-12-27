@@ -9,7 +9,7 @@ const DEFAULT_CLOSE_ON_HIDE_DELAY_MS = 30_000;
 export class Widget_4 extends Widget_3 {
   protected _destroyOnHide = false;
   protected _closeOnHideDelayMs = DEFAULT_CLOSE_ON_HIDE_DELAY_MS;
-  private _closeTimer: number | undefined;
+  private _closeTimer: ReturnType<typeof setTimeout> | undefined;
   /**
    * Incremented on every show/hide call, so any in-flight call can detect it was superseded
    * by a newer one after each `await` and bail out.
@@ -19,7 +19,7 @@ export class Widget_4 extends Widget_3 {
 
   private cancelScheduledClose(): void {
     if (this._closeTimer !== undefined) {
-      window.clearTimeout(this._closeTimer);
+      clearTimeout(this._closeTimer);
       this._closeTimer = undefined;
     }
   }
@@ -27,7 +27,7 @@ export class Widget_4 extends Widget_3 {
   private scheduleClose(): void {
     this.cancelScheduledClose();
     const delay = Math.max(0, this._closeOnHideDelayMs);
-    this._closeTimer = window.setTimeout(async () => {
+    this._closeTimer = setTimeout(async () => {
       this._closeTimer = undefined;
       const window = getCurrentWindow();
       // safety net, never close a window that the user is looking at

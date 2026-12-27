@@ -1,6 +1,7 @@
-import { invoke, PluginList, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
+import { invoke, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
 import type { UserAppWindowColors } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
+import { plugins } from "libs/ui/svelte/utils/widgetPlugins.svelte.ts";
 
 export const currentMonitorId = Widget.getCurrent().decoded.monitorId!;
 
@@ -32,9 +33,6 @@ export const selfWinId = lazyRune(() => invoke(SeelenCommand.GetSelfWindowId));
 export const interactables = lazyRune(() => invoke(SeelenCommand.GetUserAppWindows));
 subscribe(SeelenEvent.UserAppWindowsChanged, interactables.setByPayload);
 
-export const previews = lazyRune(() => invoke(SeelenCommand.GetUserAppWindowsPreviews));
-subscribe(SeelenEvent.UserAppWindowsPreviewsChanged, previews.setByPayload);
-
 export const windowsColors = lazyRune<Record<string, UserAppWindowColors>>(
   () => invoke(SeelenCommand.GetUserAppWindowsColors),
 );
@@ -47,10 +45,7 @@ subscribe(SeelenEvent.WidgetDebugInfoChanged, widgetStatuses.setByPayload);
 
 export const wegItems = lazyRune(() => invoke(SeelenCommand.StateGetWegItems));
 
-export const plugins = lazyRune(async () => (await PluginList.getAsync()).forCurrentWidget());
-PluginList.onChange((list) => {
-  plugins.value = list.forCurrentWidget();
-});
+export { plugins };
 
 await Promise.all([
   virtualDesktops.init(),
@@ -61,7 +56,6 @@ await Promise.all([
   settings.init(),
   selfWinId.init(),
   interactables.init(),
-  previews.init(),
   windowsColors.init(),
   focused.init(),
   widgetStatuses.init(),

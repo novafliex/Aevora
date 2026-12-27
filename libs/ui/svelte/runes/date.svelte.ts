@@ -1,37 +1,35 @@
 import moment from "moment";
+import { createSubscriber } from "svelte/reactivity";
 
 const momentJsLangMap: Record<string, string> = { no: "nb" };
-
-let _date = $state(Date.now());
 
 let _dateLang = $state("en");
 let _dateFormat = $state("ddd D MMM, hh:mm A");
 
-const updatesEverySecond = $derived(_dateFormat.includes("ss"));
+function createClock(period: number) {
+  return createSubscriber((update) => {
+    // Align every tick to wall time so separate monitors do not drift apart.
+    function schedule() {
+      return setTimeout(tick, period - (Date.now() % period));
+    }
 
-$effect.root(() => {
-  let timeout: ReturnType<typeof setTimeout> | null = null;
+    function tick() {
+      update();
+      timer = schedule();
+    }
 
-  // The delay is recalculated on every tick. A fixed chained delay (`setTimeout(tick, 60000)`)
-  // keeps the lateness of each timer, so the clock slowly drifts away from the minute boundary and
-  // never recovers. Each monitor has its own webview, so each one drifts by a different amount.
-  function scheduleNextTick() {
-    const period = updatesEverySecond ? 1000 : 60000;
-    timeout = setTimeout(tick, period - (Date.now() % period));
-  }
-
-  function tick() {
-    _date = Date.now();
-    scheduleNextTick();
-  }
-
-  $effect(() => {
-    scheduleNextTick();
-
-    return () => {
-      if (timeout) clearTimeout(timeout);
-    };
+    let timer = schedule();
+    return () => clearTimeout(timer);
   });
+}
+
+const trackSecond = createClock(1000);
+const trackMinute = createClock(60000);
+
+const _date = $derived.by(() => {
+  if (_dateFormat.includes("ss")) trackSecond();
+  else trackMinute();
+  return Date.now();
 });
 
 const _formatedDate = $derived.by(() => {

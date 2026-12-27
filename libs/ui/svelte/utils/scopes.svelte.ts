@@ -2,13 +2,13 @@
 
 import { type AllSeelenCommandReturns, invoke, SeelenCommand, SeelenEvent, subscribe, Widget } from "@seelen-ui/lib";
 import { NotificationsMode } from "@seelen-ui/lib/types";
+import { createSubscriber } from "svelte/reactivity";
 import { dateState } from "../runes/date.svelte.ts";
 import { dedupeBluetoothDevices, getIconNameForBTDevice } from "./bluetoothIcons.ts";
 
 class LazyScope<C extends SeelenCommand> {
   private _ready = $state.raw(false);
   private _data = $state.raw<AllSeelenCommandReturns[C] | null>(null);
-  private _started = false;
 
   constructor(
     private command: C,
@@ -27,28 +27,38 @@ class LazyScope<C extends SeelenCommand> {
     return this._data;
   }
 
-  lazyInit(): void {
-    if (this._started) return;
-    this._started = true;
-
-    subscribe(this.event, ({ payload }) => {
+  // Share the feed across all items using this scope, including drag overlays.
+  // The reactive fields notify readers. The subscriber owns the feed's lifetime.
+  readonly lazyInit = createSubscriber(() => {
+    let active = true;
+    const subscription = subscribe(this.event, ({ payload }) => {
+      if (!active) return;
       this._data = payload as AllSeelenCommandReturns[C];
       this._ready = true;
     });
 
     invoke(this.command as any)
       .then((data) => {
-        if (!this._ready) {
+        if (active && !this._ready) {
           this._data = data as AllSeelenCommandReturns[C];
           this._ready = true;
         }
       })
       .catch((error) => {
+        if (!active) return;
         // a failed fetch must not leave the scope fetching forever, that would hide the item
         console.error(`Failed to fetch scope data for ${this.command}:`, error);
         this._ready = true;
       });
-  }
+
+    return () => {
+      active = false;
+      this._data = null;
+      this._ready = false;
+      // The last item can disappear before the server acknowledges subscribe().
+      void subscription.then((unsubscribe) => unsubscribe()).catch(console.error);
+    };
+  });
 }
 
 const _notifications = new LazyScope(SeelenCommand.GetNotifications, SeelenEvent.Notifications);
@@ -108,100 +118,53 @@ export interface ScopeMofidiers {
   userSourceName: string;
 }
 
+type ScopeStep = (data: Data, userSourceName: string) => boolean;
+
+// Preserve the existing field order even if the plugin lists its scopes in a different order.
+const scopeSteps = new Map<string, ScopeStep>([
+  ["date", dateStep],
+  ["notifications", notificationsStep],
+  ["media", mediaStep],
+  ["network", networkStep],
+  ["keyboard", keyboardStep],
+  ["user", userStep],
+  ["bluetooth", bluetoothStep],
+  ["power", powerStep],
+  ["display", displayStep],
+  ["focusedapp", focusedAppStep],
+  ["windows", windowsStep],
+  ["workspaces", workspacesStep],
+  ["disk", diskStep],
+  ["networkstatistics", networkStatisticsStep],
+  ["memory", memoryStep],
+  ["cpu", cpuStep],
+  ["gpu", gpuStep],
+  ["tray", trayStep],
+  ["trashbin", trashBinStep],
+  ["waveform", waveformStep],
+]);
+
 export function resolveScopes(scopes: string[], { userSourceName }: ScopeMofidiers): ScopesResult {
-  const scopesSet = new Set(scopes.map((s) => s.toLowerCase()));
-
-  let fetching = false;
   const data: Data = {};
-
-  if (scopesSet.has("date")) {
-    dateStep(data);
+  // Most built-in plugins need zero or one scope. Avoid building a set on every update.
+  if (scopes.length <= 1) {
+    const step = scopes[0] && scopeSteps.get(scopes[0].toLowerCase());
+    return { fetching: step ? step(data, userSourceName) : false, data };
   }
 
-  if (scopesSet.has("notifications")) {
-    fetching ||= notificationsStep(data);
+  const requested = new Set(scopes.map((s) => s.toLowerCase()));
+  let fetching = false;
+  for (const [name, step] of scopeSteps) {
+    if (!requested.has(name)) continue;
+    // Start every requested source even when an earlier one is still loading.
+    if (step(data, userSourceName)) fetching = true;
   }
-
-  if (scopesSet.has("media")) {
-    fetching ||= mediaStep(data);
-  }
-
-  if (scopesSet.has("network")) {
-    fetching ||= networkStep(data);
-  }
-
-  if (scopesSet.has("keyboard")) {
-    fetching ||= keyboardStep(data);
-  }
-
-  if (scopesSet.has("user")) {
-    fetching ||= userStep(data, userSourceName);
-  }
-
-  if (scopesSet.has("bluetooth")) {
-    fetching ||= bluetoothStep(data);
-  }
-
-  if (scopesSet.has("power")) {
-    fetching ||= powerStep(data);
-  }
-
-  if (scopesSet.has("display")) {
-    fetching ||= displayStep(data);
-  }
-
-  if (scopesSet.has("focusedapp")) {
-    fetching ||= focusedAppStep(data);
-  }
-
-  if (scopesSet.has("windows")) {
-    fetching ||= windowsStep(data);
-  }
-
-  if (scopesSet.has("workspaces")) {
-    fetching ||= workspacesStep(data);
-  }
-
-  if (scopesSet.has("disk")) {
-    fetching ||= diskStep(data);
-  }
-
-  if (scopesSet.has("networkstatistics")) {
-    fetching ||= networkStatisticsStep(data);
-  }
-
-  if (scopesSet.has("memory")) {
-    fetching ||= memoryStep(data);
-  }
-
-  if (scopesSet.has("cpu")) {
-    fetching ||= cpuStep(data);
-  }
-
-  if (scopesSet.has("gpu")) {
-    fetching ||= gpuStep(data);
-  }
-
-  if (scopesSet.has("tray")) {
-    fetching ||= trayStep(data);
-  }
-
-  if (scopesSet.has("trashbin")) {
-    fetching ||= trashBinStep(data);
-  }
-
-  if (scopesSet.has("waveform")) {
-    fetching ||= waveformStep(data);
-  }
-
-  return {
-    fetching,
-    data,
-  };
+  return { fetching, data };
 }
 
-function dateStep(data: Data): void {
+function dateStep(data: Data): boolean {
   data.date = dateState.formatedDate;
+  return false;
 }
 
 function notificationsStep(data: Data): boolean {

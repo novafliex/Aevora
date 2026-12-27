@@ -1,23 +1,29 @@
-import { untrack } from "svelte";
+import { getAbortSignal, untrack } from "svelte";
 import type { ToolbarItem } from "@seelen-ui/lib/types";
 
 export function createRemoteDataResolver(
   getRemoteData: () => ToolbarItem["remoteData"],
-): Record<string, any> {
-  let fetchedData = $state<Record<string, any>>({});
+): Record<string, unknown> {
+  const fetchedData = $state<Record<string, unknown>>({});
 
   $effect(() => {
-    const intervals: Record<string, ReturnType<typeof setInterval>> = {};
-    let mounted = true;
+    const entries = Object.entries(getRemoteData());
+    if (!entries.length) return;
 
-    async function fetchKey(key: string, rd: any) {
-      if (!mounted) return;
+    const signal = getAbortSignal();
+    const batches = new Map<number, Array<() => void>>();
+
+    async function fetchKey(key: string, rd: ToolbarItem["remoteData"][string]) {
+      if (signal.aborted) return;
       try {
-        const response = await fetch(rd.url, rd.requestInit as RequestInit);
+        const init = rd.requestInit;
+        if (init != null && typeof init !== "object") throw new TypeError("Invalid requestInit");
+        const response = await fetch(rd.url, { ...init, signal });
+        if (signal.aborted) return;
         const data = response.headers.get("Content-Type")?.includes("application/json")
           ? await response.json()
           : await response.text();
-        if (mounted) {
+        if (!signal.aborted) {
           // `set()` rejects `$state` writes made while the active reaction is a
           // derived/block/eager reaction (see `set()` in Svelte's `sources.js`),
           // and the toolbar flushes those constantly. A fetch completion is a
@@ -30,25 +36,28 @@ export function createRemoteDataResolver(
           });
         }
       } catch (err) {
-        console.error(`Error fetching ${key}:`, err);
+        if (!signal.aborted) console.error(`Error fetching ${key}:`, err);
       }
     }
 
-    for (const [key, rd] of Object.entries(getRemoteData())) {
+    // Keep each key's initial request and refresh period, sharing timers within this item.
+    for (const [key, rd] of entries) {
       if (!rd) continue;
-      fetchKey(key, rd);
-      if ((rd as any).updateIntervalSeconds) {
-        intervals[key] = setInterval(
-          () => fetchKey(key, rd),
-          (rd as any).updateIntervalSeconds * 1000,
-        );
-      }
+      const refresh = () => void fetchKey(key, rd);
+      refresh();
+      const seconds = rd.updateIntervalSeconds;
+      if (!seconds) continue;
+      const batch = batches.get(seconds);
+      if (batch) batch.push(refresh);
+      else batches.set(seconds, [refresh]);
     }
 
-    return () => {
-      mounted = false;
-      Object.values(intervals).forEach(clearInterval);
-    };
+    const timers = Array.from(batches, ([seconds, batch]) =>
+      setInterval(() => {
+        for (const refresh of batch) refresh();
+      }, seconds * 1000)
+    );
+    return () => timers.forEach(clearInterval);
   });
 
   return fetchedData;

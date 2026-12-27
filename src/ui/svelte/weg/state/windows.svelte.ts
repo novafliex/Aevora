@@ -8,7 +8,6 @@ import { isWindowOfItem } from "../appManagement/appIdentity.ts";
 import {
   focused,
   interactables,
-  previews,
   selfWinId,
   virtualDesktops,
   widgetStatuses,
@@ -16,7 +15,7 @@ import {
 } from "./getters.svelte.ts";
 import { selectDockWindows } from "./dockWindows.ts";
 
-export { focused, interactables, previews, widgetStatuses, windowsColors };
+export { focused, interactables, widgetStatuses, windowsColors };
 
 const widget = Widget.getCurrent();
 
@@ -43,17 +42,21 @@ const _dockWindows = $derived(
   ),
 );
 
-const _topInteractableWindow = $derived(
-  interactables.value
-    .toSorted((a, b) => b.lastForegroundAt - a.lastForegroundAt)
-    .find((w) => w.monitor === widget.decoded.monitorId && !w.isIconic),
-);
+const foregroundWindows = $derived.by(() => {
+  const monitorId = widget.decoded.monitorId;
+  let top: UserAppWindow | undefined;
+  let maximized: UserAppWindow | undefined;
+  for (const win of interactables.value) {
+    if (win.isIconic || win.monitor !== monitorId) continue;
+    // Keep the first window in input order when foreground timestamps tie.
+    if (!top || win.lastForegroundAt > top.lastForegroundAt) top = win;
+    if (win.isZoomed && (!maximized || win.lastForegroundAt > maximized.lastForegroundAt)) maximized = win;
+  }
+  return { top, maximized };
+});
 
 const _currentMonitorMaximizedColors = $derived.by((): UserAppWindowColors | null => {
-  const monitorId = widget.decoded.monitorId;
-  const maximized = interactables.value
-    .toSorted((a, b) => b.lastForegroundAt - a.lastForegroundAt)
-    .find((w) => !w.isIconic && w.isZoomed && w.monitor === monitorId);
+  const { maximized } = foregroundWindows;
   if (!maximized) return null;
   return windowsColors.value[maximized.id] ?? null;
 });
@@ -85,7 +88,7 @@ class WindowsState {
   }
 
   get topInteractableWindow() {
-    return _topInteractableWindow;
+    return foregroundWindows.top;
   }
 
   get delayedFocused(): FocusedApp | null {

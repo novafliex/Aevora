@@ -235,7 +235,7 @@ export const dockStateActions = {
     };
   },
   addPlugin(plugin: PluginId) {
-    if (!plugins.value.some((p) => p.id === plugin)) return;
+    if (!plugins.byId.has(plugin)) return;
     if (_dockState.items.some((i) => i.type === "Plugin" && i.plugin === plugin)) return;
     _dockState = {
       ..._dockState,
@@ -290,16 +290,16 @@ export const dockStateActions = {
 
 $effect.root(() => {
   $effect(() => {
-    const pluginIds = new Set(plugins.value.map((p) => p.id));
+    const byId = plugins.byId;
     const hasStalePlugin = _dockState.items.some(
-      (item) => item.type === "Plugin" && !pluginIds.has(item.plugin),
+      (item) => item.type === "Plugin" && !byId.has(item.plugin),
     );
     if (!hasStalePlugin) return;
 
     _dockState = {
       ..._dockState,
       items: _dockState.items.filter(
-        (item) => !(item.type === "Plugin" && !pluginIds.has(item.plugin)),
+        (item) => !(item.type === "Plugin" && !byId.has(item.plugin)),
       ),
     };
   });

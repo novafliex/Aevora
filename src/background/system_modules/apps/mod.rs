@@ -40,7 +40,7 @@ fn get_manager() -> &'static UserAppsManager {
             PreviewsEvent::Captured { .. } | PreviewsEvent::Cleaned { .. } => {
                 emit_to_webviews(
                     SeelenEvent::UserAppWindowsPreviewsChanged,
-                    AppPreviewsManager::instance().previews(),
+                    AppPreviewsManager::instance().shared_previews(),
                 );
             }
             PreviewsEvent::ColorsUpdated { .. } => {

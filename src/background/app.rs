@@ -31,12 +31,20 @@ pub fn emit_to_webviews<S>(event: &str, payload: S)
 where
     S: serde::Serialize,
 {
+    emit_to_webviews_with_json(event, || serde_json::to_string(&payload));
+}
+
+/// Defer JSON encoding until we know the session can receive the event.
+pub(crate) fn emit_to_webviews_with_json(
+    event: &str,
+    encode: impl FnOnce() -> serde_json::Result<String>,
+) {
     if !crate::platform::session::is_interactive() {
         return;
     }
 
     // serialized once and shared by both transports
-    let payload = match serde_json::to_string(&payload) {
+    let payload = match encode() {
         Ok(payload) => payload,
         Err(err) => {
             log::error!("Failed to serialize event {event}: {err}");

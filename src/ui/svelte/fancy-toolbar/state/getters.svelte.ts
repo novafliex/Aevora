@@ -1,6 +1,7 @@
-﻿import { invoke, PluginList, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
+﻿import { invoke, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
 import type { UserAppWindowColors } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
+import { plugins } from "libs/ui/svelte/utils/widgetPlugins.svelte.ts";
 
 export const currentMonitorId = Widget.getCurrent().decoded.monitorId!;
 
@@ -39,10 +40,7 @@ subscribe(SeelenEvent.WidgetDebugInfoChanged, widgetStatuses.setByPayload);
 
 export const toolbarItems = lazyRune(() => invoke(SeelenCommand.StateGetToolbarItems));
 
-export const plugins = lazyRune(async () => (await PluginList.getAsync()).forCurrentWidget());
-PluginList.onChange((list) => {
-  plugins.value = list.forCurrentWidget();
-});
+export { plugins };
 
 await Promise.all([
   virtualDesktop.init(),

@@ -3,7 +3,10 @@ mod windows;
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::OnceLock,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -11,11 +14,10 @@ use seelen_core::system_state::{
     LiveWindowPreviewState, UserAppWindowColors, UserAppWindowPreview, WindowHandle,
     WindowIdentity, WindowPreviewTarget,
 };
-use slu_utils::{Debounce, debounce};
 
 use crate::{
     error::{Result, ResultLogExt},
-    event_manager,
+    event_manager, get_tokio_handle,
     system_modules::apps::{UserAppWinEvent, UserAppsManager},
     utils::lock_free::{SyncHashMap, TracedMutex},
 };
@@ -28,7 +30,7 @@ use super::domain::{
 #[cfg(windows)]
 type Platform = windows::WindowsAppPreviews;
 
-/// Captures of the same window are debounced by this interval.
+/// Let the content settle before taking a background snapshot.
 const CAPTURE_DEBOUNCE: Duration = Duration::from_millis(350);
 const BACKGROUND_CAPTURE_INTERVAL: Duration = Duration::from_secs(15);
 /// A restored window takes a moment to draw its content.
@@ -43,8 +45,8 @@ pub struct AppPreviewsManager {
     platform: Platform,
     previews: SyncHashMap<WindowHandle, PreviewEntry>,
     /// One-by-one capture queue, processed by a dedicated thread.
-    capture_tx: crossbeam_channel::Sender<WindowHandle>,
-    pending: TracedMutex<HashSet<WindowHandle>>,
+    capture_tx: crossbeam_channel::Sender<CaptureKey>,
+    pending: TracedMutex<HashSet<CaptureKey>>,
 }
 
 event_manager!(AppPreviewsManager, PreviewsEvent);
@@ -64,16 +66,16 @@ impl AppPreviewsManager {
     }
 
     fn create() -> Self {
-        let (capture_tx, capture_rx) = crossbeam_channel::unbounded::<WindowHandle>();
+        let (capture_tx, capture_rx) = crossbeam_channel::unbounded::<CaptureKey>();
         std::thread::Builder::new()
             .name("win-capture-queue".into())
             .spawn(move || {
-                for hwnd in capture_rx {
+                for key in capture_rx {
                     let manager = Self::instance();
                     if crate::platform::session::is_interactive() {
-                        manager.capture(hwnd).log_error();
+                        manager.capture(key).log_error();
                     }
-                    manager.pending.lock().remove(&hwnd);
+                    manager.pending.lock().remove(&key);
                 }
             })
             .log_error();
@@ -108,85 +110,102 @@ impl AppPreviewsManager {
         self.platform.init(|event| {
             let manager = Self::instance();
             match event {
-                PreviewsSysEvent::WindowChanged { hwnd } => manager.request_capture(hwnd),
+                PreviewsSysEvent::WindowChanged { hwnd } => {
+                    if let Some(key) = manager.background_candidate(hwnd) {
+                        manager.request_capture(key);
+                    }
+                }
                 PreviewsSysEvent::WindowRestored { hwnd } => {
-                    std::thread::spawn(move || {
-                        std::thread::sleep(RESTORED_CAPTURE_DELAY);
-                        // The window may have been re-minimized/hidden during the delay.
-                        if crate::platform::window::Window::from(hwnd).is_visible() {
-                            Self::instance().request_capture(hwnd);
-                        }
-                    });
+                    if let Some(key) = manager.previews.get(&hwnd, |entry| entry.key) {
+                        get_tokio_handle().spawn(async move {
+                            tokio::time::sleep(RESTORED_CAPTURE_DELAY).await;
+                            manager.request_capture(key);
+                        });
+                    }
                 }
             }
         })
     }
 
     fn register_window(&self, hwnd: WindowHandle) {
-        let capture = debounce(
-            move |_| {
-                Self::instance().queue_capture(hwnd);
-            },
-            CAPTURE_DEBOUNCE,
-        );
+        static NEXT_REGISTRATION: AtomicU64 = AtomicU64::new(0);
+        let key = CaptureKey {
+            hwnd,
+            registration: NEXT_REGISTRATION.fetch_add(1, Ordering::Relaxed),
+        };
         self.previews.upsert(
             hwnd,
             PreviewEntry {
+                key,
                 preview: None,
                 colors: None,
-                capture,
                 requested: None,
                 last_background_capture: None,
             },
         );
-        self.request_capture(hwnd);
+        self.request_capture(key);
     }
 
-    /// Only the registered (interactable) windows are captured.
-    fn request_capture(&self, hwnd: WindowHandle) {
-        // Never force an application to paint for a hidden/minimized window. Snapshot
-        // previews are consumed by the visible rail/preview only; a restored window is
-        // requested again by PreviewsSysEvent::WindowRestored.
-        let window = crate::platform::window::Window::from(hwnd);
-        if !window.is_visible() {
+    // Avoid an OS visibility query for every placement event during a drag.
+    fn background_candidate(&self, hwnd: WindowHandle) -> Option<CaptureKey> {
+        self.previews
+            .get(&hwnd, |entry| entry.can_capture().then_some(entry.key))
+            .flatten()
+    }
+
+    fn request_capture(&self, key: CaptureKey) {
+        // Recheck visibility after a restore, outside the cache lock.
+        if !crate::platform::window::Window::from(key.hwnd).is_visible() {
             return;
         }
-        self.previews.get(&hwnd, |entry| {
-            // PrintWindow is synchronous and may ask the application's UI thread to paint.
-            // Cap automatic calls independently from user-visible fallback requests.
-            if entry.last_background_capture.is_none_or(|last| last.elapsed() >= BACKGROUND_CAPTURE_INTERVAL) {
-                entry.last_background_capture = Some(Instant::now());
-                entry.capture.call(());
+        let scheduled = self.previews.get(&key.hwnd, |entry| {
+            if entry.key != key || !entry.can_capture() {
+                return false;
             }
+            entry.last_background_capture = Some(Instant::now());
+            true
         });
+
+        // The 15 s throttle already excludes a second request during the 350 ms
+        // settle period. Share the runtime timer instead of a thread per window.
+        if scheduled == Some(true) {
+            get_tokio_handle().spawn(async move {
+                tokio::time::sleep(CAPTURE_DEBOUNCE).await;
+                Self::instance().queue_capture(key);
+            });
+        }
     }
 
-    fn queue_capture(&self, hwnd: WindowHandle) {
-        let inserted = self.pending.lock().insert(hwnd);
-        if inserted && self.capture_tx.send(hwnd).is_err() {
-            self.pending.lock().remove(&hwnd);
+    fn queue_capture(&self, key: CaptureKey) {
+        let inserted = self.pending.lock().insert(key);
+        if inserted && self.capture_tx.send(key).is_err() {
+            self.pending.lock().remove(&key);
         }
     }
 
     /// Refresh only visible snapshot fallbacks, at most once per [`FALLBACK_REFRESH`].
     pub fn refresh_fallback(&self, hwnd: WindowHandle) {
-        let mut requested = false;
+        let mut requested = None;
         self.previews.get(&hwnd, |entry| {
             if entry
                 .requested
                 .is_none_or(|time| time.elapsed() >= FALLBACK_REFRESH)
             {
                 entry.requested = Some(Instant::now());
-                requested = true;
+                requested = Some(entry.key);
             }
         });
-        if requested {
-            self.queue_capture(hwnd);
+        if let Some(key) = requested {
+            self.queue_capture(key);
         }
     }
 
-    fn capture(&self, hwnd: WindowHandle) -> Result<()> {
+    fn capture(&self, key: CaptureKey) -> Result<()> {
         if !crate::platform::session::is_interactive() || crate::platform::session::is_locked() {
+            return Ok(());
+        }
+        let hwnd = key.hwnd;
+        if self.previews.get(&hwnd, |entry| entry.key) != Some(key) {
             return Ok(());
         }
         let Some(image) = self.platform.capture(hwnd)? else {
@@ -198,26 +217,30 @@ impl AppPreviewsManager {
 
         let hash = image_hash(&image);
 
-        let unchanged = self
+        let needs_update = self
             .previews
             .get(&hwnd, |entry| {
-                entry.preview.as_ref().is_some_and(|p| p.hash == hash)
+                entry.key == key && entry.preview.as_ref().is_none_or(|p| p.hash != hash)
             })
             .unwrap_or(false);
 
-        if unchanged {
+        if !needs_update {
             return Ok(());
         }
         let colors = sample_edge_colors(&image);
-        {
-            let preview = encode_preview(image, hash)?;
-            self.previews
-                .get(&hwnd, |entry| entry.preview = Some(preview));
-            Self::send(PreviewsEvent::Captured { hwnd });
+        let preview = Arc::new(encode_preview(image, hash)?);
+        let updated = self.previews.get(&hwnd, |entry| {
+            if entry.key != key {
+                return false;
+            }
+            entry.preview = Some(preview);
+            entry.colors = Some(colors);
+            true
+        });
+        if updated != Some(true) {
+            return Ok(());
         }
-
-        self.previews
-            .get(&hwnd, |entry| entry.colors = Some(colors));
+        Self::send(PreviewsEvent::Captured { hwnd });
         Self::send(PreviewsEvent::ColorsUpdated { hwnd });
         Ok(())
     }
@@ -240,11 +263,20 @@ impl AppPreviewsManager {
     }
 
     pub fn previews(&self) -> HashMap<WindowIdentity, UserAppWindowPreview> {
+        // The command returns owned values. Copy their data only after releasing the cache lock.
+        self.shared_previews()
+            .into_iter()
+            .map(|(id, preview)| (id, Arc::unwrap_or_clone(preview)))
+            .collect()
+    }
+
+    /// Event serialization only needs a stable snapshot, not a copy of every base64 image.
+    pub fn shared_previews(&self) -> HashMap<WindowIdentity, Arc<UserAppWindowPreview>> {
         let identities = interactable_identities();
-        let mut map = HashMap::new();
+        let mut map = HashMap::with_capacity(identities.len());
         self.previews.for_each(|(k, v)| {
             if let (Some(id), Some(preview)) = (identities.get(k), &v.preview) {
-                map.insert(*id, preview.clone());
+                map.insert(*id, Arc::clone(preview));
             }
         });
         map
@@ -262,12 +294,26 @@ impl AppPreviewsManager {
     }
 }
 
+/// A handle can be reused while an earlier timer or capture is still in flight.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct CaptureKey {
+    hwnd: WindowHandle,
+    registration: u64,
+}
+
 struct PreviewEntry {
-    preview: Option<UserAppWindowPreview>,
+    key: CaptureKey,
+    preview: Option<Arc<UserAppWindowPreview>>,
     colors: Option<UserAppWindowColors>,
-    capture: Debounce<()>,
     requested: Option<Instant>,
     last_background_capture: Option<Instant>,
+}
+
+impl PreviewEntry {
+    fn can_capture(&self) -> bool {
+        self.last_background_capture
+            .is_none_or(|last| last.elapsed() >= BACKGROUND_CAPTURE_INTERVAL)
+    }
 }
 
 /// Identities of the tracked app windows by handle, taken while they were alive: a preview can

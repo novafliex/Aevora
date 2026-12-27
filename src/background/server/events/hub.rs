@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     sync::{
         Arc, LazyLock,
         atomic::{AtomicBool, Ordering},
@@ -22,21 +22,19 @@ pub static EVENTS_HUB: LazyLock<EventsHub> = LazyLock::new(EventsHub::default);
 
 /// Routes global events to the websocket connections subscribed to them.
 ///
-/// Lock order: `connections` > `Connection::subscriptions` > `listeners` | `Connection::pending`.
+/// Lock order: `connections` > `listeners` > `Connection::pending`.
 #[derive(Default)]
 pub struct EventsHub {
-    /// event -> number of connections subscribed to it
-    listeners: RwLock<HashMap<String, usize>>,
+    /// Index by event so a publication never locks unrelated webviews.
+    /// An event is removed with its last subscriber.
+    listeners: RwLock<HashMap<String, Vec<Arc<Connection>>>>,
     /// webview raw label -> its active connection
     connections: RwLock<HashMap<String, Arc<Connection>>>,
 }
 
 impl EventsHub {
     pub fn has_listeners(&self, event: &str) -> bool {
-        self.listeners
-            .read()
-            .get(event)
-            .is_some_and(|count| *count > 0)
+        self.listeners.read().contains_key(event)
     }
 
     /// Hands the already serialized payload to every subscribed connection.
@@ -46,7 +44,7 @@ impl EventsHub {
         }
 
         let frame = match event_frame(event, payload_json) {
-            Ok(frame) => Arc::<str>::from(frame),
+            Ok(frame) => Arc::new(frame),
             Err(err) => {
                 log::error!("Failed to serialize event {event}: {err}");
                 return;
@@ -54,8 +52,11 @@ impl EventsHub {
         };
 
         let coalesce = !SeelenEvent::is_queued(event);
-        for connection in self.connections.read().values() {
-            connection.push(event, &frame, coalesce);
+        // Recheck after framing without holding the routing lock during serialization.
+        if let Some(subscribers) = self.listeners.read().get(event) {
+            for connection in subscribers {
+                connection.push(event, &frame, coalesce);
+            }
         }
     }
 
@@ -63,14 +64,9 @@ impl EventsHub {
     /// (e.g. the webview was reloaded before the old socket was dropped).
     pub fn connect(&self, label: &str) -> Arc<Connection> {
         let connection = Arc::new(Connection::default());
-        let previous = self
-            .connections
-            .write()
-            .insert(label.to_owned(), connection.clone());
-
-        if let Some(previous) = previous {
+        let mut connections = self.connections.write();
+        if let Some(previous) = connections.insert(label.to_owned(), connection.clone()) {
             self.release(&previous);
-            previous.close();
         }
         connection
     }
@@ -79,57 +75,55 @@ impl EventsHub {
         let previous = self.connections.write().remove(label);
         if let Some(connection) = previous {
             self.release(&connection);
-            connection.close();
         }
     }
 
     pub fn disconnect(&self, label: &str, connection: &Arc<Connection>) {
+        let mut connections = self.connections.write();
+        // A delayed disconnect from an old socket must not remove its replacement.
+        if connections
+            .get(label)
+            .is_some_and(|current| Arc::ptr_eq(current, connection))
         {
-            let mut connections = self.connections.write();
-            // the connection could have been already replaced by a newer one
-            if connections
-                .get(label)
-                .is_some_and(|current| Arc::ptr_eq(current, connection))
-            {
-                connections.remove(label);
-            }
+            connections.remove(label);
+            self.release(connection);
         }
-        self.release(connection);
     }
 
-    /// Returns false if the event doesn't exist.
-    pub fn subscribe(&self, connection: &Connection, event: &str) -> bool {
+    /// Reject unknown events and late messages from replaced sockets.
+    pub fn subscribe(&self, connection: &Arc<Connection>, event: &str) -> bool {
         if !SeelenEvent::exists(event) {
             return false;
         }
-        if connection.subscriptions.lock().insert(event.to_owned()) {
-            *self.listeners.write().entry(event.to_owned()).or_default() += 1;
+        let mut listeners = self.listeners.write();
+        if connection.is_closed() {
+            return false;
+        }
+        let subscribers = listeners.entry(event.to_owned()).or_default();
+        if !subscribers.iter().any(|c| Arc::ptr_eq(c, connection)) {
+            subscribers.push(Arc::clone(connection));
         }
         true
     }
 
-    pub fn unsubscribe(&self, connection: &Connection, event: &str) {
-        if connection.subscriptions.lock().remove(event) {
-            self.decrement_listeners([event]);
-        }
-    }
-
-    /// Drops all the subscriptions of the connection. Idempotent.
-    fn release(&self, connection: &Connection) {
-        let subscriptions = std::mem::take(&mut *connection.subscriptions.lock());
-        self.decrement_listeners(subscriptions.iter().map(String::as_str));
-    }
-
-    fn decrement_listeners<'a>(&self, events: impl IntoIterator<Item = &'a str>) {
+    pub fn unsubscribe(&self, connection: &Arc<Connection>, event: &str) {
         let mut listeners = self.listeners.write();
-        for event in events {
-            if let Some(count) = listeners.get_mut(event) {
-                *count = count.saturating_sub(1);
-                if *count == 0 {
-                    listeners.remove(event);
-                }
+        if let Some(subscribers) = listeners.get_mut(event) {
+            subscribers.retain(|c| !Arc::ptr_eq(c, connection));
+            if subscribers.is_empty() {
+                listeners.remove(event);
             }
         }
+    }
+
+    fn release(&self, connection: &Arc<Connection>) {
+        // Close and unlink under the same lock used by subscribe.
+        let mut listeners = self.listeners.write();
+        connection.close();
+        listeners.retain(|_, subscribers| {
+            subscribers.retain(|c| !Arc::ptr_eq(c, connection));
+            !subscribers.is_empty()
+        });
     }
 }
 
@@ -137,7 +131,6 @@ impl EventsHub {
 /// and the connection task (consumer).
 #[derive(Default)]
 pub struct Connection {
-    subscriptions: TracedMutex<HashSet<String>>,
     pending: TracedMutex<VecDeque<PendingFrame>>,
     notify: Notify,
     closed: AtomicBool,
@@ -163,11 +156,7 @@ impl Connection {
         self.notify.notify_one();
     }
 
-    fn push(&self, event: &str, frame: &Arc<str>, coalesce: bool) {
-        if !self.subscriptions.lock().contains(event) {
-            return;
-        }
-
+    fn push(&self, event: &str, frame: &Arc<String>, coalesce: bool) {
         {
             let mut pending = self.pending.lock();
             if coalesce {
@@ -190,7 +179,14 @@ impl Connection {
 
 pub struct PendingFrame {
     event: String,
-    pub frame: Arc<str>,
+    // Keep the original allocation so the last sender can take ownership of the text.
+    frame: Arc<String>,
+}
+
+impl PendingFrame {
+    pub fn into_text(self) -> String {
+        Arc::unwrap_or_clone(self.frame)
+    }
 }
 
 #[cfg(test)]
