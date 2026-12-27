@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{
     error::{AppError, Result},
+    utils::coalesced_worker::CoalescedWorker,
     widgets::{
         aevora_engine::{LayoutDocument, LayoutError, Visibility},
         aevora_engine_service::AEVORA_LAYOUTS,
@@ -102,7 +103,7 @@ pub fn reconcile_from_store() -> Result<()> {
             if !test_build() && host_enabled() {
                 // First run: adopt the classic desktop once its widgets are on screen so the
                 // native clock replaces the WebView renderer (one less renderer process).
-                std::thread::spawn(adopt_classic_layout_when_ready);
+                schedule_classic_layout_adoption();
             }
             Ok(())
         }
@@ -152,10 +153,27 @@ pub(crate) fn publish_clock_ready(ready: bool) {
 /// desktop as the initial Aevora layout so the native clock replaces the WebView renderer.
 /// Gives up silently when the desktop is not ready in time (e.g. tray-resident mode with
 /// suspended widgets): the legacy widgets keep running untouched.
+static CLASSIC_ADOPTION_WORKER: CoalescedWorker = CoalescedWorker::new(
+    "SLU - Classic layout adoption",
+    adopt_classic_layout_when_ready,
+    || log::error!("Classic layout adoption worker panicked"),
+);
+
+pub(crate) fn schedule_classic_layout_adoption() {
+    if crate::aevora_tray::is_aevora_desktop_active() && host_enabled() {
+        if let Err(error) = CLASSIC_ADOPTION_WORKER.request() {
+            log::error!("Failed to schedule classic layout adoption: {error}");
+        }
+    }
+}
+
 pub(crate) fn adopt_classic_layout_when_ready() {
     let legacy_clock = LEGACY_CLOCK_WIDGET.to_string();
     let mut ready = false;
     for _ in 0..60 {
+        if !crate::aevora_tray::is_aevora_desktop_active() {
+            return;
+        }
         if !crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) && legacy_clock_on_screen(&legacy_clock) {
             ready = true;
             break;
@@ -170,8 +188,16 @@ pub(crate) fn adopt_classic_layout_when_ready() {
         // Give the remaining desktop widgets a moment to finish mounting so the Classic capture
         // contains the complete layout, not only the clock and dock.
         std::thread::sleep(std::time::Duration::from_millis(900));
+        if !crate::aevora_tray::is_aevora_desktop_active()
+            || crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let mut layout = crate::widgets::aevora_engine_service::capture_classic()?;
         add_native_clock_to_classic(&mut layout);
+        if !crate::aevora_tray::is_aevora_desktop_active()
+            || crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let document = AEVORA_LAYOUTS
             .initialize_classic(layout)
             .map_err(|error| crate::error::AppError::from(error.to_string()))?;

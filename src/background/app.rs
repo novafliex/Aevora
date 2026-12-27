@@ -103,7 +103,7 @@ impl SeelenUI {
 
         if crate::aevora_tray::is_aevora_desktop_active() {
             if state.is_weg_enabled() {
-                SeelenWeg::hide_native_taskbar();
+                SeelenWeg::queue_native_taskbar_hide();
             }
         } else {
             // Tray-resident by default: keep the native Windows desktop untouched
@@ -153,7 +153,7 @@ impl SeelenUI {
         let restore_result = if state.is_weg_enabled()
             && crate::aevora_tray::is_aevora_desktop_active()
         {
-            SeelenWeg::hide_native_taskbar();
+            SeelenWeg::queue_native_taskbar_hide();
             Ok(())
         } else if crate::aevora_tray::is_aevora_desktop_active() {
             SeelenWeg::restore_native_taskbar()

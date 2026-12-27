@@ -15,6 +15,9 @@ static TASKBAR_CLASS: [&str; 2] = ["Shell_TrayWnd", "Shell_SecondaryTrayWnd"];
 impl SeelenWeg {
     // move this to independent function as this should work independently if dock is enabled or not
     pub fn process_raw_win_event(event: u32, origin_hwnd: HWND) -> Result<()> {
+        if !Self::should_hide_native_taskbar() {
+            return Ok(());
+        }
         let origin = Window::from(origin_hwnd);
         match event {
             EVENT_OBJECT_UNCLOAKED => {
@@ -37,7 +40,7 @@ impl SeelenWeg {
                 // taskbar up, and changing its app bar state then can crash explorer.
                 if TASKBAR_CLASS.contains(&class.as_str()) {
                     if event == EVENT_OBJECT_SHOW {
-                        Self::hide_native_taskbar();
+                        Self::queue_native_taskbar_hide();
                     }
                     return Ok(());
                 }
