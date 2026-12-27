@@ -29,6 +29,7 @@
   let playbackAnchor = $state.raw<PlaybackAnchor | null>(null);
   let wallTime = $state(Date.now());
   let seekPosition = $state<number | null>(null);
+  let seekingTrackKey: string | null = null;
   let error = $state("");
   let lyricRevision = $state(0);
   let grace: ReturnType<typeof setTimeout> | undefined;
@@ -96,10 +97,21 @@
   const title = $derived(showLyrics ? lyrics[lyricIndex]?.text || session?.title : session?.title);
   const subtitle = $derived(showLyrics ? session?.title : session?.author);
   const cover = $derived(session?.thumbnail ? convertFileSrc(session.thumbnail) : null);
-  function beginSeek(e: Event) { seekPosition = Number((e.currentTarget as HTMLInputElement).value); }
+  function beginSeek(e: Event) {
+    if (!session) return;
+    const key = trackKey(session);
+    seekingTrackKey ??= key;
+    if (seekingTrackKey === key) seekPosition = Number((e.currentTarget as HTMLInputElement).value);
+  }
+  function cancelSeek() { seekingTrackKey = null; seekPosition = null; }
   async function endSeek(e: Event) {
     const target = session;
-    if (!target || stale || !target.availableControls.seek) return;
+    const key = seekingTrackKey;
+    seekingTrackKey = null;
+    if (!target || stale || !target.availableControls.seek || (key && trackKey(target) !== key)) {
+      seekPosition = null;
+      return;
+    }
     const requested = Number((e.currentTarget as HTMLInputElement).value);
     seekPosition = requested;
     try { await invoke(SeelenCommand.MediaSeek, { id: target.umid, position: Math.round(requested * 1e6) }); } catch (e) { error = String(e); seekPosition = null; }
@@ -143,7 +155,7 @@
         <div class="music-subline"><span class="music-artist">{subtitle || session.owner.name}</span><span class="music-time">{formatTime(position)} / {formatTime(duration)}</span></div>
       </button>
     </div>
-    <input class="music-progress" type="range" aria-label="Playback position" min="0" max={duration||1} step="100" value={position} disabled={stale||!session.availableControls.seek||!duration} style:--progress={duration?(position/duration)*100+"%":"0%"} oninput={beginSeek} onchange={endSeek}/>
+    <input class="music-progress" type="range" aria-label="Playback position" min="0" max={duration||1} step="100" value={position} disabled={stale||!session.availableControls.seek||!duration} style:--progress={duration?(position/duration)*100+"%":"0%"} oninput={beginSeek} onchange={endSeek} onpointercancel={cancelSeek}/>
     <div class="music-controls" class:stale>
       {#if stale}<button disabled>◀</button><button disabled>Ⅱ</button><button disabled>▶</button>{:else}<MediaTransport {session}/>{/if}
     </div>

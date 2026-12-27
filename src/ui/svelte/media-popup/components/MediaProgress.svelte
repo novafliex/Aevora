@@ -5,8 +5,9 @@
   import type { MediaPlayer } from "@seelen-ui/lib/types";
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { nanosecondsToPlayingTime } from "libs/ui/utils";
-  import { throttle } from "lodash";
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { createControlWriter } from "libs/ui/svelte/utils/controlWriter.ts";
+  import { trackKey } from "libs/ui/music/policy";
   import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
 
   interface Props {
@@ -20,6 +21,7 @@
 
   let isSeeking = $state(false);
   let seekingPositionSeconds = $state(0);
+  let seekingTrackKey: string | null = null;
 
   let anchor = $state.raw<PlaybackAnchor | null>(null);
   let now = $state(Date.now());
@@ -50,19 +52,26 @@
     isSeeking ? seekingPositionSeconds * NS_PER_SECOND : livePosition,
   );
 
-  const onSeek = throttle((positionSeconds: number) => {
-    const position = Math.round(positionSeconds * NS_PER_SECOND);
-    invoke(SeelenCommand.MediaSeek, { id: session.umid, position }).catch(console.error);
-  }, 200);
+  const writer = createControlWriter(200, (key, positionSeconds) => {
+    const [id, track] = JSON.parse(key) as [string, string];
+    // A queued scrub must not be sent to a newly selected source or song.
+    if (trackKey(session) !== track) return Promise.resolve();
+    return invoke(SeelenCommand.MediaSeek, { id, position: Math.round(positionSeconds * NS_PER_SECOND) });
+  }, (_key, error) => console.error(error));
+  onDestroy(() => writer.flushAndDispose());
 
   function onSeekInput(e: Event & { currentTarget: HTMLInputElement }) {
+    const track = trackKey(session);
+    seekingTrackKey ??= track;
+    if (seekingTrackKey !== track) return;
     isSeeking = true;
     seekingPositionSeconds = Number(e.currentTarget.value);
-    onSeek(seekingPositionSeconds);
+    writer.set(JSON.stringify([session.umid, track]), seekingPositionSeconds);
   }
 
   function onSeekCommit() {
     isSeeking = false;
+    seekingTrackKey = null;
   }
 </script>
 
@@ -78,6 +87,8 @@
     value={Math.round(position / NS_PER_SECOND)}
     oninput={onSeekInput}
     onchange={onSeekCommit}
+    onpointercancel={onSeekCommit}
+    onblur={onSeekCommit}
   />
   <span class="media-session-time">{nanosecondsToPlayingTime(session.timeline.end)}</span>
 </div>
