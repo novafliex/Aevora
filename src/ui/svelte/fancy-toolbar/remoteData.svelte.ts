@@ -13,7 +13,7 @@ export function createRemoteDataResolver(
     untrack(() => {
       for (const key of Object.keys(fetchedData)) delete fetchedData[key];
     });
-    const releases = [];
+    const releases: Array<() => void> = [];
     for (const [key, rd] of Object.entries(config)) {
       if (!rd || !isSafeRemoteDataKey(key)) continue;
       releases.push(startRemotePolling({
