@@ -4,6 +4,7 @@
 mod cli;
 mod error;
 mod logger;
+mod logging_policy;
 mod modules;
 mod platform;
 #[cfg(windows)]
@@ -100,8 +101,13 @@ async fn main() {
 
     if let Err(err) = SluServiceLogger::init() {
         let fallback = std::env::temp_dir().join("aevora-service-logger-error.log");
-        let _ = std::fs::write(&fallback, format!("Failed to initialize logger: {err:?}"));
-        std::process::exit(1);
+        let message = format!(
+            "Failed to initialize logger: {err:?}; continuing service recovery and CLI handling"
+        );
+        let _ = std::fs::write(&fallback, &message);
+        eprintln!("{message}");
+        // A sharing violation or full disk must not prevent STOP/uninstall
+        // or native desktop recovery from running.
     }
 
     if let Err(err) = handle_console_client().await {

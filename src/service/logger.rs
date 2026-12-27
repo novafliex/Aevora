@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 #[cfg(debug_assertions)]
 use owo_colors::OwoColorize;
 
-use crate::{error::Result, platform};
+use crate::{error::Result, logging_policy::service_log_level, platform};
 
 pub struct SluServiceLogger {}
 
@@ -64,11 +64,14 @@ impl SluServiceLogger {
         std::fs::create_dir_all(&logs_folder)?;
 
         let log_path = logs_folder.join("Aevora Service.log");
+        let mut rotation_error = None;
         if log_path.exists() {
             let metadata = std::fs::metadata(&log_path)?;
             if metadata.len() > Self::MAX_LOG_SIZE {
                 let bak_path = logs_folder.join("Aevora Service.log.bak");
-                std::fs::rename(&log_path, &bak_path)?;
+                // Another service/installer command may still own the file.
+                // Keep appending if rotation cannot happen right now.
+                rotation_error = std::fs::rename(&log_path, &bak_path).err();
             }
         }
 
@@ -85,7 +88,10 @@ impl SluServiceLogger {
             .chain(fern::log_file(log_path)?);
 
         let dispatch = fern::Dispatch::new()
-            .level(log::LevelFilter::Trace)
+            .level(service_log_level(
+                std::env::var("AEVORA_SERVICE_LOG_LEVEL").ok().as_deref(),
+                cfg!(feature = "fliex-local"),
+            ))
             .chain(file_dispatch);
 
         #[cfg(debug_assertions)]
@@ -124,6 +130,9 @@ impl SluServiceLogger {
         );
 
         dispatch.apply()?;
+        if let Some(error) = rotation_error {
+            log::warn!("Could not rotate service log; appending to existing file: {error}");
+        }
         Self::register_panic_hook();
         Ok(())
     }
