@@ -125,7 +125,12 @@ impl BluetoothState {
         }
         if self
             .init_state
-            .compare_exchange(INIT_PENDING, INIT_RUNNING, Ordering::AcqRel, Ordering::Acquire)
+            .compare_exchange(
+                INIT_PENDING,
+                INIT_RUNNING,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
             .is_err()
         {
             return Ok(());
