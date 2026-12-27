@@ -7,17 +7,29 @@
     "security": {
       "assetProtocol": {
         "enable": true,
-        "scope": [
-          "$RESOURCE/static/**",
-          "$APPDATA/**",
-          "$APPCACHE/**",
-          "**/*.jpg",
-          "**/*.jpeg",
-          "**/*.png",
-          "**/*.webp",
-          "**/*.gif",
-          "**/*.bmp"
-        ]
+        "scope": {
+          "allow": [
+            "$RESOURCE/static/**",
+            "$APPDATA/**",
+            "$APPCACHE/**",
+            "**/*.jpg",
+            "**/*.jpeg",
+            "**/*.png",
+            "**/*.webp",
+            "**/*.gif",
+            "**/*.bmp"
+          ],
+          "deny": [
+            "$APPDATA/permissions.json",
+            "$APPDATA/clipboard_history.bin",
+            "$APPDATA/.backup",
+            "$APPLOCALDATA/logs/**",
+            "$APPCACHE/gpu/**",
+            "$APPCACHE/no-gpu/**",
+            "$APPCACHE/gpu-unstable/**",
+            "$APPCACHE/no-gpu-unstable/**"
+          ]
+        }
       },
       "csp": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost https://asset.localhost data: blob: https:; font-src 'self' data:; media-src 'self' asset: http://asset.localhost https://asset.localhost blob: data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost ws://127.0.0.1:* http://asset.localhost https://asset.localhost; worker-src 'self' blob:"
     },

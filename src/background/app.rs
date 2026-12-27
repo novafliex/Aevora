@@ -60,6 +60,7 @@ pub struct SeelenUI {}
 impl SeelenUI {
     /// this fn prepares the app loading assets and settings in memory parallelly
     pub async fn pre_start() -> Result<()> {
+        crate::utils::asset_scope::restrict_private_assets()?;
         Migrations::run_all()?;
 
         let webview_check = tokio::task::spawn(async {

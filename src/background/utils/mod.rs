@@ -1,3 +1,4 @@
+pub mod asset_scope;
 pub mod bond;
 pub mod constants;
 pub mod discord;
