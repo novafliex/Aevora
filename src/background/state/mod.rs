@@ -135,7 +135,9 @@ impl crate::tauri_handlers::Handlers {
     }
 
     pub fn state_add_icon_to_custom_icon_pack(_icon: IconPackEntry) -> Result<()> {
-        todo!()
+        // Keep the legacy SDK command callable, but do not panic the host for
+        // an operation which has no implementation in this version.
+        Err("Adding an icon through this legacy command is not supported".into())
     }
 
     pub fn state_get_performance_mode() -> PerformanceMode {
