@@ -4,6 +4,7 @@ pub mod aevora_engine_service;
 pub mod cli;
 pub mod loader;
 pub mod manager;
+mod permission_snapshot;
 pub mod permissions;
 pub mod popups;
 pub mod task_switcher;
