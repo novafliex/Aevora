@@ -7,7 +7,7 @@ export function networkSelectionKey(ssid: string | null | undefined): string {
 
 export function groupNetworks<T extends Pick<WlanBssEntry, "ssid" | "signal" | "known" | "connected">>(entries: readonly T[]) {
   const hidden: T[] = [];
-  const groups = new Map<string, T[]>();
+  const groups = new Map<string, [T, ...T[]]>();
   for (const entry of entries) {
     if (!entry.ssid) { hidden.push(entry); continue; }
     const group = groups.get(entry.ssid);
