@@ -5,6 +5,7 @@ pub mod cli;
 pub mod loader;
 pub mod manager;
 mod permission_snapshot;
+mod storage_limits;
 pub mod permissions;
 pub mod popups;
 pub mod task_switcher;
@@ -429,6 +430,7 @@ impl crate::tauri_handlers::Handlers {
         filename: String,
         content: String,
     ) -> Result<()> {
+        storage_limits::check_write_size(&content)?;
         let base_path = widget_data_dir(&webview)?;
         let path = resolve_safe_path(&base_path, &filename)?;
         atomic_write_file(&path, content.as_bytes())?;
@@ -438,7 +440,7 @@ impl crate::tauri_handlers::Handlers {
     pub fn read_data_file(webview: tauri::WebviewWindow, filename: String) -> Result<String> {
         let base_path = widget_data_dir(&webview)?;
         let path = resolve_safe_path(&base_path, &filename)?;
-        Ok(std::fs::read_to_string(path)?)
+        Ok(storage_limits::read_widget_data(std::fs::File::open(path)?)?)
     }
 
     pub fn read_data_file_if_exists(
@@ -446,8 +448,8 @@ impl crate::tauri_handlers::Handlers {
         filename: String,
     ) -> Result<Option<String>> {
         let path = resolve_safe_path(&widget_data_dir(&webview)?, &filename)?;
-        match std::fs::read_to_string(path) {
-            Ok(data) => Ok(Some(data)),
+        match std::fs::File::open(path) {
+            Ok(file) => Ok(Some(storage_limits::read_widget_data(file)?)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
         }
