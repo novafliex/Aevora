@@ -1,9 +1,13 @@
-﻿#[cfg(windows)]
+mod capture_ticket;
+#[cfg(windows)]
 mod windows;
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::OnceLock,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -19,6 +23,8 @@ use crate::{
     system_modules::apps::{UserAppWinEvent, UserAppsManager},
     utils::lock_free::{SyncHashMap, TracedMutex},
 };
+
+use capture_ticket::CaptureTicket;
 
 use super::domain::{
     AppPreviewsSystem, PreviewsEvent, PreviewsSysEvent, encode_preview, image_hash,
@@ -38,13 +44,16 @@ const RESTORED_CAPTURE_DELAY: Duration = Duration::from_millis(300);
 const FALLBACK_REFRESH: Duration = Duration::from_secs(1);
 
 static MANAGER: OnceLock<AppPreviewsManager> = OnceLock::new();
+static CAPTURE_GENERATION: AtomicU64 = AtomicU64::new(0);
+type Ticket = CaptureTicket<WindowIdentity>;
+const MAX_PENDING_CAPTURES: usize = 128;
 
 pub struct AppPreviewsManager {
     platform: Platform,
     previews: SyncHashMap<WindowHandle, PreviewEntry>,
     /// One-by-one capture queue, processed by a dedicated thread.
-    capture_tx: crossbeam_channel::Sender<WindowHandle>,
-    pending: TracedMutex<HashSet<WindowHandle>>,
+    capture_tx: crossbeam_channel::Sender<Ticket>,
+    pending: TracedMutex<HashSet<Ticket>>,
 }
 
 event_manager!(AppPreviewsManager, PreviewsEvent);
@@ -64,16 +73,16 @@ impl AppPreviewsManager {
     }
 
     fn create() -> Self {
-        let (capture_tx, capture_rx) = crossbeam_channel::unbounded::<WindowHandle>();
+        let (capture_tx, capture_rx) = crossbeam_channel::bounded::<Ticket>(MAX_PENDING_CAPTURES);
         std::thread::Builder::new()
             .name("win-capture-queue".into())
             .spawn(move || {
-                for hwnd in capture_rx {
+                for ticket in capture_rx {
                     let manager = Self::instance();
                     if crate::platform::session::is_interactive() {
-                        manager.capture(hwnd).log_error();
+                        manager.capture(ticket).log_error();
                     }
-                    manager.pending.lock().remove(&hwnd);
+                    manager.pending.lock().remove(&ticket);
                 }
             })
             .log_error();
@@ -123,15 +132,21 @@ impl AppPreviewsManager {
     }
 
     fn register_window(&self, hwnd: WindowHandle) {
+        let ticket = Ticket {
+            hwnd,
+            identity: crate::platform::window::Window::from(hwnd).id(),
+            generation: CAPTURE_GENERATION.fetch_add(1, Ordering::Relaxed),
+        };
         let capture = debounce(
             move |_| {
-                Self::instance().queue_capture(hwnd);
+                Self::instance().queue_capture(ticket);
             },
             CAPTURE_DEBOUNCE,
         );
         self.previews.upsert(
             hwnd,
             PreviewEntry {
+                ticket,
                 preview: None,
                 colors: None,
                 capture,
@@ -154,71 +169,108 @@ impl AppPreviewsManager {
         self.previews.get(&hwnd, |entry| {
             // PrintWindow is synchronous and may ask the application's UI thread to paint.
             // Cap automatic calls independently from user-visible fallback requests.
-            if entry.last_background_capture.is_none_or(|last| last.elapsed() >= BACKGROUND_CAPTURE_INTERVAL) {
+            if entry
+                .last_background_capture
+                .is_none_or(|last| last.elapsed() >= BACKGROUND_CAPTURE_INTERVAL)
+            {
                 entry.last_background_capture = Some(Instant::now());
                 entry.capture.call(());
             }
         });
     }
 
-    fn queue_capture(&self, hwnd: WindowHandle) {
-        let inserted = self.pending.lock().insert(hwnd);
-        if inserted && self.capture_tx.send(hwnd).is_err() {
-            self.pending.lock().remove(&hwnd);
+    fn queue_capture(&self, ticket: Ticket) {
+        if !self
+            .previews
+            .get(&ticket.hwnd, |entry| entry.ticket.matches(&ticket))
+            .unwrap_or(false)
+        {
+            return;
+        }
+        let inserted = self.pending.lock().insert(ticket);
+        if inserted && self.capture_tx.try_send(ticket).is_err() {
+            self.pending.lock().remove(&ticket);
         }
     }
 
-    /// Refresh only visible snapshot fallbacks, at most once per [`FALLBACK_REFRESH`].
-    pub fn refresh_fallback(&self, hwnd: WindowHandle) {
-        let mut requested = false;
-        self.previews.get(&hwnd, |entry| {
-            if entry
-                .requested
-                .is_none_or(|time| time.elapsed() >= FALLBACK_REFRESH)
-            {
-                entry.requested = Some(Instant::now());
-                requested = true;
-            }
-        });
-        if requested {
-            self.queue_capture(hwnd);
+    /// Refresh only visible snapshot fallbacks, at most once per FALLBACK_REFRESH.
+    pub fn refresh_fallback(&self, id: WindowIdentity) {
+        let ticket = self
+            .previews
+            .get(&id.handle, |entry| {
+                if (id.is_handle_only() || id == entry.ticket.identity)
+                    && entry
+                        .requested
+                        .is_none_or(|time| time.elapsed() >= FALLBACK_REFRESH)
+                {
+                    entry.requested = Some(Instant::now());
+                    Some(entry.ticket)
+                } else {
+                    None
+                }
+            })
+            .flatten();
+        if let Some(ticket) = ticket {
+            self.queue_capture(ticket);
         }
     }
 
-    fn capture(&self, hwnd: WindowHandle) -> Result<()> {
-        if !crate::platform::session::is_interactive() || crate::platform::session::is_locked() {
+    fn current_ticket(&self, ticket: &Ticket) -> bool {
+        self.previews
+            .get(&ticket.hwnd, |entry| entry.ticket.matches(ticket))
+            .unwrap_or(false)
+            && crate::platform::window::Window::from(ticket.hwnd).id() == ticket.identity
+    }
+
+    fn capture(&self, ticket: Ticket) -> Result<()> {
+        if !crate::platform::session::is_interactive()
+            || crate::platform::session::is_locked()
+            || !self.current_ticket(&ticket)
+        {
             return Ok(());
         }
+        let hwnd = ticket.hwnd;
         let Some(image) = self.platform.capture(hwnd)? else {
             return Ok(());
         };
+        if !self.current_ticket(&ticket) {
+            return Ok(());
+        }
         log::trace!("captured window ({hwnd:x})");
 
         let image = shrink_capture(image);
-
         let hash = image_hash(&image);
 
-        let unchanged = self
+        let unchanged_or_stale = self
             .previews
             .get(&hwnd, |entry| {
-                entry.preview.as_ref().is_some_and(|p| p.hash == hash)
+                !entry.ticket.matches(&ticket)
+                    || entry.preview.as_ref().is_some_and(|p| p.hash == hash)
             })
-            .unwrap_or(false);
-
-        if unchanged {
+            .unwrap_or(true);
+        if unchanged_or_stale {
             return Ok(());
         }
         let colors = sample_edge_colors(&image);
-        {
-            let preview = encode_preview(image, hash)?;
-            self.previews
-                .get(&hwnd, |entry| entry.preview = Some(preview));
-            Self::send(PreviewsEvent::Captured { hwnd });
+        let preview = encode_preview(image, hash)?;
+        if !self.current_ticket(&ticket) {
+            return Ok(());
         }
-
-        self.previews
-            .get(&hwnd, |entry| entry.colors = Some(colors));
-        Self::send(PreviewsEvent::ColorsUpdated { hwnd });
+        let published = self
+            .previews
+            .get(&hwnd, |entry| {
+                if !entry.ticket.matches(&ticket) {
+                    return false;
+                }
+                entry.preview = Some(preview);
+                entry.colors = Some(colors);
+                true
+            })
+            .unwrap_or(false);
+        if published {
+            Self::send(PreviewsEvent::Captured { hwnd });
+            Self::send(PreviewsEvent::ColorsUpdated { hwnd });
+        }
         Ok(())
     }
 
@@ -244,7 +296,9 @@ impl AppPreviewsManager {
         let mut map = HashMap::new();
         self.previews.for_each(|(k, v)| {
             if let (Some(id), Some(preview)) = (identities.get(k), &v.preview) {
-                map.insert(*id, preview.clone());
+                if *id == v.ticket.identity {
+                    map.insert(*id, preview.clone());
+                }
             }
         });
         map
@@ -255,7 +309,9 @@ impl AppPreviewsManager {
         let mut map = HashMap::new();
         self.previews.for_each(|(k, v)| {
             if let (Some(id), Some(colors)) = (identities.get(k), &v.colors) {
-                map.insert(*id, colors.clone());
+                if *id == v.ticket.identity {
+                    map.insert(*id, colors.clone());
+                }
             }
         });
         map
@@ -263,6 +319,7 @@ impl AppPreviewsManager {
 }
 
 struct PreviewEntry {
+    ticket: Ticket,
     preview: Option<UserAppWindowPreview>,
     colors: Option<UserAppWindowColors>,
     capture: Debounce<()>,
@@ -279,4 +336,3 @@ fn interactable_identities() -> HashMap<WindowHandle, WindowIdentity> {
         .into_iter()
         .collect()
 }
-

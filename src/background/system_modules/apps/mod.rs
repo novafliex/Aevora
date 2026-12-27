@@ -82,7 +82,7 @@ impl crate::tauri_handlers::Handlers {
         if status.visible {
             for hwnd in sources {
                 if !status.live.contains(&hwnd) {
-                    AppPreviewsManager::instance().refresh_fallback(hwnd.handle);
+                    AppPreviewsManager::instance().refresh_fallback(hwnd);
                 }
             }
         }
