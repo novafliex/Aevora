@@ -92,7 +92,7 @@ windows-collections = "0.3.2"
 windows-future = "0.3.2"
 # Only brightness and monitor IDs are queried. No WMI datetime conversion is used.
 wmi = { version = "0.18.1", default-features = false }
-windows-core = "0.62.2"
+windows-core = "0.101.0"
 winreg = "0.55.0"
 time = "0.3.55"
 scc = "3.8.4"
