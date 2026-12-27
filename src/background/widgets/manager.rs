@@ -69,14 +69,6 @@ impl WidgetManager {
         }
     }
 
-    pub fn is_ready(&self, label: &WidgetWebviewLabel) -> bool {
-        self.deployments
-            .get(&label.widget_id, |deploy| {
-                deploy.pods.any(|(key, pod)| key == label && pod.is_ready())
-            })
-            .unwrap_or(false)
-    }
-
     pub fn set_status(&self, label: &WidgetWebviewLabel, status: WidgetStatus) {
         self.deployments.get(&label.widget_id, |deploy| {
             deploy.pods.get(label, |instance| {

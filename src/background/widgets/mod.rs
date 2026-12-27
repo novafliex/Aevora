@@ -1,3 +1,4 @@
+mod action_queue;
 pub mod aevora_engine;
 #[path = "aevora_engine/service.rs"]
 pub mod aevora_engine_service;
@@ -5,9 +6,9 @@ pub mod cli;
 pub mod loader;
 pub mod manager;
 mod permission_snapshot;
-mod storage_limits;
 pub mod permissions;
 pub mod popups;
+mod storage_limits;
 pub mod task_switcher;
 pub mod toolbar;
 pub mod wallpaper_manager;
@@ -17,7 +18,7 @@ pub mod window_manager;
 
 use std::{
     path::{Path, PathBuf},
-    sync::LazyLock,
+    sync::{LazyLock, Mutex},
 };
 
 use seelen_core::{
@@ -38,15 +39,127 @@ use crate::{
     platform::{cursor, shell},
     resources::RESOURCES,
     state::FULL_STATE,
-    utils::{
-        atomic_write_file, coalesced_worker::CoalescedWorker, constants::SEELEN_COMMON,
-        lock_free::SyncHashMap,
-    },
+    utils::{atomic_write_file, coalesced_worker::CoalescedWorker, constants::SEELEN_COMMON},
     widgets::{manager::WIDGET_MANAGER, webview::WidgetWebviewLabel},
 };
 
-static PENDING_TRIGGERS: LazyLock<SyncHashMap<WidgetWebviewLabel, WidgetTriggerPayload>> =
-    LazyLock::new(SyncHashMap::new);
+use action_queue::{Action, ActionQueue, TargetState};
+
+type WidgetActions = ActionQueue<WidgetWebviewLabel, WidgetTriggerPayload>;
+static PENDING_ACTIONS: LazyLock<Mutex<WidgetActions>> =
+    LazyLock::new(|| Mutex::new(ActionQueue::new(256, 1024)));
+static ACTION_DISPATCH_WORKER: CoalescedWorker =
+    CoalescedWorker::new("SLU - Widget actions", dispatch_widget_actions, || {
+        PENDING_ACTIONS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .abandon_active();
+        log::error!("Widget action dispatcher panicked");
+    });
+
+fn pod_target(label: &WidgetWebviewLabel) -> Option<(u64, TargetState)> {
+    WIDGET_MANAGER
+        .deployments
+        .get(&label.widget_id, |deployment| {
+            deployment.pods.get(label, |pod| {
+                let state = if pod.status() == &WidgetStatus::CrashedOnCreation {
+                    TargetState::Gone
+                } else if pod.is_ready() {
+                    TargetState::Ready
+                } else {
+                    TargetState::Waiting
+                };
+                (pod.identity(), state)
+            })
+        })
+        .flatten()
+}
+
+fn target_state(label: &WidgetWebviewLabel, pod_id: u64) -> TargetState {
+    match pod_target(label) {
+        Some((id, state)) if id == pod_id => state,
+        _ => TargetState::Gone,
+    }
+}
+
+pub(super) fn schedule_widget_actions() {
+    // Pod drops can occur under the registry lock. Never block here to
+    // inspect the pending queue; if already locked, request a cleanup pass.
+    if PENDING_ACTIONS.try_lock().is_ok_and(|pending| pending.is_empty()) {
+        return;
+    }
+    if let Err(error) = ACTION_DISPATCH_WORKER.request() {
+        log::error!("Unable to schedule widget action dispatch: {error}");
+    }
+}
+
+fn schedule_action(sequence: u64) -> Result<()> {
+    if let Err(error) = ACTION_DISPATCH_WORKER.request() {
+        PENDING_ACTIONS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove_sequence(sequence);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+/// One transient dispatcher preserves the accepted order of ready actions
+/// (especially rapid task-switcher key presses). The pending lock is never
+/// held while emitting to a WebView, which may hop to the main thread.
+fn dispatch_widget_actions() {
+    loop {
+        let event = PENDING_ACTIONS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .next(target_state);
+        let Some(event) = event else {
+            return;
+        };
+        match target_state(&event.key, event.pod_id) {
+            TargetState::Ready => {
+                let active = PENDING_ACTIONS
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .is_active(&event);
+                if active {
+                    let delivery = match &event.action {
+                        Action::Trigger(payload) => get_app_handle().emit_to(
+                            &event.key.raw,
+                            SeelenEvent::WidgetTriggered,
+                            payload,
+                        ),
+                        Action::Dismiss => get_app_handle().emit_to(
+                            &event.key.raw,
+                            SeelenEvent::WidgetDismissed,
+                            (),
+                        ),
+                    };
+                    delivery.log_error();
+                }
+                PENDING_ACTIONS
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .complete(&event);
+            }
+            TargetState::Waiting => {
+                if let Err(error) = PENDING_ACTIONS
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .defer(event)
+                {
+                    log::error!("Unable to defer widget action: {error}");
+                }
+            }
+            TargetState::Gone => {
+                PENDING_ACTIONS
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .complete(&event);
+            }
+        }
+    }
+}
 
 fn trigger_widget_inner(
     mut payload: WidgetTriggerPayload,
@@ -94,10 +207,10 @@ fn trigger_widget_inner(
     // Lazy widgets can be triggered before the asynchronous reconcile pass
     // has created their static pod. Ensure the addressed pod exists before
     // enqueuing a trigger; an unavailable monitor must not leave a stale entry.
-    let available = WIDGET_MANAGER
+    let pod_id = WIDGET_MANAGER
         .deployments
         .get(&payload.id, |deployment| {
-            ensure_addressed_pod(
+            if !ensure_addressed_pod(
                 || deployment.pods.contains_key(&label),
                 || {
                     if let (WidgetInstanceMode::Multiple, Some(instance_id)) =
@@ -108,39 +221,37 @@ fn trigger_widget_inner(
                         deployment.reconcile();
                     }
                 },
-            )
-        })
-        .unwrap_or(false);
-    if !available {
-        return Err("Widget deployment or addressed instance is unavailable".into());
-    }
-
-    let should_start_webview = if WIDGET_MANAGER.is_ready(&label) {
-        get_app_handle().emit_to(&label.raw, SeelenEvent::WidgetTriggered, &payload)?;
-        false
-    } else {
-        // Re-check under the pending lock in case a flush raced us; emitting under the lock
-        // is not allowed (it hops to the main thread and can stall holding the lock).
-        let mut ready = false;
-        PENDING_TRIGGERS.with_lock(|pending| {
-            if WIDGET_MANAGER.is_ready(&label) {
-                ready = true;
-            } else {
-                log::trace!("Trigger postponed, because widget instance is not ready: {label}");
-                pending.insert(label.clone(), payload.clone());
+            ) {
+                return None;
             }
-        });
-        if ready {
-            get_app_handle().emit_to(&label.raw, SeelenEvent::WidgetTriggered, &payload)?;
-        }
-        !ready
-    };
+            deployment.pods.get(&label, |pod| pod.identity())
+        })
+        .flatten()
+        .ok_or("Widget deployment or addressed instance is unavailable")?;
 
-    if should_start_webview
-        && let Some(creation) = WIDGET_MANAGER
-            .deployments
-            .get(&label.widget_id, |c| c.start_webview(&label))
-            .flatten()
+    let (sequence, state) = {
+        let mut pending = PENDING_ACTIONS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let state = target_state(&label, pod_id);
+        let sequence = pending.trigger(label.clone(), pod_id, state, payload)?;
+        (sequence, state)
+    };
+    if state == TargetState::Ready {
+        schedule_action(sequence)?;
+    } else if let Some(creation) = WIDGET_MANAGER
+        .deployments
+        .get(&label.widget_id, |deployment| {
+            if !deployment
+                .pods
+                .get(&label, |pod| pod.identity() == pod_id)
+                .unwrap_or(false)
+            {
+                return None;
+            }
+            deployment.start_webview(&label)
+        })
+        .flatten()
     {
         creation.execute();
     }
@@ -162,13 +273,19 @@ mod trigger_availability_tests {
 
     #[test]
     fn already_registered_instance_needs_no_reconcile() {
-        assert!(ensure_addressed_pod(|| true, || panic!("existing pod must not be recreated")));
+        assert!(ensure_addressed_pod(
+            || true,
+            || panic!("existing pod must not be recreated")
+        ));
     }
 
     #[test]
     fn lazy_first_trigger_creates_missing_static_pod_before_queueing() {
         let registered = Cell::new(false);
-        assert!(ensure_addressed_pod(|| registered.get(), || registered.set(true)));
+        assert!(ensure_addressed_pod(
+            || registered.get(),
+            || registered.set(true)
+        ));
         assert!(registered.get());
     }
 
@@ -178,21 +295,10 @@ mod trigger_availability_tests {
     }
 }
 
-/// Delivers the trigger postponed for a pod that became ready without reporting its status,
-/// e.g. it reported `Ready` before its webview was attached.
-fn flush_pending_trigger(label: &WidgetWebviewLabel) {
-    let trigger = PENDING_TRIGGERS.with_lock(|pending| {
-        WIDGET_MANAGER
-            .is_ready(label)
-            .then(|| pending.remove(label))
-            .flatten()
-    });
-    if let Some(trigger) = trigger {
-        log::info!("Emitting pending trigger for {label}");
-        get_app_handle()
-            .emit_to(&label.raw, SeelenEvent::WidgetTriggered, &trigger)
-            .log_error();
-    }
+/// Schedule delivery for a pod that reported Ready before its WebView
+/// was attached. The dispatcher checks the actual pod identity and readiness.
+fn flush_pending_trigger(_label: &WidgetWebviewLabel) {
+    schedule_widget_actions();
 }
 
 /// Ensures the ids needed to address a widget instance are present, according to its instance mode.
@@ -361,17 +467,14 @@ impl crate::tauri_handlers::Handlers {
         status: WidgetStatus,
     ) -> Result<()> {
         let label = WidgetWebviewLabel::try_from_raw(webview.label())?;
-        PENDING_TRIGGERS.with_lock(|pending| -> Result<()> {
-            WIDGET_MANAGER.set_status(&label, status);
-
-            if status == WidgetStatus::Ready
-                && let Some(trigger) = pending.remove(&label)
-            {
-                log::info!("Emitting pending trigger for {label}");
-                get_app_handle().emit_to(&label.raw, SeelenEvent::WidgetTriggered, &trigger)?;
-            }
-            Ok(())
-        })
+        WIDGET_MANAGER.set_status(&label, status);
+        if matches!(
+            status,
+            WidgetStatus::Ready | WidgetStatus::CrashedOnCreation
+        ) {
+            schedule_widget_actions();
+        }
+        Ok(())
     }
 
     pub fn trigger_widget(payload: WidgetTriggerPayload) -> Result<()> {
@@ -391,13 +494,17 @@ impl crate::tauri_handlers::Handlers {
 
         let monitor_id = monitor_id.as_ref().map(|id| id.to_string());
         let label = WidgetWebviewLabel::new(&id, monitor_id.as_deref(), instance_id.as_ref());
-        PENDING_TRIGGERS.with_lock(|pending| -> Result<()> {
-            pending.remove(&label);
-            if WIDGET_MANAGER.is_ready(&label) {
-                get_app_handle().emit_to(&label.raw, SeelenEvent::WidgetDismissed, ())?;
-            }
-            Ok(())
-        })
+        let sequence = {
+            let mut pending = PENDING_ACTIONS
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let (pod_id, state) = pod_target(&label).unwrap_or((0, TargetState::Gone));
+            pending.dismiss(label, pod_id, state)?
+        };
+        if let Some(sequence) = sequence {
+            schedule_action(sequence)?;
+        }
+        Ok(())
     }
 
     pub fn trigger_context_menu(

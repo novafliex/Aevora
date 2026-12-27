@@ -205,6 +205,10 @@ impl WidgetPod {
         }
     }
 
+    pub(super) fn identity(&self) -> u64 {
+        self.id
+    }
+
     pub fn status(&self) -> &WidgetStatus {
         &self._status
     }
@@ -424,6 +428,10 @@ impl Drop for WidgetPod {
         if let Some(id) = self.memory_visibility_subscription.take() {
             HookManager::unsubscribe(&id);
         }
+        // Request stale-action cleanup without ever taking the pending lock
+        // here, because the deployment/pod registry may still be locked.
+        super::schedule_widget_actions();
+        notify_widget_statuses_change();
     }
 }
 
@@ -447,6 +455,7 @@ impl WebviewCreation {
             Err(err) => {
                 log::error!("Failed to create webview {}: {err}", self.label);
                 self.with_pod(|pod| pod.set_status(WidgetStatus::CrashedOnCreation));
+                super::schedule_widget_actions();
                 return;
             }
         };
