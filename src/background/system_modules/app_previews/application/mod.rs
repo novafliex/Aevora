@@ -216,9 +216,11 @@ impl AppPreviewsManager {
     }
 
     fn current_ticket(&self, ticket: &Ticket) -> bool {
-        self.previews
-            .get(&ticket.hwnd, |entry| entry.ticket.matches(ticket))
-            .unwrap_or(false)
+        !ticket.identity.is_handle_only()
+            && self
+                .previews
+                .get(&ticket.hwnd, |entry| entry.ticket.matches(ticket))
+                .unwrap_or(false)
             && crate::platform::window::Window::from(ticket.hwnd).id() == ticket.identity
     }
 
