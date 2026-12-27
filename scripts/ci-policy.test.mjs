@@ -54,3 +54,28 @@ test("uninstaller requires successful stop and restore before deleting the start
   const remove = uninstall.indexOf("aevora-service.exe\" uninstall");
   assert.ok(stop >= 0 && abort > stop && remove > abort);
 });
+
+test("unsigned installer artifact is manual and gated on successful smoke test and strict licenses", () => {
+  const workflow = readYaml("../.github/workflows/installer-smoke.yml");
+  assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
+  const retain = workflow.on.workflow_dispatch.inputs.retain_acceptance_artifact;
+  assert.equal(retain.type, "boolean");
+  assert.equal(retain.default, false);
+  const steps = workflow.jobs["install-uninstall"].steps;
+  const uninstall = steps.findIndex((step) => step.name === "Uninstall");
+  const strict = steps.findIndex((step) => step.run?.includes("license-bundle.mjs --strict"));
+  const manifest = steps.findIndex((step) => step.run?.includes("acceptance-manifest.json"));
+  const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
+  assert.ok(uninstall >= 0 && strict > uninstall && manifest > strict && upload > manifest);
+  for (const index of [manifest, upload]) {
+    assert.equal(steps[index].if, "${{ success() && inputs.retain_acceptance_artifact }}",
+      "must not retain artifacts without successful verification and explicit opt-in");
+  }
+  assert.match(steps[upload].with.name, /unsigned-windows-acceptance/);
+  assert.equal(steps[upload].with["if-no-files-found"], "error");
+  assert.equal(steps[upload].with["retention-days"], 7);
+  assert.match(steps[manifest].run, /Get-FileHash.*SHA256/);
+  assert.ok(steps[manifest].run.includes("GITHUB_SHA"));
+  assert.ok(steps[manifest].run.includes("interactiveAcceptance = 'not performed'"));
+  assert.ok(!steps.some((step) => /release-action|create-release/.test(step.uses ?? "")));
+});

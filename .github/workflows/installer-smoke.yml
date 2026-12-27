@@ -2,6 +2,11 @@ name: Aevora clean build and installer smoke test
 
 on:
   workflow_dispatch:
+    inputs:
+      retain_acceptance_artifact:
+        description: "Retain the checked unsigned installer as a temporary Actions artifact (not a release)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -87,3 +92,41 @@ jobs:
           }
       - name: Enforce complete dependency texts before redistribution
         run: node scripts/license-bundle.mjs --strict
+      - name: Prepare checked unsigned Windows acceptance artifact
+        if: ${{ success() && inputs.retain_acceptance_artifact }}
+        shell: pwsh
+        run: |
+          $packages = @(Get-ChildItem target/release/bundle/nsis -Filter '*.exe')
+          if ($packages.Count -ne 1) { throw 'Expected exactly one freshly built installer' }
+          $commit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $commit -ne $env:GITHUB_SHA) { throw 'Build commit differs from workflow SHA' }
+          $artifact = Join-Path $env:RUNNER_TEMP 'Aevora-acceptance-artifact'
+          New-Item -ItemType Directory -Path $artifact -ErrorAction Stop | Out-Null
+          $installer = $packages[0]
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
+          Copy-Item -LiteralPath $installer.FullName -Destination $artifact
+          if ((Get-FileHash -LiteralPath (Join-Path $artifact $installer.Name) -Algorithm SHA256).Hash -ne $hash) {
+            throw 'Installer copy hash mismatch'
+          }
+          Copy-Item -LiteralPath 'target/release/THIRD_PARTY_LICENSES.txt','target/release/license-inventory.json' -Destination $artifact
+          [pscustomobject]@{
+            commit = $commit
+            workflowRun = $env:GITHUB_RUN_ID
+            runAttempt = $env:GITHUB_RUN_ATTEMPT
+            architecture = 'x64'
+            installer = $installer.Name
+            sha256 = $hash
+            bytes = $installer.Length
+            unsigned = $true
+            smokeTest = 'install-repair-uninstall and dependency texts'
+            interactiveAcceptance = 'not performed'
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $artifact 'acceptance-manifest.json') -Encoding utf8
+      - name: Upload unsigned acceptance installer (not a release)
+        if: ${{ success() && inputs.retain_acceptance_artifact }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: aevora-unsigned-windows-acceptance-${{ github.sha }}
+          path: ${{ runner.temp }}/Aevora-acceptance-artifact
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
