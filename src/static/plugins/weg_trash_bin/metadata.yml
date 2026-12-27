@@ -9,8 +9,9 @@ plugin:
     - TrashBin
   noCanvas: true
   render: |-
-    return trashBinInfo.itemCount > 0 ? "bin::full" : "bin::empty";
+    return trashBinInfo?.itemCount > 0 ? "bin::full" : "bin::empty";
   tooltip: |-
+    if (!trashBinInfo) return t("trash_bin.label");
     return t("trash_bin.label") + "\n" + t("trash_bin.item_count", { 0: trashBinInfo.itemCount });
   onClick: |-
     invoke(SeelenCommand.OpenFile, { path: "shell:RecycleBinFolder" });

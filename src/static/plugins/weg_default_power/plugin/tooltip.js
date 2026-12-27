@@ -1,16 +1,16 @@
 if (!batteries.length) {
-  return "Plugged in";
+  return power?.acLineStatus === 1 ? t("battery.plugged") : t("battery.unavailable");
 }
 
 const batteriesText = batteries
   .map((battery, index) => {
     let content = batteries.length > 1 ? `${index + 1}. ` : "";
     content += `${Math.round(battery.percentage)}%`;
-    if (battery.state === "charging") {
-      content += " - Charging";
+    if (battery.state?.toLowerCase() === "charging") {
+      content += " · " + t("battery.charging");
     }
     if (battery.smartCharging) {
-      content += " - Smart charge";
+      content += " · " + t("battery.smart_charge");
     }
     return content;
   })

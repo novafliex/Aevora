@@ -34,15 +34,23 @@ auto-updates.
 | **Local-only build**       | The `fliex-local` release mode disables upstream telemetry, cloud backup, account login, Discord RPC, official update checks and official resource-store downloads.                                                      |
 | **Resource system**        | Widgets, themes, plugins, icon packs and wallpapers use the Seelen UI resource model (`@username/resource`). Existing compatible resources and configurations continue to work.                                          |
 
+### Plugin Manager
+
+In **Settings → Plugins**, search by name, description or ID. Place toolbar and Dock plugins on the left, in the
+center or on the right. Choose **Hidden** to remove an entry without uninstalling the plugin. Monitor and workspace
+overrides take precedence over the default window layout. A disabled host retains its settings until enabled.
+
 ### Optional Widgets
 
 | Widget          | What it does                                                               |
 | --------------- | -------------------------------------------------------------------------- |
-| **Notes**       | Quick desktop note with automatic local save.                              |
-| **Calendar**    | Month view with today highlight and month navigation.                      |
-| **Todo**        | Lightweight task list with add / toggle / delete and automatic local save. |
-| **Performance** | Real CPU and memory readouts driven by backend system events.              |
-| **Focus**       | 25-minute focus / 5-minute break timer with local session count.           |
+| **Notes**       | Title and text save automatically or immediately with Ctrl+S. |
+| **Calendar**    | Select a date to add a short entry. Clear the text to remove the marker. |
+| **Todo**        | Add, edit and check off tasks. Undo up to 20 deletions in the current session. |
+| **Performance** | CPU and memory readouts update independently with system events. |
+| **Focus**       | A 25/5 minute timer with restart recovery and a daily completion count. |
+
+Widgets save locally. Click a failed save to retry. A failed read protects the existing file from edits until it can be loaded.
 
 <p>
   <img src="docs/assets/widget-performance.png" width="300" alt="Performance Monitor widget" />

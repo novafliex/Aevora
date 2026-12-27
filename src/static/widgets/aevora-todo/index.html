@@ -1,13 +1,14 @@
 <main id="todo-root" class="todo-shell">
   <header class="todo-head">
-    <span class="todo-dot" aria-hidden="true"></span>
-    <span class="todo-title">待办清单</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l2 2 4-4 M12 6h9 M3 13l2 2 4-4 M12 13h9 M3 20h6 M12 20h9" /></svg>
+    <span class="todo-title heading">待办清单</span>
     <span id="todo-count" class="todo-count">0 项</span>
-    <span id="todo-status" class="todo-status">已保存</span>
+    <button id="todo-undo" class="todo-status status" hidden>撤销删除</button>
+    <button id="todo-status" class="todo-status status" disabled aria-live="polite">读取中…</button>
   </header>
   <div id="todo-list" class="todo-list"></div>
   <div class="todo-add">
-    <input id="todo-input" class="todo-input" maxlength="120" placeholder="添加待办，回车确认" spellcheck="false" />
+    <input id="todo-input" class="todo-input" maxlength="240" aria-label="添加待办" placeholder="添加待办，回车确认" spellcheck="false" />
     <button id="todo-add-btn" class="todo-add-btn" type="button" aria-label="添加">+</button>
   </div>
 </main>

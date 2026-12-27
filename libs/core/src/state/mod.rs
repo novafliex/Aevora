@@ -26,5 +26,5 @@ pub use workspaces::*;
 #[serde(rename_all = "camelCase")]
 pub struct SettingsBackup {
     pub data: serde_json::Value,
-    pub updated_at: chrono::DateTime<chrono::Utc>,
+    pub updated_at: jiff::Timestamp,
 }

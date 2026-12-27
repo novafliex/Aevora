@@ -1,4 +1,7 @@
 battery:
+  charging: Charging
+  full: Fully charged
+  unavailable: Battery status unavailable
   remaining: '{{0}}% Remaining'
   smart_charge: Smart Charge
 bluetooth:
@@ -50,6 +53,8 @@ placeholder:
   settings: Quick Settings
   volume: Volume
 plugged: Plugged
+display:
+  unavailable: Brightness control is unavailable on these displays
 settings:
   app_settings: App Settings
   brightness: Brightness

@@ -1,8 +1,8 @@
 <main id="notes-root" class="notes-shell">
   <header class="notes-head">
-    <span class="notes-dot" aria-hidden="true"></span>
-    <input id="note-title" class="notes-title" maxlength="80" placeholder="便签" spellcheck="false" />
-    <span id="note-status" class="notes-status">已保存</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14q2 0 2 2v9l-7 7H5q-2 0-2-2V5q0-2 2-2 M14 21v-7h7 M7 8h10 M7 12h3" /></svg>
+    <input id="note-title" class="notes-title heading" maxlength="80" placeholder="便签" aria-label="便签标题" spellcheck="false" />
+    <button id="note-status" class="notes-status status" disabled aria-live="polite">读取中…</button>
   </header>
-  <textarea id="note-body" class="notes-body" placeholder="写点什么…（自动保存）" spellcheck="false"></textarea>
+  <textarea id="note-body" class="notes-body" aria-label="便签正文" placeholder="写点什么…（自动保存）" spellcheck="false"></textarea>
 </main>

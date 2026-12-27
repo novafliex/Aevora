@@ -300,6 +300,29 @@ mod tests {
     }
 
     #[test]
+    fn sqlite_badge_row_preserves_xml_and_windows_column_types() {
+        let db = Connection::open_in_memory().unwrap();
+        let row = db
+            .query_row(
+                r#"SELECT 7 AS Id, 11 AS HandlerId, 'test.app' AS PrimaryId,
+                    'badge' AS Type, CAST('<badge value="19"/>' AS BLOB) AS Payload,
+                    'Xml' AS PayloadType, NULL AS Tag, NULL AS "Group",
+                    0 AS ExpiryTime, 134351910676138135 AS ArrivalTime, 'TRUE' AS ExpiresOnReboot"#,
+                [],
+                WpnNotification::from_row,
+            )
+            .unwrap();
+        assert_eq!(row.app_umid, "test.app");
+        assert_eq!(row.arrival_time, Some(1_790_717_467_613));
+        assert_eq!(row.expiry_time, None);
+        assert!(row.expires_on_reboot);
+        let WpnNotificationData::Badge(badge) = row.data else {
+            panic!("badge payload was not decoded");
+        };
+        assert_eq!(badge.value, BadgeValue::Count(19));
+    }
+
+    #[test]
     fn glyph_badge() {
         assert_eq!(
             badge(r#"<badge value="newMessage"/>"#).value,

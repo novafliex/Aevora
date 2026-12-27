@@ -1,3 +1,4 @@
+if (!cores.length) return [Icon({ name: "LuCpu" }), " —"];
 const totalUsage = cores.reduce((total, core) => total + core.usage, 0);
 const used = totalUsage / cores.length;
 

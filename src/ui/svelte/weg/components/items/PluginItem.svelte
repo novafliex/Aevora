@@ -48,6 +48,8 @@
   const tooltipExec = $derived(compileSandboxed(payload.tooltip));
   const badgeExec = $derived(compileSandboxed(payload.badge));
   const onClickExec = $derived(compileSandboxed(payload.onClick));
+  const wheelUp = $derived(compileSandboxed(payload.onWheelUp));
+  const wheelDown = $derived(compileSandboxed(payload.onWheelDown));
 
   const tooltipText = $derived(evalToStr(evalSanboxed(tooltipExec, scope)));
   const badgeText = $derived(evalToStr(evalSanboxed(badgeExec, scope)));
@@ -60,8 +62,21 @@
 
   function handleClick() {
     evalActionSanboxed(onClickExec, {
+      ...scope,
       trigger: (widgetId: WidgetId) => triggerWidget(widgetId, item.id),
     });
+  }
+
+  function handleWheel(event: WheelEvent) {
+    if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    const executor = event.deltaY < 0 ? wheelUp : wheelDown;
+    if (!executor) return;
+    event.stopPropagation();
+    event.preventDefault();
+    evalActionSanboxed(executor, {
+      ...scope,
+      trigger: (widgetId: WidgetId) => triggerWidget(widgetId, item.id),
+    }, true);
   }
 
   function handleContextMenu(e: MouseEvent) {
@@ -151,8 +166,14 @@
       data-tooltip-align-x={settingsState.popupAlignX}
       data-tooltip-align-y={settingsState.popupAlignY}
       onclick={handleClick}
+      onwheel={wheelUp || wheelDown ? handleWheel : undefined}
       oncontextmenu={handleContextMenu}
-      onkeypress={() => {}}
+      onkeydown={(event) => {
+        if (!event.repeat && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          handleClick();
+        }
+      }}
     >
       {#if payload.noCanvas}
         <SpecificIcon class="weg-item-icon" name={customIconKey || ""} />

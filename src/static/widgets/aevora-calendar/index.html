@@ -1,10 +1,15 @@
 <main id="calendar-root" class="cal-shell">
   <header class="cal-head">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2 M7 3v4 M17 3v4 M3 10h18 M8 15h2" /></svg>
+    <span id="cal-month" class="cal-month heading"></span>
     <button id="cal-prev" class="cal-nav" type="button" aria-label="上个月">‹</button>
-    <span id="cal-month" class="cal-month"></span>
     <button id="cal-today" class="cal-today-btn" type="button">今天</button>
     <button id="cal-next" class="cal-nav" type="button" aria-label="下个月">›</button>
   </header>
   <div id="cal-weekdays" class="cal-weekdays"></div>
   <div id="cal-grid" class="cal-grid"></div>
+  <div class="cal-entry">
+    <input id="cal-note" maxlength="240" spellcheck="false" />
+    <button id="cal-status" disabled aria-live="polite"></button>
+  </div>
 </main>

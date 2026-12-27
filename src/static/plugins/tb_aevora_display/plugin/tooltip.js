@@ -1,5 +1,5 @@
 if (!brightnessSupported) {
-  return "N/A";
+  return t("display.unavailable");
 }
 return monitorsWithBrightness
   .map((monitor) => `${monitor.name || "Display"}: ${Math.round(monitor.brightness)}%`)

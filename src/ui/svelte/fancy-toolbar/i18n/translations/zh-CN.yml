@@ -1,4 +1,7 @@
 battery:
+  charging: 充电中
+  full: 已充满
+  unavailable: 暂时无法读取电池状态
   remaining: 剩余 {{0}}%
   smart_charge: 智能充电
 bluetooth:
@@ -50,6 +53,8 @@ placeholder:
   settings: 快速设置
   volume: 音量
 plugged: 已接通电源
+display:
+  unavailable: 当前屏幕不支持亮度调节或暂时无法读取
 settings:
   app_settings: 应用设置
   brightness: 亮度

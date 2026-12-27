@@ -48,7 +48,7 @@ macro_rules! slu_events_declaration {
         }
 
         #[derive(Serialize)]
-        #[cfg_attr(feature = "gen-binds", derive(ts_rs::TS), ts(export))]
+        #[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), derive(ts_rs::TS), ts(export))]
         pub enum SeelenEventPayload {
             $(
                 #[serde(rename = $value)]
@@ -164,6 +164,9 @@ slu_events_declaration! {
     // Plugins
     @queued()
     PluginEnabled(PluginId) as "plugin::enabled",
+    // One placement edit, without broadcasting pinned files or inline toolbar scripts.
+    @queued()
+    PluginPlacementChanged((WidgetId, PluginId, Option<String>, Option<String>)) as "plugin::placement-changed",
 
     // Shortcuts
     ShortcutsPaused(bool) as "shortcuts::paused",
@@ -174,7 +177,11 @@ slu_events_declaration! {
 
 /// Credentials of a webview to connect to the global events websocket.
 #[derive(Debug, Clone, Serialize)]
-#[cfg_attr(feature = "gen-binds", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(
+    all(feature = "gen-binds", not(feature = "salvo")),
+    derive(ts_rs::TS),
+    ts(export)
+)]
 #[serde(rename_all = "camelCase")]
 pub struct SelfEventsToken {
     /// Identifies the webview, sent as the `token` query param.

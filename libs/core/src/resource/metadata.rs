@@ -3,7 +3,7 @@ use std::{
     path::PathBuf,
 };
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use url::Url;
 
 use crate::{
@@ -64,7 +64,8 @@ pub struct InternalResourceMetadata {
     pub filename: String,
     pub bundled: bool,
     /// Last date when the metadata file was written
-    pub written_at: DateTime<Utc>,
+    #[cfg_attr(feature = "salvo", salvo(schema(value_type = String, format = DateTime)))]
+    pub written_at: Timestamp,
     /// only present for remote/downloaded resources
     pub remote: Option<Box<Resource>>,
 }

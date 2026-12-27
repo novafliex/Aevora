@@ -10,6 +10,23 @@
 |4 设计和工程|保留 Classic 布局，验证设计规范、DPI、可访问性，按批次恢复格式和 Clippy 门禁，发布规范可复用|
 |5 候选版|全套回归、长期运行、全屏、多屏、睡眠、性能、许可证、安全及安装矩阵通过并留下可追溯证据|
 
+### Phase 1 依赖复核（2026-12-27）
+
+基线 `193fac3be` 的完整锁文件有 787 个包，命中 14 条漏洞公告。更新后有 757 个包，联网 `cargo audit --file Cargo.lock` 报告 0 条漏洞。Windows x64 的 `cargo deny --all-features --manifest-path Cargo.toml check advisories bans sources licenses` 四项通过，未增加公告豁免，也未调整扫描范围。
+
+* 更新 JSON、SQLite、并发和网络依赖。通过升级 plist 统一 XML 解析器，使用 starship-battery 保留现有电池读取接口，移除旧 nix 依赖链。
+* 本地事件服务仅需要 WebSocket。核心库保留可选的 `salvo` 接口描述功能，通过 salvo-oapi 按需引入。图像库保留原有解码器和并行处理，去掉未使用的 AVIF 编码器。AVIF 壁纸继续由 WebView2 显示。
+* 资源、图标缓存和备份使用 Jiff 的 UTC 时间戳，夜间模式使用本地时刻。组件继续收发字符串。Rust 调用方需使用 `seelen_core::Timestamp` 和 `system_state::NightlightTime`。仅在文件缺失时将本地修改时间按时间原点处理，其他读取错误会中止同步，避免误覆盖。
+* 完整锁文件仍有 5 条非阻断警告。用 `cargo tree --locked --all-features --target x86_64-pc-windows-msvc` 核对，chrono、paste、glib 未进入 Windows 构建。proc-macro-error 由旧配置字段别名宏引入，unsafe-libyaml 由 serde_yaml 引入。替换前需对照旧版配置、主题及第三方组件样本。
+* 许可证严格检查覆盖 1009 个包，缺失 0，待人工复核 38。此处未测量运行时性能。安装、升级、卸载、桌面交互、真实硬件及远程 CI 仍需独立验收。回滚时同时还原本轮 Cargo 清单、锁文件和时间类型改动，无需迁移用户数据。
+
+验证记录
+
+* 主工作区的应用和服务串行测试通过 180 + 8 项，应用并行重跑 180 项通过。第一次并发构建期间有一项防抖计时测试失败，两次重跑均通过，尚未证明高负载下时序稳定。
+* 隔离副本的 SDK 测试通过 104 + 3 项，281 个生成文件与基线逐字节相同。修正命令和事件的条件编译后，核心库同时开启所有特性也通过 3 项兼容测试。生成 TypeScript 时单独开启 gen-binds，等生成结束后再运行前端测试，避免并发删除类型文件。
+* 隔离副本前端通过 122 项测试、类型检查和 oxlint。迁移与许可证测试通过 30 项，文件符号链接用例因 EPERM 跳过。本轮涉及的 Rust 文件通过格式检查，全仓仍有历史格式差异。
+* 隔离副本构建了未签名的 x64 NSIS 安装包，验证 343 份资源及 CLI 版本。此包不含主工作区并行开发的组件改动，构建时间早于最后的条件编译修正，不作为最终发布包。
+
 ## ADR 001 · 并存与回滚
 
 * 安装器与运行时使用 com.novafliex.aevora。保留 Cargo 包名以兼容锁文件，交付 aevora.exe、aevora-cli.exe、aevora-service.exe、aevora_hook.dll。计划任务为 \Aevora\Aevora Service。监督器由任务启动，不注册 SCM 服务。使用 aevora://settings，手动导入 .slu，不接管文件关联。保留 @seelen/* 资源键、@seelen-ui/lib、SeelenCommand、SeelenEvent 和序列化字段，避免破坏 Classic。

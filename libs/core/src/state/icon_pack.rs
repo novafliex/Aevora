@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -107,7 +107,8 @@ pub struct UniqueIconPackEntry {
     /// Source file modification time for cache invalidation
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), ts(optional = nullable))]
-    pub source_mtime: Option<DateTime<Utc>>,
+    #[cfg_attr(feature = "salvo", salvo(schema(value_type = Option<String>, format = DateTime)))]
+    pub source_mtime: Option<Timestamp>,
 }
 
 /// Intended to store file icons by extension

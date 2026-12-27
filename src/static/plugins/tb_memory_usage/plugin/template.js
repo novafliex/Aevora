@@ -1,3 +1,4 @@
+if (!memory?.total) return [Icon({ name: "FaMemory" }), " —"];
 const units = ["KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
 
 let total = memory.total;

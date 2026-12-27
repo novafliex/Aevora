@@ -422,6 +422,18 @@ impl crate::tauri_handlers::Handlers {
         Ok(std::fs::read_to_string(path)?)
     }
 
+    pub fn read_data_file_if_exists(
+        webview: tauri::WebviewWindow,
+        filename: String,
+    ) -> Result<Option<String>> {
+        let path = resolve_safe_path(&widget_data_dir(&webview)?, &filename)?;
+        match std::fs::read_to_string(path) {
+            Ok(data) => Ok(Some(data)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     pub fn debug_get_widgets_statuses() -> Vec<WidgetDebugInfo> {
         let mut result = Vec::new();
         WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {

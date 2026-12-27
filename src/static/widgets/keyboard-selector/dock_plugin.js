@@ -9,9 +9,9 @@ ctx.clearRect(0, 0, w, h);
 ctx.textAlign = "center";
 ctx.textBaseline = "middle";
 
-const lang = activeLangPrefix || "Null";
+const lang = activeLangPrefix || "—";
 const variant = activeKeyboardPrefix || "";
-const inputsLength = activeLang.keyboardLayouts.length;
+const inputsLength = activeLang?.keyboardLayouts?.length || 0;
 
 if (variant && inputsLength > 1) {
   ctx.fillStyle = themeTokens.foregroundColor;

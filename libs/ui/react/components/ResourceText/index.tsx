@@ -34,7 +34,7 @@ export function ResourceText({ text, className }: Props) {
     return <span className={className}>{text}</span>;
   }
 
-  const text2 = text[language] || text["en"];
+  const text2 = text[language] || text[language.split("-")[0]!] || text["en"];
   if (!text2) {
     return null;
   }
@@ -52,7 +52,7 @@ export function ResourceTextAsMarkdown({ text }: MarkdownViewerProps) {
   } = useTranslation();
 
   useEffect(() => {
-    let input = typeof text === "string" ? text : text[language] || text["en"];
+    let input = typeof text === "string" ? text : text[language] || text[language.split("-")[0]!] || text["en"];
     if (!input) {
       html.value = "";
       return;

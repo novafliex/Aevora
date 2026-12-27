@@ -32,17 +32,26 @@ impl WegItemsManager {
 
     pub fn write(&self, mut items: WegItems) -> Result<()> {
         items.sanitize();
+        self.update(|current| {
+            *current = items;
+            Ok(())
+        })
+    }
+
+    pub(crate) fn update<T>(&self, edit: impl FnOnce(&mut WegItems) -> Result<T>) -> Result<T> {
         let path = SEELEN_COMMON
             .widget_data_dir(&WidgetId::known_weg())
             .join("state.yml");
         // Hold the lock while writing so concurrent saves (one webview per
         // monitor) are serialized instead of racing on the same file.
         let mut guard = self.items.lock();
+        let mut items = guard.clone();
+        let result = edit(&mut items)?;
         let next = serde_yaml::to_string(&items)?;
         if let Ok(old) = std::fs::read(&path) {
             if old == next.as_bytes() {
                 *guard = items;
-                return Ok(());
+                return Ok(result);
             }
             if serde_yaml::from_slice::<WegItems >(&old).is_ok() {
                 atomic_write_file(&path.with_extension("yml.last-good"), &old)?;
@@ -50,7 +59,7 @@ impl WegItemsManager {
         }
         atomic_write_file(&path, next.as_bytes())?;
         *guard = items;
-        Ok(())
+        Ok(result)
     }
 
     pub fn load(&self) -> Result<()> {

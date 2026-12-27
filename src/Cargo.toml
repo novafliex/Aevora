@@ -37,7 +37,7 @@ serde_yaml = { workspace = true }
 parking_lot = { workspace = true }
 log = { workspace = true }
 uuid = { workspace = true }
-image = { workspace = true, features = ["ico"] }
+image = { workspace = true }
 widestring = { workspace = true }
 itertools = { workspace = true }
 clap = { workspace = true, features = ["derive", "string"] }
@@ -67,12 +67,12 @@ rustfft = { workspace = true }
 discord-rich-presence = { workspace = true }
 walkdir = { workspace = true }
 tokio = { workspace = true, features = ["process"] }
-seelen-core = { workspace = true, features = ["salvo"] }
+seelen-core = { workspace = true }
 time = { workspace = true, features = ["formatting", "local-offset"] }
 scc = { workspace = true }
 open = "5.3.3"
 futures = { workspace = true }
-salvo = { workspace = true, features = ["oapi", "websocket"] }
+salvo = { workspace = true, features = ["websocket"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { workspace = true }

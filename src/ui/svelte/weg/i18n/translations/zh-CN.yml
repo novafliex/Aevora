@@ -26,6 +26,11 @@ context_menu:
   remove_separator: 移除分隔符
   reorder_disable: 锁定任务栏
   reorder_enable: 解锁任务栏
+battery:
+  plugged: 已接通电源
+  charging: 充电中
+  smart_charge: 智能充电
+  unavailable: 暂时无法读取电池状态
 media:
   previous: 上一首
   next: 下一首

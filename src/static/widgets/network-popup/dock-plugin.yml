@@ -9,6 +9,6 @@ plugin:
     - Network
   render: !include dock_plugin.js
   tooltip: >-
-    return usingInterface?.type === "IEEE80211" ? "Wi-Fi" : online ? "Ethernet" : "Disconnected";
+    return !online ? "Disconnected" : usingInterface?.type === "IEEE80211" ? "Wi-Fi" : "Ethernet";
   onClick: |-
     trigger("@seelen/network-popup");

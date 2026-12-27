@@ -23,8 +23,23 @@ const ActionsScope = {
 export function evalActionSanboxed(
   executor: SanboxedEval | null,
   scope: Record<string, any>,
+  wheel = false,
 ): void {
-  evalSanboxed(executor, { ...scope, ...ActionsScope });
+  const deviceId = scope.defaultOutputDevice?.id;
+  evalSanboxed(executor, {
+    ...scope,
+    ...ActionsScope,
+    invoke(command: SeelenCommand, args?: any) {
+      if (wheel && command === SeelenCommand.SetVolumeLevel) {
+        if (deviceId && args?.deviceId === deviceId && args.sessionId === null && Number.isFinite(args.level)) {
+          void invoke(command, { deviceId, sessionId: null, level: Math.min(1, Math.max(0, args.level)) })
+            .catch(console.error);
+        }
+        return;
+      }
+      ActionsScope.invoke(command, args);
+    },
+  });
 }
 
 export function triggerWidget(widgetId: WidgetId, itemId: string): void {

@@ -1,5 +1,5 @@
 if (!batteries.length) {
-  return Icon({ name: "TbPlugConnected" });
+  return Icon({ name: power?.acLineStatus === 1 ? "TbPlugConnected" : "PiBatteryWarning" });
 }
 
 const averagePercentage = batteries.reduce((total, battery) => total + battery.percentage, 0) / batteries.length;
@@ -7,7 +7,9 @@ const averagePercentage = batteries.reduce((total, battery) => total + battery.p
 const group = [];
 
 group.push(
-  averagePercentage > 90
+  batteries.some((b) => b.state?.toLowerCase() === "charging")
+    ? Icon({ name: "PiBatteryChargingFill" })
+    : averagePercentage > 90
     ? Icon({ name: "PiBatteryFullFill" })
     : averagePercentage > 66
     ? Icon({ name: "PiBatteryHighFill" })

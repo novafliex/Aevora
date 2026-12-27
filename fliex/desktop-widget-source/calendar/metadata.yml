@@ -1,7 +1,7 @@
 id: "@local/aevora-calendar"
 metadata:
   displayName: 月历
-  description: 可切换月份的桌面月历，今天高亮显示
+  description: 切换月份、查看今天，选择日期记录日程
 icon: LuCalendarDays
 preset: Desktop
 instances: Single

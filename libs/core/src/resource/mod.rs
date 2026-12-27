@@ -17,7 +17,7 @@ use std::{
     hash::Hash,
 };
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -145,7 +145,8 @@ pub struct ResourcePendingUpdate {
     /// ID of the pending resource data document in the type-specific collection
     pub data_id: Uuid,
     /// When the pending update was submitted
-    pub updated_at: DateTime<Utc>,
+    #[cfg_attr(feature = "salvo", salvo(schema(value_type = String, format = DateTime)))]
+    pub updated_at: Timestamp,
 }
 
 /// Represents a resource in the cloud, uploaded by a user
@@ -167,19 +168,23 @@ pub struct Resource {
     pub slug: Slug,
     pub kind: ResourceKind,
     pub metadata: ResourceMetadata,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    #[cfg_attr(feature = "salvo", salvo(schema(value_type = String, format = DateTime)))]
+    pub created_at: Timestamp,
+    #[cfg_attr(feature = "salvo", salvo(schema(value_type = String, format = DateTime)))]
+    pub updated_at: Timestamp,
 
     /// current status
     pub status: ResourceStatus,
     /// if status == ResourceStatus::Rejected, this is the reason for rejection
     pub rejected_reason: Option<String>,
     /// date when the resource was reviewed
-    pub reviewed_at: Option<DateTime<Utc>>,
+    #[cfg_attr(feature = "salvo", salvo(schema(value_type = Option<String>, format = DateTime)))]
+    pub reviewed_at: Option<Timestamp>,
     /// user id who reviewed the resource
     pub reviewed_by: Option<Uuid>,
     /// should be filled if `status == ResourceStatus::Deleted`
-    pub deleted_at: Option<DateTime<Utc>>,
+    #[cfg_attr(feature = "salvo", salvo(schema(value_type = Option<String>, format = DateTime)))]
+    pub deleted_at: Option<Timestamp>,
 
     /// resource attributes
     #[serde(default)]

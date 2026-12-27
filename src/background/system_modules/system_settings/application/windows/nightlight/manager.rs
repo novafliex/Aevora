@@ -3,10 +3,7 @@
 //!
 //! Field layouts adapted from <https://github.com/kvnxiao/win-nightlight-cli>.
 
-use seelen_core::{
-    chrono::{NaiveTime, Timelike},
-    system_state::{NightlightSettings, ScheduleMode},
-};
+use seelen_core::system_state::{NightlightSettings, NightlightTime, ScheduleMode};
 use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
 use crate::{error::Result, windows_api::WindowsApi};
@@ -75,9 +72,9 @@ struct NightLightStateBlob {
 }
 
 /// Reads a TimeBlock struct: { field 0: int8 = hour, field 1: int8 = minute }.
-fn read_night_light_time_block(reader: &mut CompactBinaryReader) -> Result<NaiveTime> {
-    let mut hour: u8 = 0;
-    let mut minute: u8 = 0;
+fn read_night_light_time_block(reader: &mut CompactBinaryReader) -> Result<NightlightTime> {
+    let mut hour = 0;
+    let mut minute = 0;
     loop {
         match reader.read_field_header()? {
             FieldHeader::Stop => break,
@@ -86,36 +83,39 @@ fn read_night_light_time_block(reader: &mut CompactBinaryReader) -> Result<Naive
                 id: 0,
                 bond_type: BondType::Int8,
             } => {
-                hour = reader.read_int8()? as u8;
+                hour = reader.read_int8()?;
             }
             FieldHeader::Field {
                 id: 1,
                 bond_type: BondType::Int8,
             } => {
-                minute = reader.read_int8()? as u8;
+                minute = reader.read_int8()?;
             }
             FieldHeader::Field { bond_type, .. } => {
                 reader.skip_value(bond_type)?;
             }
         }
     }
-    let time = NaiveTime::from_hms_opt(hour as u32, minute as u32, 0)
-        .ok_or("Invalid Night Light time value in registry")?;
-    Ok(time)
+    NightlightTime::new(hour, minute, 0, 0)
+        .map_err(|_| "Invalid Night Light time value in registry".into())
 }
 
 /// Writes a TimeBlock struct. Omits fields with value 0 (Bond default omission).
-fn write_night_light_time_block(writer: &mut CompactBinaryWriter, field_id: u16, time: NaiveTime) {
+fn write_night_light_time_block(
+    writer: &mut CompactBinaryWriter,
+    field_id: u16,
+    time: NightlightTime,
+) {
     writer.write_field_header(field_id, BondType::Struct);
-    let hour = time.hour() as u8;
-    let minute = time.minute() as u8;
+    let hour = time.hour();
+    let minute = time.minute();
     if hour > 0 {
         writer.write_field_header(0, BondType::Int8);
-        writer.write_int8(hour as i8);
+        writer.write_int8(hour);
     }
     if minute > 0 {
         writer.write_field_header(1, BondType::Int8);
-        writer.write_int8(minute as i8);
+        writer.write_int8(minute);
     }
     writer.write_stop();
 }
@@ -137,11 +137,11 @@ fn deserialize_night_light_settings(data: &[u8]) -> Result<NightlightSettings> {
 
     let mut schedule_enabled = false;
     let mut set_hours_mode = false;
-    let mut start_time = NaiveTime::MIN;
-    let mut end_time = NaiveTime::MIN;
+    let mut start_time = NightlightTime::MIN;
+    let mut end_time = NightlightTime::MIN;
     let mut color_temperature: i16 = 0;
-    let mut sunset_time = NaiveTime::MIN;
-    let mut sunrise_time = NaiveTime::MIN;
+    let mut sunset_time = NightlightTime::MIN;
+    let mut sunrise_time = NightlightTime::MIN;
 
     loop {
         match reader.read_field_header()? {
@@ -369,4 +369,34 @@ pub fn set_color_temperature(temperature: u16) -> Result<()> {
     WindowsApi::broadcast_setting_change("ImmersiveColorSet");
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overnight_schedule_roundtrips_through_bond_and_widget_json() {
+        let json = serde_json::json!({
+            "timestamp": 1798329600, "color_temperature": 3400, "schedule_mode": "SetHours",
+            "start_time": "23:59:00", "end_time": "00:00:00",
+            "sunset_time": "18:05:00", "sunrise_time": "06:30:00"
+        });
+        let settings = serde_json::from_value(json.clone()).unwrap();
+        let blob = serialize_night_light_settings(&settings);
+        let restored = deserialize_night_light_settings(&blob).unwrap();
+        assert_eq!(serde_json::to_value(restored).unwrap(), json);
+    }
+
+    #[test]
+    fn invalid_registry_hours_and_minutes_are_rejected() {
+        for (field, value) in [(0, -1), (0, 24), (1, 60)] {
+            let mut writer = CompactBinaryWriter::new();
+            writer.write_field_header(field, BondType::Int8);
+            writer.write_int8(value);
+            writer.write_stop();
+            let bytes = writer.into_bytes();
+            assert!(read_night_light_time_block(&mut CompactBinaryReader::new(&bytes)).is_err());
+        }
+    }
 }

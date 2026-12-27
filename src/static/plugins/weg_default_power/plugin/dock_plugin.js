@@ -10,8 +10,7 @@ ctx.lineCap = "round";
 ctx.lineJoin = "round";
 
 const hasBattery = batteries.length > 0;
-const isCharging = hasBattery &&
-  (power?.acLineStatus === 1 || batteries.some((battery) => battery.state === "charging"));
+const isCharging = batteries.some((battery) => battery.state?.toLowerCase() === "charging");
 const percentage = hasBattery
   ? batteries.reduce((total, battery) => total + battery.percentage, 0) / batteries.length
   : 0;
@@ -59,7 +58,7 @@ const innerRadius = Math.max(innerH * 0.25, 1);
 
 if (hasBattery) {
   const fillRatio = Math.min(Math.max(percentage, 0), 100) / 100;
-  const fillW = Math.max(innerW * fillRatio, innerH);
+  const fillW = innerW * fillRatio;
   ctx.fillStyle = accent;
   roundedRectPath(innerX, innerY, fillW, innerH, Math.min(innerRadius, fillW / 2));
   ctx.fill();
@@ -103,8 +102,8 @@ function drawDanger() {
   ctx.fillRect(bodyCx - barW / 2, top + size * 0.72, barW, barW);
 }
 
-if (!hasBattery) {
+if (!hasBattery && power?.acLineStatus !== 1) {
   drawDanger();
-} else if (isCharging) {
+} else if (isCharging || (!hasBattery && power?.acLineStatus === 1)) {
   drawLightning();
 }

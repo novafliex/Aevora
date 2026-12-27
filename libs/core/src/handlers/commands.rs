@@ -1,4 +1,4 @@
-#[cfg(feature = "gen-binds")]
+#[cfg(all(feature = "gen-binds", not(feature = "salvo")))]
 use crate::{
     handlers::SelfEventsToken, rect::Rect, resource::*, state::by_monitor::MonitorConfiguration,
     state::by_wallpaper::WallpaperInstanceSettings, state::context_menu::*,
@@ -6,7 +6,7 @@ use crate::{
     utils::TsVoid,
 };
 
-#[cfg(feature = "gen-binds")]
+#[cfg(all(feature = "gen-binds", not(feature = "salvo")))]
 macro_rules! type_or_void {
     () => {
         TsVoid
@@ -32,7 +32,7 @@ macro_rules! __slu_command_result {
 }
 
 /// Generates the TS bindings of the declared commands, only expanded with `gen-binds`.
-#[cfg(feature = "gen-binds")]
+#[cfg(all(feature = "gen-binds", not(feature = "salvo")))]
 macro_rules! __gen_binds {
     ($(
         $key:ident =
@@ -172,7 +172,7 @@ macro_rules! __gen_tauri_macros {
     };
 }
 
-#[cfg(feature = "gen-binds")]
+#[cfg(all(feature = "gen-binds", not(feature = "salvo")))]
 macro_rules! slu_commands_declaration {
     ($($declaration:tt)*) => {
         __gen_binds! { $($declaration)* }
@@ -180,7 +180,7 @@ macro_rules! slu_commands_declaration {
     };
 }
 
-#[cfg(not(feature = "gen-binds"))]
+#[cfg(any(not(feature = "gen-binds"), feature = "salvo"))]
 macro_rules! slu_commands_declaration {
     ($($declaration:tt)*) => {
         __gen_tauri_macros! { $($declaration)* }
@@ -361,6 +361,10 @@ slu_commands_declaration! {
         @fallible()
         state_write_weg_items(items: WegItems),
     StateGetToolbarItems = state_get_toolbar_items() -> ToolbarState,
+    StateSetPluginPlacement =
+        @webview()
+        @fallible()
+        state_set_plugin_placement(id: PluginId, placement: Option<String>),
     StateWriteToolbarItems =
         @webview()
         @fallible()
@@ -492,6 +496,10 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         read_data_file(filename: String) -> String,
+    ReadFileIfExists =
+        @webview()
+        @fallible()
+        read_data_file_if_exists(filename: String) -> Option<String>,
     GetWidgetPermissions =
         get_widget_permissions() -> std::collections::HashMap<WidgetId, std::collections::HashMap<WidgetPerm, WidgetPermState>>,
     // Only callable by the settings widget.

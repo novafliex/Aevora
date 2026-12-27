@@ -1,172 +1,76 @@
-import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
+import { advanceTimer, durations, type Mode, restoreTimer } from "../model.ts";
+import { bindStore, initDesktop, onNewDay, readError, readObject } from "../shared.ts";
 
-const widget = Widget.self;
-await widget.init({ saveAndRestoreLastRect: false, useThemes: false });
+const widget = await initDesktop("focus");
+const file = "focus.json";
+const status = document.getElementById("focus-status")!;
+const time = document.getElementById("focus-time")!;
+const toggle = document.getElementById("focus-toggle")!;
+const reset = document.getElementById("focus-reset")!;
+const buttons = { focus: document.getElementById("mode-focus")!, break: document.getElementById("mode-break")! };
+const sub = document.getElementById("focus-sub")!;
+const saved = document.querySelector<HTMLButtonElement>("#focus-save")!;
 
-async function applyGlass(): Promise<void> {
-  try {
-    const raw = (await (invoke as any)("aevora_appearance_get")) as string;
-    const data = JSON.parse(raw);
-    const opacity = Math.min(100, Math.max(40, Number(data.glassOpacity ?? 100)));
-    document.documentElement.style.setProperty("--aevora-glass", (opacity / 100).toFixed(3));
-  } catch {
-    // appearance service unavailable: keep the default glass look
-  }
-}
+function setup(data: Record<string, unknown> | null) {
+  const state = restoreTimer(data ?? { mode: "focus" }, Date.now());
+  const store = bindStore(file, () => ({ ...data, ...state }), saved);
+  let tick: number | undefined;
 
-await applyGlass();
-
-const FILE = "focus.json";
-const DEFAULT_WIDTH = 264;
-const DEFAULT_HEIGHT = 186;
-const DURATIONS = { focus: 25 * 60, break: 5 * 60 } as const;
-type Mode = keyof typeof DURATIONS;
-
-let mode: Mode = "focus";
-let remaining = DURATIONS.focus;
-let running = false;
-let sessions = 0;
-let endAt = 0;
-let ticker: number | undefined;
-
-const statusEl = document.getElementById("focus-status");
-const timeEl = document.getElementById("focus-time");
-const toggleBtn = document.getElementById("focus-toggle");
-const resetBtn = document.getElementById("focus-reset");
-const focusModeBtn = document.getElementById("mode-focus");
-const breakModeBtn = document.getElementById("mode-break");
-const subEl = document.getElementById("focus-sub");
-
-function defaultRect() {
-  const screenAny = window.screen as Screen & { availLeft?: number };
-  const dpr = window.devicePixelRatio || 1;
-  const availLeft = screenAny.availLeft ?? 0;
-  // Below the performance slot (top 248 + height 190) in the same column; fixed logical top
-  // avoids the screen.availTop startup race.
-  const left = availLeft + 900;
-  const top = 470;
-  return {
-    left: Math.round(left * dpr),
-    top: Math.round(top * dpr),
-    right: Math.round((left + DEFAULT_WIDTH) * dpr),
-    bottom: Math.round((top + DEFAULT_HEIGHT) * dpr),
-  };
-}
-
-function formatTime(seconds: number): string {
-  const safe = Math.max(0, Math.round(seconds));
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-let saveTimer: number | undefined;
-function saveState(): void {
-  window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    void (invoke(SeelenCommand.WriteFile, {
-      filename: FILE,
-      content: JSON.stringify({ mode, sessions }),
-    }) as Promise<void>).catch(() => {});
-  }, 200);
-}
-
-async function loadState(): Promise<void> {
-  try {
-    const raw = (await invoke(SeelenCommand.ReadFile, { filename: FILE })) as string;
-    const parsed = JSON.parse(raw);
-    if (parsed && (parsed.mode === "focus" || parsed.mode === "break")) {
-      mode = parsed.mode;
+  function render() {
+    const { mode, remaining, endAt, sessions } = state;
+    const running = endAt !== null;
+    const seconds = Math.ceil(remaining);
+    const label = mode === "focus" ? "专注" : "休息";
+    time.textContent = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
+    status.textContent = running ? label + "中" : remaining < durations[mode] ? "已暂停" : label;
+    toggle.textContent = running ? "暂停" : remaining < durations[mode] ? "继续" : "开始";
+    for (const [key, button] of Object.entries(buttons)) {
+      button.classList.toggle("active", key === mode);
+      button.setAttribute("aria-pressed", String(key === mode));
     }
-    if (parsed && Number.isFinite(parsed.sessions)) {
-      sessions = Math.max(0, Math.floor(parsed.sessions));
+    sub.textContent = `今日完成 ${sessions} 个专注`;
+    document.title = running ? `${time.textContent} · ${label}` : "专注计时";
+    if (running && tick === undefined) tick = window.setInterval(update, 1000);
+    if (!running) {
+      window.clearInterval(tick);
+      tick = undefined;
     }
-  } catch {
-    // First run: no data file yet.
   }
-}
 
-function render(): void {
-  const label = mode === "focus" ? "专注" : "休息";
-  if (statusEl) statusEl.textContent = running ? `${label}中` : label;
-  if (timeEl) timeEl.textContent = formatTime(remaining);
-  if (toggleBtn) toggleBtn.textContent = running ? "暂停" : remaining < DURATIONS[mode] ? "继续" : "开始";
-  if (focusModeBtn) focusModeBtn.classList.toggle("active", mode === "focus");
-  if (breakModeBtn) breakModeBtn.classList.toggle("active", mode === "break");
-  if (subEl) subEl.textContent = `今日完成 ${sessions} 个专注`;
-  document.title = running ? `${formatTime(remaining)} · ${label}` : "专注计时";
-}
-
-function stopTicker(): void {
-  if (ticker !== undefined) {
-    window.clearInterval(ticker);
-    ticker = undefined;
-  }
-}
-
-function startTicker(): void {
-  stopTicker();
-  endAt = Date.now() + remaining * 1000;
-  ticker = window.setInterval(() => {
-    remaining = Math.max(0, (endAt - Date.now()) / 1000);
-    if (remaining <= 0) {
-      complete();
-      return;
-    }
-    // The widget displays whole seconds; a 1 s tick is enough and avoids 4x DOM/wakeup churn.
+  function update() {
+    const running = state.endAt !== null;
+    if (advanceTimer(state, Date.now())) store.save();
     render();
-  }, 1000);
-}
-
-function complete(): void {
-  stopTicker();
-  running = false;
-  if (mode === "focus") {
-    sessions += 1;
-    mode = "break";
-    remaining = DURATIONS.break;
-  } else {
-    mode = "focus";
-    remaining = DURATIONS.focus;
+    if (running && state.endAt === null) status.textContent = state.mode === "break" ? "专注完成" : "休息结束";
   }
-  render();
-  void saveState();
-}
-
-function toggleRunning(): void {
-  if (running) {
-    running = false;
-    stopTicker();
-  } else {
-    running = true;
-    startTicker();
+  function restart(mode: Mode) {
+    state.mode = mode;
+    state.endAt = null;
+    state.remaining = durations[mode];
+    render();
+    store.save();
   }
-  render();
+  toggle.onclick = () => {
+    const wasRunning = state.endAt !== null;
+    update();
+    if (wasRunning && state.endAt === null) return;
+    state.endAt = wasRunning ? null : Date.now() + Math.round(state.remaining * 1000);
+    render();
+    store.save();
+  };
+  reset.onclick = () => restart(state.mode);
+  buttons.focus.onclick = () => { if (state.mode !== "focus") restart("focus"); };
+  buttons.break.onclick = () => { if (state.mode !== "break") restart("break"); };
+  update();
+  if (data && !data.day) store.save();
+  onNewDay(update);
 }
 
-function resetTimer(): void {
-  running = false;
-  stopTicker();
-  remaining = DURATIONS[mode];
-  render();
+try {
+  setup(await readObject(file));
+} catch (error) {
+  document.querySelectorAll<HTMLButtonElement>("button").forEach((button) => button.disabled = true);
+  status.textContent = "未加载";
+  readError(saved, error);
 }
-
-function switchMode(next: Mode): void {
-  if (mode === next && !running) return;
-  mode = next;
-  running = false;
-  stopTicker();
-  remaining = DURATIONS[mode];
-  render();
-  void saveState();
-}
-
-focusModeBtn?.addEventListener("click", () => switchMode("focus"));
-breakModeBtn?.addEventListener("click", () => switchMode("break"));
-toggleBtn?.addEventListener("click", toggleRunning);
-resetBtn?.addEventListener("click", resetTimer);
-
-await loadState();
-render();
-await widget.setPosition(defaultRect());
 await widget.ready();

@@ -177,7 +177,7 @@ export function ResourceDescription({ text }: { text?: IResourceText }) {
 export function resolveDisplayName(name: IResourceText | undefined, language: string): string {
   if (!name) return "";
   if (typeof name === "string") return name;
-  return name[language] ?? name["en"] ?? "";
+  return name[language] ?? name[language.split("-")[0]!] ?? name["en"] ?? "";
 }
 
 interface ResourceListHeaderProps {

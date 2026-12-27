@@ -5,7 +5,7 @@ metadata:
 icon: RiSettings4Fill
 target: "@seelen/fancy-toolbar"
 plugin:
-  tooltip: t("placeholder.settings")
+  tooltip: return t("placeholder.settings")
   template: |-
     return Icon({ name: "LuSettings2" });
   onClickV2: |-

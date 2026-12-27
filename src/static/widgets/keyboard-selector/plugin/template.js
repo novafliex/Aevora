@@ -1,4 +1,4 @@
-if (!activeLang || !activeKeyboard) return "!?";
+if (!activeLang || !activeKeyboard) return Icon({ name: "FaRegKeyboard" });
 
 const lang = activeLang.code || "";
 const ime = imeState;

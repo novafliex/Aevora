@@ -1,7 +1,11 @@
 id: "@aevora/battery-status"
 metadata:
-  displayName: 电池状态
-  description: 显示电池电量与充电状态，点击打开控制中心
+  displayName:
+    zh-CN: 电池状态
+    en: Battery status
+  description:
+    zh-CN: 查看电量与充电状态，点击打开控制中心
+    en: Show battery level and charging status. Click to open Quick Settings.
 icon: PiBatteryMediumFill
 target: "@seelen/fancy-toolbar"
 plugin:

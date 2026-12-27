@@ -342,7 +342,7 @@ function powerStep(data: Data): boolean {
 
   data.power = _power.data;
   data.powerMode = _powerMode.data;
-  data.batteries = _batteries.data;
+  data.batteries = (_batteries.data ?? []).filter((battery) => Number.isFinite(battery.percentage));
 
   return false;
 }
@@ -354,9 +354,9 @@ function displayStep(data: Data): boolean {
     return true;
   }
 
-  const monitors = (_monitors.data as any[] | null) || [];
+  const monitors = _monitors.data ?? [];
   const supported = monitors.filter(
-    (monitor) => monitor.brightness !== null && monitor.brightness !== undefined,
+    (monitor) => monitor.brightness != null && monitor.brightness >= 0 && monitor.brightness <= 100,
   );
   const brightness = supported.length
     ? supported.reduce((total, monitor) => total + Number(monitor.brightness), 0) / supported.length
@@ -376,7 +376,7 @@ function focusedAppStep(data: Data): boolean {
     return true;
   }
 
-  data.focusedApp = _focusedApp.data;
+  data.focusedApp = _focusedApp.data ?? { name: "", title: "", exe: null, umid: null };
 
   return false;
 }
@@ -415,7 +415,7 @@ function diskStep(data: Data): boolean {
     return true;
   }
 
-  data.disks = _disks.data;
+  data.disks = _disks.data ?? [];
 
   return false;
 }
@@ -427,7 +427,7 @@ function networkStatisticsStep(data: Data): boolean {
     return true;
   }
 
-  data.networkStatistics = _networkStatistics.data;
+  data.networkStatistics = _networkStatistics.data ?? [];
 
   return false;
 }
@@ -451,7 +451,7 @@ function cpuStep(data: Data): boolean {
     return true;
   }
 
-  data.cores = _cores.data;
+  data.cores = _cores.data ?? [];
 
   return false;
 }

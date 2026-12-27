@@ -1,4 +1,4 @@
-use chrono::NaiveTime;
+pub use jiff::civil::Time as NightlightTime;
 
 /// Night Light (blue light reduction) schedule mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,11 +26,11 @@ pub struct NightlightSettings {
     /// The color temperature in Kelvin
     pub color_temperature: u16,
     /// The start time of the schedule when [schedule_mode](Self::schedule_mode) is [ScheduleMode::SetHours]
-    pub start_time: NaiveTime,
+    pub start_time: NightlightTime,
     /// The end time of the schedule when [schedule_mode](Self::schedule_mode) is [ScheduleMode::SetHours]
-    pub end_time: NaiveTime,
+    pub end_time: NightlightTime,
     /// The sunset time
-    pub sunset_time: NaiveTime,
+    pub sunset_time: NightlightTime,
     /// The sunrise time
-    pub sunrise_time: NaiveTime,
+    pub sunrise_time: NightlightTime,
 }

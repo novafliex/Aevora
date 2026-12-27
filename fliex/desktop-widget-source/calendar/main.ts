@@ -1,103 +1,85 @@
-import { invoke, Widget } from "@seelen-ui/lib";
+import { localDay, monthDays, objectValue } from "../model.ts";
+import { bindEditor, bindStore, initDesktop, onNewDay, readError, readObject } from "../shared.ts";
 
-const widget = Widget.self;
-await widget.init({ saveAndRestoreLastRect: false, useThemes: false });
+const widget = await initDesktop("calendar");
+const month = document.getElementById("cal-month")!;
+const grid = document.getElementById("cal-grid")!;
+const input = document.querySelector<HTMLInputElement>("#cal-note")!;
+const status = document.querySelector<HTMLButtonElement>("#cal-status")!;
+const file = "calendar.json";
+let today = new Date();
+let selected = today;
+let notes: Record<string, string> = {};
 
-async function applyGlass(): Promise<void> {
-  try {
-    const raw = (await (invoke as any)("aevora_appearance_get")) as string;
-    const data = JSON.parse(raw);
-    const opacity = Math.min(100, Math.max(40, Number(data.glassOpacity ?? 100)));
-    document.documentElement.style.setProperty("--aevora-glass", (opacity / 100).toFixed(3));
-  } catch {
-    // appearance service unavailable: keep the default glass look
+function render() {
+  const year = selected.getFullYear();
+  const view = selected.getMonth();
+  month.textContent = `${year}年${view + 1}月`;
+  grid.replaceChildren();
+  for (const date of monthDays(year, view)) {
+    const key = localDay(date);
+    const cell = document.createElement("button");
+    cell.className = "cal-day";
+    cell.classList.toggle("muted", date.getMonth() !== view);
+    cell.classList.toggle("weekend", [0, 6].includes(date.getDay()));
+    cell.classList.toggle("today", key === localDay(today));
+    cell.classList.toggle("has-note", !!notes[key]);
+    cell.setAttribute("aria-pressed", String(key === localDay(selected)));
+    cell.setAttribute("aria-label", key);
+    cell.textContent = String(date.getDate());
+    cell.title = notes[key] || key;
+    cell.onclick = () => select(date);
+    grid.append(cell);
   }
+  input.value = notes[localDay(selected)] || "";
+  input.placeholder = `${view + 1}月${selected.getDate()}日 · 添加日程`;
+  input.setAttribute("aria-label", input.placeholder);
 }
-
-await applyGlass();
-
-const DEFAULT_WIDTH = 264;
-const DEFAULT_HEIGHT = 248;
-const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
-
-const monthEl = document.getElementById("cal-month");
-const weekdaysEl = document.getElementById("cal-weekdays");
-const gridEl = document.getElementById("cal-grid");
-const prevBtn = document.getElementById("cal-prev");
-const nextBtn = document.getElementById("cal-next");
-const todayBtn = document.getElementById("cal-today");
-
-function defaultRect() {
-  const screenAny = window.screen as Screen & { availLeft?: number };
-  const dpr = window.devicePixelRatio || 1;
-  const availLeft = screenAny.availLeft ?? 0;
-  // Fixed logical top: screen.availTop changes between startup and later reloads
-  // (app bar reservation timing), which would make the card jump by the toolbar height.
-  const left = availLeft + 520;
-  const top = 248;
-  return {
-    left: Math.round(left * dpr),
-    top: Math.round(top * dpr),
-    right: Math.round((left + DEFAULT_WIDTH) * dpr),
-    bottom: Math.round((top + DEFAULT_HEIGHT) * dpr),
-  };
-}
-
-const now = new Date();
-let viewYear = now.getFullYear();
-let viewMonth = now.getMonth();
-
-if (weekdaysEl) {
-  weekdaysEl.innerHTML = WEEKDAYS.map((name) => `<span>${name}</span>`).join("");
-}
-
-function sameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
-function render(): void {
-  const today = new Date();
-  if (monthEl) monthEl.textContent = `${viewYear}年${viewMonth + 1}月`;
-  if (!gridEl) return;
-
-  const first = new Date(viewYear, viewMonth, 1);
-  const offset = (first.getDay() + 6) % 7; // Monday first
-  const start = new Date(viewYear, viewMonth, 1 - offset);
-  const cells: string[] = [];
-
-  for (let index = 0; index < 42; index++) {
-    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
-    const inMonth = date.getMonth() === viewMonth;
-    const weekend = date.getDay() === 0 || date.getDay() === 6;
-    const classes = ["cal-day"];
-    if (!inMonth) classes.push("muted");
-    if (weekend) classes.push("weekend");
-    if (sameDay(date, today)) classes.push("today");
-    cells.push(`<span class="${classes.join(" ")}">${date.getDate()}</span>`);
-  }
-  gridEl.innerHTML = cells.join("");
-}
-
-function shiftMonth(delta: number): void {
-  const next = new Date(viewYear, viewMonth + delta, 1);
-  viewYear = next.getFullYear();
-  viewMonth = next.getMonth();
+function select(date: Date) {
+  selected = date;
   render();
 }
+function shift(delta: number) {
+  const next = new Date(selected.getFullYear(), selected.getMonth() + delta, 1);
+  next.setDate(Math.min(selected.getDate(), new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()));
+  select(next);
+}
+document.getElementById("cal-prev")!.onclick = () => shift(-1);
+document.getElementById("cal-next")!.onclick = () => shift(1);
+document.getElementById("cal-today")!.onclick = () => select(new Date());
+document.getElementById("cal-weekdays")!.innerHTML = [..."一二三四五六日"].map((day) => `<span>${day}</span>`).join("");
 
-prevBtn?.addEventListener("click", () => shiftMonth(-1));
-nextBtn?.addEventListener("click", () => shiftMonth(1));
-todayBtn?.addEventListener("click", () => {
-  const current = new Date();
-  viewYear = current.getFullYear();
-  viewMonth = current.getMonth();
+try {
+  const data = await readObject(file);
+  if (data && (!objectValue(data.notes) || !Object.values(data.notes).every((value) => typeof value === "string"))) {
+    throw new Error("Invalid calendar");
+  }
+  if (data) notes = data.notes as Record<string, string>;
+  bindEditor(document.getElementById("calendar-root")!);
+  const store = bindStore(file, () => ({ ...data, notes }), status);
+  input.oninput = () => {
+    const key = localDay(selected);
+    if (input.value.trim()) notes[key] = input.value;
+    else delete notes[key];
+    const cell = grid.querySelector<HTMLElement>('[aria-pressed="true"]')!;
+    cell.classList.toggle("has-note", !!notes[key]);
+    cell.title = notes[key] || key;
+    store.save(350);
+  };
+  input.onblur = store.flush;
+  input.onkeydown = (event) => {
+    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) input.blur();
+  };
+} catch (error) {
+  input.disabled = true;
+  readError(status, error);
+}
+onNewDay(() => {
+  const now = new Date();
+  if (localDay(now) === localDay(today)) return;
+  if (localDay(selected) === localDay(today) && document.activeElement !== input) selected = now;
+  today = now;
   render();
 });
-
 render();
-await widget.setPosition(defaultRect());
 await widget.ready();

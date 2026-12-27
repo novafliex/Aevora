@@ -1,7 +1,7 @@
 id: "@local/aevora-focus"
 metadata:
   displayName: 专注计时
-  description: 25 分钟专注 / 5 分钟休息的番茄计时器
+  description: 专注 25 分钟，休息 5 分钟，重启恢复进度并按日计数
 icon: LuTimer
 preset: Desktop
 instances: Single

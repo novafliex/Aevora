@@ -1,4 +1,5 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
+import { placeInHost } from "libs/ui/pluginPlacement.ts";
 import type { PluginId, WegItem, WegItems, StartMenuItem } from "@seelen-ui/lib/types";
 import { debounce } from "lodash";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -151,7 +152,9 @@ export function listToGroups(items: WegItem[], includeSeparator = false) {
   };
 }
 
+let pendingSave = false;
 const saveDockState = debounce(async (state: OptimisticDockState) => {
+  pendingSave = false;
   console.trace("Saving dock state");
   await invoke(SeelenCommand.StateWriteWegItems, {
     items: {
@@ -177,8 +180,25 @@ $effect.root(() => {
     }
 
     emitSyncEvent(state);
+    pendingSave = true;
     saveDockState(state);
   });
+});
+
+subscribe(SeelenEvent.PluginPlacementChanged, ({ payload }) => {
+  const [target, plugin, side, key] = payload;
+  if (target !== "@seelen/weg" || (side && !key)) return;
+  const items = placeInHost<WegItem>(
+    _dockState.items,
+    (item) => item.type === "Plugin" && item.plugin === plugin,
+    side,
+    { type: "Plugin", plugin, id: key ?? "" },
+  );
+  if (items === _dockState.items) return;
+  emitSyncEvent.cancel();
+  // Each monitor receives the edit. Only reschedule a write for unsaved local changes.
+  isRemoteUpdate = !pendingSave;
+  _dockState = { ..._dockState, items };
 });
 
 export const dockStateActions = {

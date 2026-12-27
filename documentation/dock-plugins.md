@@ -74,7 +74,7 @@ Same base scope as `render`, expected to return a string (or, for `badge`, `null
 
 ---
 
-## 4. `onClick`
+## 4. `onClick`, `onWheelUp` and `onWheelDown`
 
 Executed with `{ ...scope, invoke, trigger }`.
 
@@ -83,6 +83,9 @@ Executed with `{ ...scope, invoke, trigger }`.
   defines its own.
 - `trigger(widgetId)` pops up another widget anchored at the item — this is how the Notifications dock plugin above
   opens the `@seelen/notifications` popup on click.
+- A vertical wheel action with the `Media` scope can also call `SetVolumeLevel` for the current default output
+  device with `sessionId: null`. The host clamps finite levels to 0–1. See the bundled media popup for an example.
+  Horizontal scrolling and Ctrl+wheel remain available to the host.
 
 ---
 

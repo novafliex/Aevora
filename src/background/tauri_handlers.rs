@@ -89,6 +89,7 @@ fn public_widget_command(command: &str) -> bool {
             | "get_media_sessions"
             | "get_media_devices"
             | "read_data_file"
+            | "read_data_file_if_exists"
             | "write_data_file"
             | "run"
             | "open_file"
@@ -104,6 +105,7 @@ fn settings_only(command: &str) -> bool {
             | "get_user_envs"
             | "set_widget_permissions"
             | "aevora_settings_export"
+            | "state_set_plugin_placement"
             | "aevora_appearance_set_glass"
             | "aevora_wallpaper_set"
             | "aevora_wallpaper_reset"
@@ -142,6 +144,7 @@ mod tests {
             "get_user_envs",
             "set_widget_permissions",
             "aevora_settings_export",
+            "state_set_plugin_placement",
             "aevora_wallpaper_set",
             "aevora_layout_apply",
         ] {

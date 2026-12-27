@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use seelen_core::{state::SettingsBackup, system_state::BackupStatus};
+use seelen_core::{Timestamp, state::SettingsBackup, system_state::BackupStatus};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -208,13 +208,12 @@ async fn reconcile() -> crate::error::Result<()> {
     }
 
     let doc: SettingsBackup = resp.json().await?;
-    let cloud_secs = doc.updated_at;
-    let local_secs = local_settings_mtime_secs();
+    let local_mtime = local_settings_mtime(SEELEN_COMMON.settings_path())?;
 
-    if is_sync_pending() || local_secs > cloud_secs {
+    if is_sync_pending() || local_mtime > doc.updated_at {
         upload_settings().await?;
         clear_sync_pending();
-    } else if cloud_secs > local_secs {
+    } else if doc.updated_at > local_mtime {
         download_and_apply(doc.data)?;
     }
     write_last_sync_now();
@@ -224,13 +223,29 @@ async fn reconcile() -> crate::error::Result<()> {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-use seelen_core::chrono::{DateTime, Utc};
+// Only a missing file is older than any backup. Treating other I/O errors as
+// the epoch could overwrite local changes when metadata is inaccessible.
+fn local_settings_mtime(path: &Path) -> crate::error::Result<Timestamp> {
+    let metadata = match path.metadata() {
+        Ok(metadata) => metadata,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Timestamp::UNIX_EPOCH),
+        Err(e) => return Err(e.into()),
+    };
+    Timestamp::try_from(metadata.modified()?)
+        .map_err(|_| "Local settings modification time is out of range".into())
+}
 
-fn local_settings_mtime_secs() -> DateTime<Utc> {
-    SEELEN_COMMON
-        .settings_path()
-        .metadata()
-        .and_then(|m| m.modified())
-        .map(|t| t.into())
-        .unwrap_or(DateTime::UNIX_EPOCH)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unreadable_settings_are_not_treated_as_a_missing_profile() {
+        let missing = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        assert_eq!(
+            local_settings_mtime(&missing).unwrap(),
+            Timestamp::UNIX_EPOCH
+        );
+        assert!(local_settings_mtime(Path::new("invalid\0settings.json")).is_err());
+    }
 }

@@ -3,8 +3,8 @@ use std::{
     sync::LazyLock,
 };
 
-use seelen_core::chrono::{DateTime, Utc};
 use seelen_core::{
+    Timestamp,
     resource::{ResourceText, SluResource},
     state::{
         CustomIconPackEntry, Icon, IconPack, IconPackEntry, SharedIconPackEntry,
@@ -339,10 +339,13 @@ impl ResourceManager {
     }
 }
 
-fn last_edit_at(path: &Path) -> Option<DateTime<Utc>> {
-    let meta = std::fs::metadata(path).ok()?;
-    let date = meta.modified().ok()?;
-    Some(date.into())
+fn last_edit_at(path: &Path) -> Option<Timestamp> {
+    std::fs::metadata(path)
+        .ok()?
+        .modified()
+        .ok()?
+        .try_into()
+        .ok()
 }
 
 /// Strips the Windows `path,index` icon notation suffix if present, returning the real file path.

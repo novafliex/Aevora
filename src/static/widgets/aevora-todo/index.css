@@ -1,73 +1,100 @@
-* {
-  box-sizing: border-box;
+:root {
+  color-scheme: dark;
+  --accent: #94caff;
+  --secondary: #c5c6ca;
+  --muted: #aeb0b6;
+  --rule: rgb(255 255 255 / 14%);
+  --field: rgb(255 255 255 / 6%);
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
 }
 
-html,
-body {
+* { box-sizing: border-box; }
+html, body {
   width: 100%;
   height: 100%;
   margin: 0;
   background: transparent;
   overflow: hidden;
-  color: #f5f6f8;
-  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: #f6f6f7;
+  font: 13px/1.4 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+button, input, textarea {
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  accent-color: var(--accent);
+}
+button:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
-.todo-shell {
-  width: 100%;
-  height: 100%;
+/* Tinted backing keeps text legible on bright wallpapers, even at minimum opacity. */
+main {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px 14px 12px;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  border: 1px solid rgb(255 255 255 / 17%);
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background:
-    linear-gradient(145deg, rgb(255 255 255 / calc(0.13 * var(--aevora-glass, 1))), transparent 46%, rgb(132 146 188 / calc(0.05 * var(--aevora-glass, 1)))),
-    rgb(22 22 24 / calc(0.56 * var(--aevora-glass, 1)));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 10px 26px rgba(0, 0, 0, 0.18);
   overflow: hidden;
+  background:
+    linear-gradient(145deg, rgb(255 255 255 / 8%), transparent 42%),
+    rgb(17 18 21 / calc(.58 + .36 * var(--aevora-glass, 1)));
+  box-shadow: inset 0 1px 0 #ffffff17, inset 0 -8px 22px #00000016;
 }
 
-.todo-head {
+header {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
   min-width: 0;
-}
-
-.todo-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #6cb6ff;
-  box-shadow: 0 0 0 3px rgba(108, 182, 255, 0.18);
-  flex: none;
-}
-
-.todo-title {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
   white-space: nowrap;
 }
+header svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+header .heading {
+  font: 600 15px/20px var(--font);
+  min-width: 0;
+}
+header .heading:not(input) { display: flex; align-items: center; gap: 10px; flex: 1; }
+header .heading:not(input)::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+header .status {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  font: 11px/16px var(--font);
+}
+header button.status:enabled { color: #ffd097; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
 
+.todo-shell { gap: 8px; padding: 14px; }
+#todo-undo { color: var(--accent); }
 .todo-count {
   flex: none;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.62);
-  white-space: nowrap;
-}
-
-.todo-status {
-  flex: none;
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.45);
   white-space: nowrap;
 }
 
@@ -77,7 +104,7 @@ body {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0;
   padding-right: 2px;
 }
 
@@ -95,17 +122,16 @@ body {
   padding: 18px 8px;
   text-align: center;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--muted);
 }
 
 .todo-item {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.055);
+  padding: 8px 3px;
+  border-bottom: 1px solid var(--rule);
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
@@ -132,14 +158,19 @@ body {
 }
 
 .todo-item.done .todo-check {
-  background: #6cb6ff;
-  border-color: #6cb6ff;
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .todo-text {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font-family: inherit;
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.4;
   color: rgba(255, 255, 255, 0.92);
   overflow-wrap: anywhere;
@@ -147,7 +178,7 @@ body {
 }
 
 .todo-item.done .todo-text {
-  color: rgba(255, 255, 255, 0.42);
+  color: rgba(255, 255, 255, 0.60);
   text-decoration: line-through;
 }
 
@@ -159,7 +190,7 @@ body {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.42);
+  color: rgba(255, 255, 255, 0.60);
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
@@ -168,8 +199,12 @@ body {
 }
 
 .todo-item:hover .todo-del,
-.todo-del:focus-visible {
+.todo-item:focus-within .todo-del {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .todo-del { opacity: 1; }
 }
 
 .todo-del:hover {
@@ -199,7 +234,7 @@ body {
 }
 
 .todo-input::placeholder {
-  color: rgba(255, 255, 255, 0.42);
+  color: rgba(255, 255, 255, 0.60);
 }
 
 .todo-input:focus {

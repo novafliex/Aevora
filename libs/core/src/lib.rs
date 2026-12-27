@@ -7,8 +7,8 @@ pub mod state;
 pub mod system_state;
 pub mod utils;
 
-pub use chrono;
 pub use error::SeelenLibError;
+pub use jiff::Timestamp;
 pub use rect::*;
 
 #[macro_use(Serialize, Deserialize)]
@@ -20,7 +20,7 @@ extern crate schemars;
 #[macro_use(FromPrimitive, IntoPrimitive)]
 extern crate num_enum;
 
-#[cfg(feature = "gen-binds")]
+#[cfg(all(feature = "gen-binds", not(feature = "salvo")))]
 #[test]
 fn generate_schemas() {
     use state::{AppConfig, IconPack, Plugin, Settings, Theme, Widget};

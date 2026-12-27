@@ -1,4 +1,5 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
+import { placeInHost } from "libs/ui/pluginPlacement.ts";
 import type { PluginId, ToolbarItem, ToolbarItem2, ToolbarState } from "@seelen-ui/lib/types";
 import { matchIds } from "../utils.ts";
 import { debounce } from "lodash";
@@ -125,7 +126,6 @@ export function restoreStateToDefault() {
     ],
     center: ["@seelen/tb-calendar-popup" as PluginId],
     right: [
-      "@seelen/tb-calendar-popup" as PluginId,
       "@seelen/tb-network-popup" as PluginId,
       "@seelen/tb-bluetooth-popup" as PluginId,
       "@seelen/tb-media-popup" as PluginId,
@@ -149,7 +149,9 @@ const emitSyncEvent = debounce((state: OptimisticToolbarState) => {
   emit<SyncPayload>("hidden::sync-toolbar-items", { source: CLIENT_ID, state });
 }, 300);
 
+let pendingSave = false;
 const saveTbState = debounce(async (state: OptimisticToolbarState) => {
+  pendingSave = false;
   console.trace("Saving toolbar state");
   const { left, center, right } = listToGroups(state.items);
   await invoke(SeelenCommand.StateWriteToolbarItems, {
@@ -179,8 +181,25 @@ $effect.root(() => {
     }
 
     emitSyncEvent(state);
+    pendingSave = true;
     saveTbState(state);
   });
+});
+
+subscribe(SeelenEvent.PluginPlacementChanged, ({ payload }) => {
+  const [target, plugin, side] = payload;
+  if (target !== "@seelen/fancy-toolbar") return;
+  const items = placeInHost<ToolbarItem2>(
+    _toolbarState.items,
+    (item) => item === plugin,
+    side,
+    plugin,
+  );
+  if (items === _toolbarState.items) return;
+  emitSyncEvent.cancel();
+  // Each monitor receives the edit. Only reschedule a write for unsaved local changes.
+  isRemoteUpdate = !pendingSave;
+  _toolbarState = { ..._toolbarState, items };
 });
 
 subscribe(SeelenEvent.PluginEnabled, (e) => {

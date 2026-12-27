@@ -4,6 +4,7 @@
 mod application;
 pub(crate) use application::aevora_paths;
 mod domain;
+mod plugin_placement;
 
 use std::{path::PathBuf, sync::Once};
 

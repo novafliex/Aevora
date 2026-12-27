@@ -33,6 +33,11 @@ context_menu:
   remove_separator: Remove Separator
   reorder_disable: Lock taskbar
   reorder_enable: Unlock taskbar
+battery:
+  plugged: Plugged in
+  charging: Charging
+  smart_charge: Smart charging
+  unavailable: Battery status unavailable
 media:
   open_controls: Open media controls
   previous: Previous track

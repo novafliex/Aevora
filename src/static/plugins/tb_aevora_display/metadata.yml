@@ -1,7 +1,11 @@
 id: "@aevora/display-status"
 metadata:
-  displayName: 显示器亮度
-  description: 显示当前显示器亮度，点击打开控制中心调整亮度
+  displayName:
+    zh-CN: 显示器亮度
+    en: Display brightness
+  description:
+    zh-CN: 显示支持调节的屏幕平均亮度，悬停查看各屏亮度
+    en: Show average brightness. Hover for each supported display.
 icon: TbBrightnessUp
 target: "@seelen/fancy-toolbar"
 plugin:

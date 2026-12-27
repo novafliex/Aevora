@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
@@ -20,7 +20,8 @@ await esbuild.build({
 });
 
 await copyFile(resolve(here, "index.html"), resolve(widgetDir, "index.html"));
-await copyFile(resolve(here, "index.css"), resolve(widgetDir, "index.css"));
+const styles = await Promise.all(["../surface.css", "index.css"].map((file) => readFile(resolve(here, file), "utf8")));
+await writeFile(resolve(widgetDir, "index.css"), styles.join("\n"));
 await copyFile(resolve(here, "metadata.yml"), resolve(widgetDir, "metadata.yml"));
 
 console.log("Built notes widget to", widgetDir);

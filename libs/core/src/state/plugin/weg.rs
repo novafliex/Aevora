@@ -30,4 +30,23 @@ pub struct WegPluginItem {
     pub badge: Option<String>,
     /// JS function definition that will be executed when the item is clicked.
     pub on_click: Option<String>,
+    /// Optional wheel gestures, evaluated with the same scopes as the click action.
+    pub on_wheel_up: Option<String>,
+    pub on_wheel_down: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dock_gestures_round_trip_and_are_optional() {
+        let old: WegPluginItem = serde_json::from_str(r#"{"render":"return 1"}"#).unwrap();
+        assert!(old.on_wheel_up.is_none() && old.on_wheel_down.is_none());
+        let item: WegPluginItem =
+            serde_json::from_str(r#"{"onWheelUp":"up()","onWheelDown":"down()"}"#).unwrap();
+        let json = serde_json::to_value(item).unwrap();
+        assert_eq!(json["onWheelUp"], "up()");
+        assert_eq!(json["onWheelDown"], "down()");
+    }
 }

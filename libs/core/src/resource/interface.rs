@@ -80,7 +80,10 @@ pub trait SluResource: Sized + Serialize + DeserializeOwned {
             .unwrap_or_default()
             .to_string_lossy()
             .to_string();
-        meta.internal.written_at = fs_meta.modified()?.into();
+        meta.internal.written_at = fs_meta
+            .modified()?
+            .try_into()
+            .map_err(|_| "Resource modification time is out of range")?;
 
         resource.sanitize();
         resource.validate()?;
