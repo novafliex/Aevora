@@ -12,7 +12,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 test("hide and reopen during a start do not stop the newer visible scan", async () => {
   const start = gate();
   const calls: boolean[] = [];
-  const scan = new ScanLifecycle((enabled) => { calls.push(enabled); return start.promise; }, () => {}, assert.fail);
+  const scan = new ScanLifecycle((enabled) => { calls.push(enabled); return start.promise; }, () => {}, (error) => assert.fail(String(error)));
   const done = scan.setDesired(true);
   await tick();
   scan.setDesired(false);
@@ -28,7 +28,7 @@ test("hiding while starting stops after the start settles; reopening during stop
   const scan = new ScanLifecycle((enabled) => {
     calls.push(enabled);
     return enabled ? start.promise : stop.promise;
-  }, () => {}, assert.fail);
+  }, () => {}, (error) => assert.fail(String(error)));
   const done = scan.setDesired(true);
   await tick();
   scan.setDesired(false);
