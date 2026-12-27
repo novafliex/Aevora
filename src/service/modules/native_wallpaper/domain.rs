@@ -33,7 +33,7 @@ pub trait NativeWallpaperSystem: Sized {
 }
 
 /// Persisted while the native wallpaper is managed by Seelen UI.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedState {
     pub original: OriginalWallpaper,
@@ -75,20 +75,17 @@ pub struct Slideshow {
 }
 
 pub fn paths_eq(a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b)
+    super::ownership::paths_eq(a, b)
 }
 
-/// Files of Seelen UI (bundled or user resources, thumbnails, our black image) are never taken
-/// as the user's own wallpaper, even if left by a previous session that didn't restore it.
+/// Files belonging to Aevora or legacy Seelen UI are not user originals.
 pub fn is_seelen_owned(wallpaper: &str) -> bool {
-    let lower = wallpaper.to_lowercase();
-    if lower.contains(slu_ipc::identity::APP_ID) || lower.contains("com.seelen.seelen-ui") || lower.contains("seelen.seelenui_") {
-        return true;
-    }
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.to_string_lossy().to_lowercase()))
-        .is_some_and(|dir| lower.starts_with(&dir))
+    let exe = std::env::current_exe().ok();
+    let install = exe
+        .as_ref()
+        .and_then(|exe| exe.parent())
+        .map(|dir| dir.to_string_lossy());
+    super::ownership::owned_path(wallpaper, slu_ipc::identity::APP_ID, install.as_deref())
 }
 
 /// 8x8 24 bits black bitmap (rows of 24 bytes, already 4-byte aligned).

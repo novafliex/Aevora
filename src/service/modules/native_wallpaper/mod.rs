@@ -10,5 +10,6 @@
 
 mod application;
 mod domain;
+mod ownership;
 
 pub use self::application::NativeWallpaperManager;
