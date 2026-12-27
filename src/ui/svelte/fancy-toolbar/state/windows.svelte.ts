@@ -1,23 +1,14 @@
+import { selectForegroundWindows } from "libs/ui/svelte/utils/foregroundWindows.ts";
 import { Widget } from "@seelen-ui/lib";
 import { FancyToolbarSide, type UserAppWindowColors } from "@seelen-ui/lib/types";
 import { settingsState } from "./settings.svelte.ts";
-import { focused, interactables, widgetStatuses, windowsColors } from "./getters.svelte.ts";
+import { focused, interactables, windowsColors } from "./getters.svelte.ts";
 
-export { focused, interactables, widgetStatuses, windowsColors };
+export { focused, interactables, windowsColors };
 
 const widget = Widget.getCurrent();
 
-const _topInteractableWindow = $derived(
-  interactables.value
-    .toSorted((a, b) => b.lastForegroundAt - a.lastForegroundAt)
-    .find((w) => w.monitor === widget.decoded.monitorId && !w.isIconic),
-);
-
-const _thereIsMaximizedOnBg = $derived(
-  interactables.value.some(
-    (w) => !w.isIconic && w.isZoomed && w.monitor === widget.decoded.monitorId,
-  ),
-);
+const foregroundWindows = $derived(selectForegroundWindows(interactables.value, widget.decoded.monitorId));
 
 const _isTbOverlapped = $derived.by(() => {
   // A non-interactable foreground (start menu, desktop, etc.) ignores the overlap if the user wants it.
@@ -41,21 +32,18 @@ const _isTbOverlapped = $derived.by(() => {
 });
 
 const _currentMonitorMaximizedColors = $derived.by((): UserAppWindowColors | null => {
-  const monitorId = widget.decoded.monitorId;
-  const maximized = interactables.value
-    .toSorted((a, b) => b.lastForegroundAt - a.lastForegroundAt)
-    .find((w) => !w.isIconic && w.isZoomed && w.monitor === monitorId);
+  const { maximized } = foregroundWindows;
   if (!maximized) return null;
   return windowsColors.value[maximized.id] ?? null;
 });
 
 class WindowsState {
   get topInteractableWindow() {
-    return _topInteractableWindow;
+    return foregroundWindows.top;
   }
 
   get thereIsMaximizedOnBg() {
-    return _thereIsMaximizedOnBg;
+    return !!foregroundWindows.maximized;
   }
 
   get isTbOverlapped() {

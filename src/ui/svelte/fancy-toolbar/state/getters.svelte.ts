@@ -5,21 +5,11 @@ import { plugins } from "libs/ui/svelte/utils/widgetPlugins.svelte.ts";
 
 export const currentMonitorId = Widget.getCurrent().decoded.monitorId!;
 
-export const virtualDesktop = lazyRune(async () => {
-  const initialDesktops = await invoke(SeelenCommand.StateGetVirtualDesktops);
-  return initialDesktops.monitors[currentMonitorId];
-});
-subscribe(SeelenEvent.VirtualDesktopsChanged, (e) => {
-  virtualDesktop.value = e.payload.monitors[currentMonitorId];
-});
-
 export const virtualDesktops = lazyRune(() => invoke(SeelenCommand.StateGetVirtualDesktops));
 subscribe(SeelenEvent.VirtualDesktopsChanged, virtualDesktops.setByPayload);
 
 export const monitors = lazyRune(() => invoke(SeelenCommand.SystemGetMonitors));
 subscribe(SeelenEvent.SystemMonitorsChanged, monitors.setByPayload);
-
-export const mousePos = lazyRune(() => invoke(SeelenCommand.GetMousePosition));
 
 export const settings = lazyRune(() => Settings.getAsync());
 Settings.onChange((s) => (settings.value = s));
@@ -35,25 +25,17 @@ subscribe(SeelenEvent.UserAppWindowsColorsChanged, windowsColors.setByPayload);
 export const focused = lazyRune(() => invoke(SeelenCommand.GetFocusedApp));
 subscribe(SeelenEvent.GlobalFocusChanged, focused.setByPayload);
 
-export const widgetStatuses = lazyRune(() => invoke(SeelenCommand.DebugGetWidgetsStatuses));
-subscribe(SeelenEvent.WidgetDebugInfoChanged, widgetStatuses.setByPayload);
-
 export const toolbarItems = lazyRune(() => invoke(SeelenCommand.StateGetToolbarItems));
 
 export { plugins };
 
 await Promise.all([
-  virtualDesktop.init(),
   virtualDesktops.init(),
   monitors.init(),
-  mousePos.init(),
   settings.init(),
   interactables.init(),
   windowsColors.init(),
   focused.init(),
-  widgetStatuses.init(),
   toolbarItems.init(),
   plugins.init(),
 ]);
-
-

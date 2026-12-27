@@ -1,3 +1,4 @@
+import { selectForegroundWindows } from "libs/ui/svelte/utils/foregroundWindows.ts";
 import { SeelenEvent, subscribe, Widget } from "@seelen-ui/lib";
 import { type FocusedApp, type StartMenuItem, SeelenWegSide, type UserAppWindow, type UserAppWindowColors } from "@seelen-ui/lib/types";
 import { settingsState } from "./settings.svelte.ts";
@@ -42,18 +43,7 @@ const _dockWindows = $derived(
   ),
 );
 
-const foregroundWindows = $derived.by(() => {
-  const monitorId = widget.decoded.monitorId;
-  let top: UserAppWindow | undefined;
-  let maximized: UserAppWindow | undefined;
-  for (const win of interactables.value) {
-    if (win.isIconic || win.monitor !== monitorId) continue;
-    // Keep the first window in input order when foreground timestamps tie.
-    if (!top || win.lastForegroundAt > top.lastForegroundAt) top = win;
-    if (win.isZoomed && (!maximized || win.lastForegroundAt > maximized.lastForegroundAt)) maximized = win;
-  }
-  return { top, maximized };
-});
+const foregroundWindows = $derived(selectForegroundWindows(interactables.value, widget.decoded.monitorId));
 
 const _currentMonitorMaximizedColors = $derived.by((): UserAppWindowColors | null => {
   const { maximized } = foregroundWindows;
