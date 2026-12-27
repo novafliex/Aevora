@@ -85,3 +85,37 @@ Or use a process-tree snapshot in PowerShell as described in the audit workflow.
   here.
 - Target "idle process tree under 150 MB" is **not met** by this WebView2-based branch; the remaining memory is
   primarily the WebView2 GPU/browser/renderer baseline plus the Rust host (see breakdown above).
+
+
+## 6. Phase 1 independent build — measurement checklist (2026-12-27)
+
+The historical measurements above are for the earlier deployment and cannot be treated as the current independent
+build's baseline. Use a newly built, hash-identified installer on a Windows test machine. Record exact Git commit,
+installer SHA-256, OS/WebView2 version, display topology and scale, enabled widgets/profile, power mode and process age.
+Take a matching before/after profile using the same machine and conditions; repeat each comparison at least three times.
+
+The sampler now includes Aevora host, service and CLI roots plus descendant processes, handle count and WebView2 process
+counts by browser, renderer, GPU, utility, crashpad and unknown roles. It does not export command lines. CPU and I/O deltas
+only compare matching PID **and creation time**; new or recycled process IDs are reported as unmatched. A sample with
+unmatched processes omits their CPU/I/O deltas (a lower bound, not a complete CPU measurement). Blank GPU or handle
+values mean unavailable, not zero. Earlier CSV files with incompatible columns are preserved; choose a new `-out` or
+use the default generated filename.
+
+```powershell
+# Run on the new Windows build and use unique labels for each repetition.
+.\fliex\sample.ps1 -label cold-first-60s-r1 -seconds 60 -step 1
+.\fliex\sample.ps1 -label idle-5min-r1 -seconds 300 -step 5
+.\fliex\sample.ps1 -label idle-30min-r1 -seconds 1800 -step 10
+.\fliex\sample.ps1 -label steady-2h-r1 -seconds 7200 -step 15
+.\fliex\sample.ps1 -label widgets-toggle-r1 -seconds 300 -step 5
+# Pure synthetic checks (no process query or desktop changes):
+.\fliex\sample.test.ps1
+```
+
+For cold start, separately record the elapsed time from launching the installed binary to the first responsive desktop
+and Dock. Start the `cold-first-60s` capture as soon as the process is visible; the script cannot measure pre-process
+startup. For the toggle capture, annotate timestamps for component enable, hide and disable, and verify the corresponding
+WebView2 processes are released rather than merely hidden where applicable. Compare full-tree Working Set, Private Bytes,
+CPU, threads, handles and WebView2 process counts at the specified checkpoints. Include crash/restart, sleep/wake,
+full-screen and multi-monitor behavior in the independent Windows acceptance log. No new Windows resource numbers were
+measured during the Linux cloud audit.

@@ -31,6 +31,9 @@ jobs:
         with:
           node-version: "24"
       - run: node --test scripts/migrate-profile.test.mjs scripts/license-bundle.test.mjs
+      - name: Verify process sampler with synthetic snapshots
+        shell: pwsh
+        run: ./fliex/sample.test.ps1
 
   rust-check:
     runs-on: windows-2025
