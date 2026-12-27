@@ -4,6 +4,7 @@ pub mod by_theme;
 pub mod by_wallpaper;
 pub mod by_widget;
 mod file_io;
+mod merge;
 pub mod settings_by_app;
 pub mod shortcuts;
 
@@ -658,6 +659,23 @@ impl Settings {
 
         self.polling_interval = self.polling_interval.max(1);
         Ok(())
+    }
+
+    /// Apply only caller-edited fields against the current settings. A
+    /// stale complete settings snapshot must not overwrite native changes.
+    /// Returns None when there is no effective edit.
+    pub fn merge_user_edit(&self, expected: &Self, desired: &Self) -> Result<Option<Self>> {
+        let current = serde_json::to_value(self)?;
+        let expected = serde_json::to_value(expected)?;
+        let desired = serde_json::to_value(desired)?;
+        let merged = merge::merge_value(Some(&expected), Some(&desired), Some(&current), "")?
+            .ok_or("Merged settings cannot be empty")?;
+        if merged == current {
+            return Ok(None);
+        }
+        let mut result: Self = serde_json::from_value(merged)?;
+        result.sanitize()?;
+        Ok(Some(result))
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {

@@ -104,6 +104,28 @@ impl crate::tauri_handlers::Handlers {
         Ok(())
     }
 
+    pub fn state_merge_settings(
+        webview: WebviewWindow,
+        expected: Settings,
+        settings: Settings,
+    ) -> Result<Settings> {
+        request_widget_permission(&webview, WidgetPerm::ModifyConfiguration)?;
+        let mut actual = None;
+        let mut changed = false;
+        StateManager::update_settings(|state| {
+            if let Some(merged) = state.settings.merge_user_edit(&expected, &settings)? {
+                state.settings = merged;
+                changed = true;
+            }
+            actual = Some(state.settings.clone());
+            Ok(changed)
+        })?;
+        if changed {
+            crate::backups::application::on_settings_saved();
+        }
+        actual.ok_or_else(|| "Settings merge produced no snapshot".into())
+    }
+
     pub fn state_get_settings_by_app() -> Vec<AppConfig> {
         BUNDLED_SETTINGS_BY_APP.iter().cloned().collect()
     }
