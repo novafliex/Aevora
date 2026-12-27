@@ -5,7 +5,7 @@ mod windows;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        OnceLock,
+        Arc, OnceLock,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -15,7 +15,6 @@ use seelen_core::system_state::{
     LiveWindowPreviewState, UserAppWindowColors, UserAppWindowPreview, WindowHandle,
     WindowIdentity, WindowPreviewTarget,
 };
-use slu_utils::{Debounce, debounce};
 
 use crate::{
     error::{Result, ResultLogExt},
@@ -53,7 +52,7 @@ pub struct AppPreviewsManager {
     previews: SyncHashMap<WindowHandle, PreviewEntry>,
     /// One-by-one capture queue, processed by a dedicated thread.
     capture_tx: crossbeam_channel::Sender<Ticket>,
-    pending: TracedMutex<HashSet<Ticket>>,
+    pending: Arc<TracedMutex<HashSet<Ticket>>>,
 }
 
 event_manager!(AppPreviewsManager, PreviewsEvent);
@@ -91,7 +90,7 @@ impl AppPreviewsManager {
             platform: Platform::create(),
             previews: SyncHashMap::new(),
             capture_tx,
-            pending: TracedMutex::new(HashSet::new()),
+            pending: Arc::new(TracedMutex::new(HashSet::new())),
         }
     }
 
@@ -119,13 +118,17 @@ impl AppPreviewsManager {
             match event {
                 PreviewsSysEvent::WindowChanged { hwnd } => manager.request_capture(hwnd),
                 PreviewsSysEvent::WindowRestored { hwnd } => {
-                    std::thread::spawn(move || {
-                        std::thread::sleep(RESTORED_CAPTURE_DELAY);
-                        // The window may have been re-minimized/hidden during the delay.
-                        if crate::platform::window::Window::from(hwnd).is_visible() {
-                            Self::instance().request_capture(hwnd);
-                        }
-                    });
+                    let ticket = manager.previews.get(&hwnd, |entry| entry.ticket);
+                    if let Some(ticket) = ticket {
+                        crate::get_tokio_handle().spawn(async move {
+                            tokio::time::sleep(RESTORED_CAPTURE_DELAY).await;
+                            if let Some(manager) = Self::get_if_initialized()
+                                && manager.current_ticket(&ticket)
+                            {
+                                manager.request_capture(hwnd);
+                            }
+                        });
+                    }
                 }
             }
         })
@@ -137,19 +140,12 @@ impl AppPreviewsManager {
             identity: crate::platform::window::Window::from(hwnd).id(),
             generation: CAPTURE_GENERATION.fetch_add(1, Ordering::Relaxed),
         };
-        let capture = debounce(
-            move |_| {
-                Self::instance().queue_capture(ticket);
-            },
-            CAPTURE_DEBOUNCE,
-        );
         self.previews.upsert(
             hwnd,
             PreviewEntry {
                 ticket,
                 preview: None,
                 colors: None,
-                capture,
                 requested: None,
                 last_background_capture: None,
             },
@@ -166,17 +162,44 @@ impl AppPreviewsManager {
         if !window.is_visible() {
             return;
         }
-        self.previews.get(&hwnd, |entry| {
-            // PrintWindow is synchronous and may ask the application's UI thread to paint.
-            // Cap automatic calls independently from user-visible fallback requests.
-            if entry
-                .last_background_capture
-                .is_none_or(|last| last.elapsed() >= BACKGROUND_CAPTURE_INTERVAL)
-            {
-                entry.last_background_capture = Some(Instant::now());
-                entry.capture.call(());
-            }
-        });
+        let ticket = self
+            .previews
+            .get(&hwnd, |entry| {
+                // PrintWindow may ask the application's UI thread to paint. Cap
+                // background calls independently from visible fallback requests.
+                if entry
+                    .last_background_capture
+                    .is_none_or(|last| last.elapsed() >= BACKGROUND_CAPTURE_INTERVAL)
+                {
+                    entry.last_background_capture = Some(Instant::now());
+                    Some(entry.ticket)
+                } else {
+                    None
+                }
+            })
+            .flatten();
+        if let Some(ticket) = ticket {
+            // A Debounce per registered HWND would reserve an OS thread for
+            // every running window. Use the existing async timer runtime and
+            // one bounded native capture queue instead.
+            let pending = self.pending.clone();
+            let sender = self.capture_tx.clone();
+            crate::get_tokio_handle().spawn(async move {
+                tokio::time::sleep(CAPTURE_DEBOUNCE).await;
+                Self::enqueue(ticket, &pending, &sender);
+            });
+        }
+    }
+
+    fn enqueue(
+        ticket: Ticket,
+        pending: &TracedMutex<HashSet<Ticket>>,
+        sender: &crossbeam_channel::Sender<Ticket>,
+    ) {
+        let inserted = pending.lock().insert(ticket);
+        if inserted && sender.try_send(ticket).is_err() {
+            pending.lock().remove(&ticket);
+        }
     }
 
     fn queue_capture(&self, ticket: Ticket) {
@@ -187,10 +210,7 @@ impl AppPreviewsManager {
         {
             return;
         }
-        let inserted = self.pending.lock().insert(ticket);
-        if inserted && self.capture_tx.try_send(ticket).is_err() {
-            self.pending.lock().remove(&ticket);
-        }
+        Self::enqueue(ticket, &self.pending, &self.capture_tx);
     }
 
     /// Refresh only visible snapshot fallbacks, at most once per FALLBACK_REFRESH.
@@ -330,7 +350,6 @@ struct PreviewEntry {
     ticket: Ticket,
     preview: Option<UserAppWindowPreview>,
     colors: Option<UserAppWindowColors>,
-    capture: Debounce<()>,
     requested: Option<Instant>,
     last_background_capture: Option<Instant>,
 }
