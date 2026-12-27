@@ -407,7 +407,7 @@ pub fn lock_rasterization_scale_to_one(webview: &tauri::WebviewWindow) -> Result
 }
 
 /// Use WebView2's supported memory policy for inactive, non-critical widgets.
-pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: bool) {
+pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
         COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
@@ -418,7 +418,9 @@ pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: bool) {
         let result = (|| unsafe {
             let core = platform_webview.controller().CoreWebView2()?;
             let core = core.cast::<ICoreWebView2_19>()?;
-            core.SetMemoryUsageTargetLevel(if low {
+            // Multiple visibility messages can queue while WebView2 is busy.
+            // Apply the latest policy rather than a stale captured transition.
+            core.SetMemoryUsageTargetLevel(if low.load(std::sync::atomic::Ordering::Acquire) {
                 COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
             } else {
                 COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL

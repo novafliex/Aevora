@@ -3,6 +3,7 @@ pub mod aevora_engine;
 #[path = "aevora_engine/service.rs"]
 pub mod aevora_engine_service;
 pub mod cli;
+mod liveness_policy;
 pub mod loader;
 pub mod manager;
 mod permission_snapshot;
@@ -224,10 +225,10 @@ fn trigger_widget_inner(
             ) {
                 return None;
             }
-            deployment.pods.get(&label, |pod| pod.identity())
+            deployment.pods.get(&label, |pod| pod.prepare_trigger())
         })
         .flatten()
-        .ok_or("Widget deployment or addressed instance is unavailable")?;
+        .ok_or("Widget deployment or addressed instance is unavailable")??;
 
     let (sequence, state) = {
         let mut pending = PENDING_ACTIONS
@@ -399,22 +400,27 @@ pub fn notify_widget_statuses_change() {
 
 // This event is a replaceable snapshot, not a per-status transition stream.
 fn publish_widget_statuses() {
-    let mut result = Vec::new();
+    emit_to_webviews(SeelenEvent::WidgetDebugInfoChanged, collect_widget_statuses());
+}
+
+fn collect_widget_statuses() -> Vec<WidgetDebugInfo> {
+    // Window identities were captured during creation, outside registry
+    // locks. Reading a status snapshot need not query the WebView dispatcher
+    // or reopen its process to identify the window.
+    let mut snapshots = Vec::new();
     WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
         deployment.pods.for_each(|(_, pod)| {
-            result.push(WidgetDebugInfo {
+            snapshots.push(WidgetDebugInfo {
                 label: pod.label.raw.clone(),
                 widget_id: pod.label.widget_id.to_string(),
                 monitor_id: pod.label.monitor_id.as_ref().map(|m| m.to_string()),
                 instance_id: pod.label.instance_id.map(|id| id.to_string()),
                 status: *pod.status(),
-                webview_window_id: pod
-                    .hwnd()
-                    .map(|h| crate::platform::window::Window::from(h).id()),
+                webview_window_id: pod.window_identity(),
             });
         });
     });
-    emit_to_webviews(SeelenEvent::WidgetDebugInfoChanged, result);
+    snapshots
 }
 
 fn valid_data_component(name: &str) -> bool {
@@ -622,22 +628,7 @@ impl crate::tauri_handlers::Handlers {
     }
 
     pub fn debug_get_widgets_statuses() -> Vec<WidgetDebugInfo> {
-        let mut result = Vec::new();
-        WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
-            deployment.pods.for_each(|(_, pod)| {
-                result.push(WidgetDebugInfo {
-                    label: pod.label.raw.clone(),
-                    widget_id: pod.label.widget_id.to_string(),
-                    monitor_id: pod.label.monitor_id.as_ref().map(|m| m.to_string()),
-                    instance_id: pod.label.instance_id.map(|id| id.to_string()),
-                    status: *pod.status(),
-                    webview_window_id: pod
-                        .hwnd()
-                        .map(|h| crate::platform::window::Window::from(h).id()),
-                });
-            });
-        });
-        result
+        collect_widget_statuses()
     }
 
     pub fn debug_open_dev_tools(label: String) -> Result<()> {
