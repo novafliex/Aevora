@@ -2,6 +2,8 @@ import type { UserAppWindow, WegItem } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
 interface ReconcileOptions {
+  /** Bulk lookup for the current snapshot, equivalent to filtering with matches. */
+  windowsForItem?: (item: AppOrFileWegItem) => UserAppWindow[];
   matches: (item: AppOrFileWegItem, window: UserAppWindow) => boolean;
   sameApplication: (a: AppOrFileWegItem, b: AppOrFileWegItem) => boolean;
   isInTray: (item: AppOrFileWegItem) => boolean;
@@ -19,7 +21,10 @@ export function reconcileDockItems(
   const covered = new Set<string>();
   const removed = new Set<string>();
   const survivingApps: AppOrFileWegItem[] = [];
-  const matching = new Map(applications.map(item => [item.id, windows.filter(window => options.matches(item, window))]));
+  const matching = new Map(applications.map(item => [
+    item.id,
+    options.windowsForItem?.(item) ?? windows.filter(window => options.matches(item, window)),
+  ]));
   const record = (item: AppOrFileWegItem, owned: UserAppWindow[]) => {
     survivingApps.push(item);
     for (const window of owned) covered.add(window.id);
@@ -30,8 +35,9 @@ export function reconcileDockItems(
     if (item.pinned) continue;
     const owned = matching.get(item.id) ?? [];
     const uncovered = owned.some(window => !covered.has(window.id));
-    const duplicate = survivingApps.some(existing => options.sameApplication(existing, item));
-    if (uncovered || (!duplicate && !owned.length && options.isInTray(item))) {
+    const trayOnly = !owned.length && !survivingApps.some(existing => options.sameApplication(existing, item)) &&
+      options.isInTray(item);
+    if (uncovered || trayOnly) {
       record(item, owned);
     } else {
       removed.add(item.id);

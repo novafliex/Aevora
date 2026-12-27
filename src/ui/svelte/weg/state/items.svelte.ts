@@ -7,7 +7,7 @@ import type { AppOrFileWegItem, SeparatorWegItem } from "../types.ts";
 import { isSameAppItem, isWindowOfItem } from "../appManagement/appIdentity.ts";
 import { reconcileDockItems } from "../appManagement/lifecycle.ts";
 import { isRunningInTray } from "./tray.svelte.ts";
-import { interactables } from "./windows.svelte.ts";
+import { getWindowsForItem, interactables } from "./windows.svelte.ts";
 import { plugins, startMenu, wegItems } from "./getters.svelte.ts";
 import { isHorizontalDock } from "./settings.svelte.ts";
 import { stableUUID } from "libs/ui/utils.ts";
@@ -297,6 +297,7 @@ $effect.root(() => {
     const state = _dockState;
     const menu = startMenu.value;
     const next = reconcileDockItems(state.items, windows, {
+      windowsForItem: (item) => getWindowsForItem(item, windows),
       matches: (item, window) => isWindowOfItem(item, window, menu),
       sameApplication: (a, b) => isSameAppItem(a, b, menu),
       isInTray: isRunningInTray,

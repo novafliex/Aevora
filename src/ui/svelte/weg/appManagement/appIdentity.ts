@@ -31,10 +31,10 @@ export function executableOfWindow(window: UserAppWindow): string {
  * that is launched (launcher or background service vs. user interface). Keyed by app id,
  * values are file names of the executables that own the application windows.
  */
-const WINDOW_EXECUTABLE_ALIASES: Record<string, readonly string[]> = {
+const WINDOW_EXECUTABLE_ALIASES = new Map<string, readonly string[]>([
   // NetEase UU Remote: the shortcut launches GameViewer\\GameViewer.exe, the window is owned by GameViewer\\bin\\GameViewer.exe
-  "netease.uuyc": ["gameviewer.exe"],
-};
+  ["netease.uuyc", ["gameviewer.exe"]],
+]);
 
 const fileName = (path: string) => normalized(path).split("/").at(-1) || "";
 
@@ -74,7 +74,7 @@ export function itemKeys(item: AppOrFileWegItem, startMenu: StartMenuSource = em
   const executable = executableOfItem(item);
   if (executable) keys.add(`exe:${executable}`);
 
-  for (const alias of WINDOW_EXECUTABLE_ALIASES[id ?? ""] ?? []) {
+  for (const alias of WINDOW_EXECUTABLE_ALIASES.get(id ?? "") ?? []) {
     keys.add(`name:${alias}`);
   }
 
@@ -101,33 +101,76 @@ function intersects(a: Set<string>, b: Set<string>): boolean {
   return false;
 }
 
-/**
- * Whether `window` belongs to the application of `item`.
- *
- * When both sides carry an app id they are the same application only if the ids are equal. This
- * keeps apart applications that share an executable (web apps and profiles running on the same
- * browser). As soon as one side has no app id, the executable decides. That is the case of apps
- * pinned as a plain executable whose windows report an id (e.g. WeChat), or whose windows report
- * none while the pinned item is a shortcut.
- */
+/** Explicit app ids separate profiles and web apps that share a browser executable.
+ * An undefined result lets a plain executable or shortcut decide the match. */
+function matchByAppId(item: AppOrFileWegItem, window: UserAppWindow): boolean | undefined {
+  if (!window.umid) return undefined;
+  if (item.umid) return item.umid.toLowerCase() === window.umid.toLowerCase();
+  return window.relaunch ? false : undefined;
+}
+
 export function isWindowOfItem(
   item: AppOrFileWegItem,
   window: UserAppWindow,
   startMenu: StartMenuSource = emptyMenu,
 ): boolean {
-  if (item.umid && window.umid) {
-    return item.umid.toLowerCase() === window.umid.toLowerCase();
-  }
-
-  // Different ids only when the window explicitly declared another application.
-  if (!item.umid && window.umid && window.relaunch) {
-    return false;
-  }
+  const byId = matchByAppId(item, window);
+  if (byId !== undefined) return byId;
 
   const itemExe = executableOfItem(item);
   if (itemExe && itemExe === executableOfWindow(window)) return true;
 
   return intersects(itemKeys(item, startMenu), windowKeys(window));
+}
+
+type WindowLookup = (item: AppOrFileWegItem, startMenu: StartMenuIndex) => UserAppWindow[];
+
+/** Group a snapshot by explicit app id when no window needs path-based matching. */
+export function indexWindows(windows: readonly UserAppWindow[]): WindowLookup {
+  if (!windows.length) return () => [];
+  const byId = new Map<string, UserAppWindow[]>();
+  for (const window of windows) {
+    if (!window.umid) return indexWindowKeys(windows);
+    const id = window.umid.toLowerCase();
+    const group = byId.get(id);
+    if (group) group.push(window);
+    else byId.set(id, [window]);
+  }
+
+  // A shortcut with no app id can still match an identified window by executable.
+  let fallback: WindowLookup | undefined;
+  return (item, startMenu) => {
+    if (item.umid) return byId.get(item.umid.toLowerCase())?.slice() ?? [];
+    fallback ??= indexWindowKeys(windows);
+    return fallback(item, startMenu);
+  };
+}
+
+/** Keep the original order across different lookup keys. */
+function indexWindowKeys(windows: readonly UserAppWindow[]): WindowLookup {
+  type Candidate = { window: UserAppWindow; position: number };
+  const byKey = new Map<string, Candidate[]>();
+  windows.forEach((window, position) => {
+    const candidate = { window, position };
+    for (const key of windowKeys(window)) {
+      const bucket = byKey.get(key);
+      if (bucket) bucket.push(candidate);
+      else byKey.set(key, [candidate]);
+    }
+  });
+
+  return (item, startMenu) => {
+    // One window may match by both id and path. Deduplicate by input position, not by app.
+    const matches = new Set<Candidate>();
+    for (const key of itemKeys(item, startMenu)) {
+      const candidates = byKey.get(key);
+      if (!candidates) continue;
+      for (const candidate of candidates) {
+        if (matchByAppId(item, candidate.window) !== false) matches.add(candidate);
+      }
+    }
+    return Array.from(matches).sort((a, b) => a.position - b.position).map(({ window }) => window);
+  };
 }
 
 /** Same application for two dock items (used when merging a new entry into the dock). */

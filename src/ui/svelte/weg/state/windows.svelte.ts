@@ -4,7 +4,7 @@ import { type FocusedApp, SeelenWegSide, type UserAppWindow, type UserAppWindowC
 import { settingsState } from "./settings.svelte.ts";
 import { debounce } from "lodash";
 import type { AppOrFileWegItem } from "../types.ts";
-import { isWindowOfItem } from "../appManagement/appIdentity.ts";
+import { indexWindows, isWindowOfItem } from "../appManagement/appIdentity.ts";
 import {
   focused,
   interactables,
@@ -42,6 +42,10 @@ const _dockWindows = $derived(
     virtualDesktops.value,
   ),
 );
+
+// Reconciliation needs every window. Display and stacking use the monitor/workspace subset.
+const allWindowsByApp = $derived(indexWindows(interactables.value));
+const dockWindowsByApp = $derived(indexWindows(_dockWindows));
 
 const foregroundWindows = $derived(selectForegroundWindows(interactables.value, widget.decoded.monitorId));
 
@@ -99,6 +103,8 @@ export function getWindowsForItem(
   windows: UserAppWindow[],
 ): UserAppWindow[] {
   const menu = startMenu.value;
+  if (windows === interactables.value) return allWindowsByApp(item, menu);
+  if (windows === _dockWindows) return dockWindowsByApp(item, menu);
   return windows.filter((w) => isWindowOfItem(item, w, menu));
 }
 
