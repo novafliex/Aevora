@@ -10,7 +10,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 pub use seelen_core::state::WidgetPerm;
 
-use super::permission_snapshot::commit_snapshot;
+use super::permission_snapshot::{commit_snapshot, enqueue_permission_request};
 
 use crate::{
     app::{emit_to_webviews, get_app_handle},
@@ -40,8 +40,11 @@ pub static WIDGET_PERMISSIONS: LazyLock<PermissionsManager> = LazyLock::new(|| {
 /// Permission dialogs are shown one at a time by a dedicated thread, so no lock is held
 /// while waiting for the user. Requests queued behind a dialog re-check the stored
 /// decision first, so spamming a command can't open more than one dialog for it.
-static DIALOG_QUEUE: LazyLock<mpsc::Sender<DialogRequest>> = LazyLock::new(|| {
-    let (tx, rx) = mpsc::channel::<DialogRequest>();
+// Cap pending requests so a widget cannot indefinitely grow the queue while
+// a user decides on an existing prompt.
+const MAX_PENDING_DIALOGS: usize = 64;
+static DIALOG_QUEUE: LazyLock<mpsc::SyncSender<DialogRequest>> = LazyLock::new(|| {
+    let (tx, rx) = mpsc::sync_channel::<DialogRequest>(MAX_PENDING_DIALOGS);
     spawn_named_thread("Permission Dialogs", move || {
         for request in rx {
             // a panic must not kill the queue: that request is denied (and not
@@ -184,13 +187,14 @@ impl PermissionsManager {
         // Slow path: queue a dialog and wait for the user's answer.
         // If the dialog thread is gone (panicked), deny by default.
         let (reply, answer) = mpsc::channel();
-        DIALOG_QUEUE
-            .send(DialogRequest {
+        enqueue_permission_request(
+            &DIALOG_QUEUE,
+            DialogRequest {
                 widget_id: widget_id.clone(),
                 command: command.clone(),
                 reply,
-            })
-            .map_err(|_| "Permission dialog queue is not available.")?;
+            },
+        )?;
         let granted = answer
             .recv()
             .map_err(|_| "Permission dialog closed without an answer.")?;
@@ -206,12 +210,11 @@ impl PermissionsManager {
         }
 
         let lang = rust_i18n::locale();
-        let widget_name = RESOURCES
-            .widgets
-            .read_sync(widget_id, |_, w| {
-                w.metadata.display_name.get(&lang).to_string()
-            })
-            .unwrap_or_else(|| widget_id.to_string());
+        let Some(widget_name) = RESOURCES.widgets.read_sync(widget_id, |_, w| {
+            w.metadata.display_name.get(&lang).to_string()
+        }) else {
+            return false;
+        };
 
         let message = t!(
             "widget_permissions.request_description",
