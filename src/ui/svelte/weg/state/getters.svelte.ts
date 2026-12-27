@@ -20,9 +20,6 @@ export const mousePos = lazyRune(async () => {
   const [x, y] = await invoke(SeelenCommand.GetMousePosition);
   return { x, y };
 });
-subscribe(SeelenEvent.GlobalMouseMove, ({ payload: [x, y] }) => {
-  mousePos.value = { x, y };
-});
 
 export const settings = lazyRune(() => Settings.getAsync());
 Settings.onChange((s) => (settings.value = s));
