@@ -3,7 +3,7 @@ import { type FocusedApp, type StartMenuItem, SeelenWegSide, type UserAppWindow,
 import { settingsState } from "./settings.svelte.ts";
 import { debounce } from "lodash";
 import type { AppOrFileWegItem } from "../types.ts";
-import { getStartMenuItems } from "../appManagement/startMenu.ts";
+import { watchStartMenuItems } from "../appManagement/startMenu.ts";
 import { isWindowOfItem } from "../appManagement/appIdentity.ts";
 import {
   focused,
@@ -108,9 +108,9 @@ export function getWindowsForItem(
   return windows.filter((w) => isWindowOfItem(item, w, startMenuItems));
 }
 
-/** Resolved once, lets dock items that are shortcuts be matched by the executable they launch. */
+/** Updated from Start Menu events, lets dock items that are shortcuts be matched by the executable they launch. */
 let startMenuItems: StartMenuItem[] = $state([]);
-getStartMenuItems().then((items) => {
+watchStartMenuItems((items) => {
   startMenuItems = items;
 });
 

@@ -4,7 +4,7 @@ import type { PluginId, WegItem, WegItems, StartMenuItem } from "@seelen-ui/lib/
 import { debounce } from "lodash";
 import { emit, listen } from "@tauri-apps/api/event";
 import type { AppOrFileWegItem, SeparatorWegItem } from "../types.ts";
-import { getStartMenuItems } from "../appManagement/startMenu.ts";
+import { watchStartMenuItems } from "../appManagement/startMenu.ts";
 import { isSameAppItem, isWindowOfItem } from "../appManagement/appIdentity.ts";
 import { reconcileDockItems } from "../appManagement/lifecycle.ts";
 import { isRunningInTray } from "./tray.svelte.ts";
@@ -133,9 +133,9 @@ function isSameAppOrFile(
   return isSameAppItem(a, b, startMenu);
 }
 
-/** Start Menu entries, resolved once (shared with the window matching). */
+/** Start Menu entries, refreshed on change (shared with window matching). */
 let startMenuItems: StartMenuItem[] = $state([]);
-getStartMenuItems().then((items) => {
+watchStartMenuItems((items) => {
   startMenuItems = items;
 });
 

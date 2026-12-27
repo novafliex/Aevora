@@ -3,7 +3,7 @@ import type { SysTrayIcon } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
 import type { AppOrFileWegItem } from "../types.ts";
 import { itemKeys } from "../appManagement/appIdentity.ts";
-import { getStartMenuItems } from "../appManagement/startMenu.ts";
+import { watchStartMenuItems } from "../appManagement/startMenu.ts";
 
 /**
  * Applications that keep running without any window register a system tray icon
@@ -14,7 +14,7 @@ const trayItems = lazyRune<SysTrayIcon[]>(() => invoke(SeelenCommand.GetSystemTr
 subscribe(SeelenEvent.SystemTrayChanged, trayItems.setByPayload);
 trayItems.init();
 let resolvedStartMenu = $state<Parameters<typeof itemKeys>[1]>([]);
-getStartMenuItems().then(items => { resolvedStartMenu = items; });
+watchStartMenuItems(items => { resolvedStartMenu = items; });
 
 /** The shell owns tray icons but is only "running" for the user when it has a window. */
 const NOT_USER_APPS = new Set(["c:/windows/explorer.exe"]);

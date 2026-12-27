@@ -2,14 +2,16 @@ import assert from "node:assert";
 import { test } from "node:test";
 import { isSameAppItem, isWindowOfItem } from "./appIdentity.ts";
 import "./test-loader.mjs";
-const { LAUNCH_LOCK_MS, launchOrActivate } = await import("./launchOrActivate.ts");
+const { LAUNCH_LOCK_MS, launchOrActivate, isLaunchPending, mostRecentWindow } = await import("./launchOrActivate.ts");
 import type { SysTrayIcon, UserAppWindow } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
 // The real backend is replaced by the loader used to run this file (see test-loader.mjs).
-const { calls, reset } = (await import("@seelen-ui/lib")) as unknown as {
+const { calls, reset, setStartMenuResponse, publishStubEvent } = (await import("@seelen-ui/lib")) as unknown as {
   calls: Array<{ command: string; args?: Record<string, unknown> }>;
   reset: () => void;
+  setStartMenuResponse: (promise: Promise<unknown[]>) => void;
+  publishStubEvent: (event: string, payload: unknown) => void;
 };
 
 function trays(...items: Array<Pick<SysTrayIcon, "sessionId" | "executablePath">>): SysTrayIcon[] {
@@ -102,6 +104,24 @@ test("launch lock: a window that is already in front is activated, never minimiz
   assert.ok(LAUNCH_LOCK_MS > 0);
 });
 
+test("expired pending launch entries cannot become active again after the clock changes", async () => {
+  reset();
+  const app = item({ id: "expired-lock", path: EXE });
+  await launchOrActivate(app, []);
+  const before = Date.now();
+  assert.equal(isLaunchPending(app, before), true);
+  assert.equal(isLaunchPending(app, before + LAUNCH_LOCK_MS + 1), false);
+  assert.equal(isLaunchPending(app, before), false);
+});
+
+test("most recent window uses the latest timestamp and keeps the first tie", () => {
+  const first = win({ id: "first", lastForegroundAt: 20 });
+  const older = win({ id: "older", lastForegroundAt: 10 });
+  const tie = win({ id: "tie", lastForegroundAt: 20 });
+  assert.strictEqual(mostRecentWindow([older, first, tie]), first);
+  assert.equal(mostRecentWindow([]), undefined);
+});
+
 test("cold shell start: a tray application is activated through its own icon without a new process", async () => {
   reset();
   const app = item({ id: "cold-tray", path: EXE });
@@ -123,6 +143,25 @@ test("ambiguous tray icons are never guessed or launched as another instance", a
   assert.equal(calls.filter((call) => call.command === "run").length, 0);
 });
 
+test("a tray-only app can retry once an ambiguous icon resolves to a single icon", async () => {
+  reset();
+  const app = item({ id: "tray-resolves", path: EXE });
+  const first = { sessionId: "one", executablePath: EXE };
+  await launchOrActivate(app, [], trays(first, { sessionId: "two", executablePath: EXE }));
+  await launchOrActivate(app, [], trays(first));
+  assert.equal(calls.filter((call) => call.command === "run").length, 0);
+  assert.deepEqual(calls.find((call) => call.command === "tray_action")?.args, { id: "one", action: "LeftClick" });
+});
+
+test("tray reveal uses the actual tray executable rather than a different pinned launcher", async () => {
+  reset();
+  const app = item({ id: "tray-owner", path: "D:\\Launcher\\app.exe" });
+  const actual = "D:\\Actual\\app.exe";
+  await launchOrActivate(app, [], trays({ sessionId: "actual", executablePath: actual }));
+  assert.deepEqual(calls.find((call) => call.command === "reveal")?.args, { exe: "d:/actual/app.exe" });
+  assert.equal(calls.filter((call) => call.command === "run").length, 0);
+});
+
 test("AppAdapter: a launcher shortcut is merged with the window of the real interface executable (UU Remote)", () => {
   const shortcut = item({ id: "uu", umid: "NetEase.uuyc", path: "C:\\StartMenu\\UU.lnk" });
   const startMenu = [{ path: "c:\\startmenu\\uu.lnk", umid: "NetEase.uuyc", target: "D:\\UU\\GameViewer.exe", display_name: "UU", toast_activator: null }];
@@ -130,4 +169,30 @@ test("AppAdapter: a launcher shortcut is merged with the window of the real inte
   assert.equal(isWindowOfItem(shortcut, ui, startMenu), true);
   // the alias is narrow: it does not merge unrelated applications
   assert.equal(isWindowOfItem(item({ id: "other", umid: "Some.App", path: "C:\\Other.lnk" }), ui, []), false);
+});
+
+
+test("the shared Start Menu cache uses fresh events instead of a stale startup response", async () => {
+  reset();
+  const { watchStartMenuItems, getStartMenuItems } = await import("./startMenu.ts");
+  let resolve!: (items: unknown[]) => void;
+  setStartMenuResponse(new Promise((r) => { resolve = r; }));
+  const first: unknown[] = [], second: unknown[] = [];
+  const stopFirst = watchStartMenuItems((items) => first.push(items));
+  const stopSecond = watchStartMenuItems((items) => second.push(items));
+  await new Promise<void>((ready) => setImmediate(ready));
+  assert.equal(calls.filter((call) => call.command === "start_menu").length, 1);
+  const fresh = [{ path: "C:\\Fresh.lnk" }];
+  publishStubEvent("start-menu::items-changed", fresh);
+  resolve([{ path: "C:\\Stale.lnk" }]);
+  assert.deepEqual(await getStartMenuItems(), fresh);
+  await Promise.resolve();
+  assert.deepEqual(first, [fresh]);
+  assert.deepEqual(second, [fresh]);
+  const later = [{ path: "C:\\Later.lnk" }];
+  publishStubEvent("start-menu::items-changed", later);
+  assert.deepEqual(await getStartMenuItems(), later);
+  assert.deepEqual(first, [fresh, later]);
+  assert.deepEqual(second, [fresh, later]);
+  stopFirst(); stopSecond();
 });
