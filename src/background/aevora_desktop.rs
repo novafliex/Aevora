@@ -36,7 +36,7 @@ use crate::{
     native_ui::graphics::{self, Graphics},
     platform::window::Window,
     resources::RESOURCES,
-    state::FULL_STATE,
+    state::{FULL_STATE, StateManager},
     utils::{atomic_write_file, constants::SEELEN_COMMON, lock_free::TracedMutex},
     widgets::webview::WidgetWebviewLabel,
 };
@@ -1196,18 +1196,11 @@ fn hide_selected_widget() {
     };
     std::thread::spawn(move || {
         let id = WidgetId::from(widget_id.as_str());
-        let mut settings = FULL_STATE.load().settings.clone();
-        settings.by_widget.set_enabled(&id, false);
-        if let Err(err) = settings.sanitize() {
-            log::warn!("aevora_desktop: failed to sanitize settings: {err}");
-            return;
-        }
-        FULL_STATE.rcu(move |state| {
-            let mut state = state.cloned();
-            state.settings = settings.clone();
-            state
-        });
-        if let Err(err) = FULL_STATE.load().write_settings() {
+        if let Err(err) = StateManager::update_settings(move |state| {
+            state.settings.by_widget.set_enabled(&id, false);
+            state.settings.sanitize()?;
+            Ok(true)
+        }) {
             log::warn!("aevora_desktop: failed to save settings: {err}");
             return;
         }

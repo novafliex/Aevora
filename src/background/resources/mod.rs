@@ -22,7 +22,7 @@ use uuid::Uuid;
 use crate::{
     app::emit_to_webviews,
     error::{Result, ResultLogExt},
-    state::FULL_STATE,
+    state::StateManager,
     utils::{constants::SEELEN_COMMON, date_based_hex_id, lock_free::TracedMutex},
 };
 
@@ -350,8 +350,7 @@ impl ResourceManager {
         };
 
         std::thread::spawn(move || {
-            FULL_STATE.rcu(move |state| {
-                let mut state = state.cloned();
+            if let Err(error) = StateManager::update_settings(move |state| {
                 match kind {
                     ResourceKind::Theme => {
                         let theme_id = ThemeId::from(id.clone());
@@ -390,14 +389,15 @@ impl ResourceManager {
                     }
                     _ => {}
                 }
-                state
-            });
+                Ok(true)
+            }) {
+                log::error!("Failed to activate resource: {error}");
+                return;
+            }
 
             for plugin_id in plugin_events {
                 emit_to_webviews(SeelenEvent::PluginEnabled, plugin_id);
             }
-
-            FULL_STATE.load().write_settings().log_error();
         });
     }
 }

@@ -9,7 +9,7 @@ use seelen_core::{
 use crate::{
     error::Result,
     resources::RESOURCES,
-    state::FULL_STATE,
+    state::StateManager,
     utils::{constants::SEELEN_COMMON, date_based_hex_id},
 };
 
@@ -104,13 +104,11 @@ impl crate::tauri_handlers::Handlers {
         RESOURCES.load(&ResourceKind::IconPack, &dir).await?;
 
         let pack_id: IconPackId = USER_PACK_ID.into();
-        FULL_STATE.rcu(|state| {
-            let mut state = state.cloned();
+        StateManager::update_settings(|state| {
             state.settings.active_icon_packs.retain(|id| id != &pack_id);
-            state.settings.active_icon_packs.push(pack_id.clone());
-            state
-        });
-        FULL_STATE.load().write_settings()?;
+            state.settings.active_icon_packs.push(pack_id);
+            Ok(true)
+        })?;
 
         RESOURCES.emit_icon_packs();
         Ok(())

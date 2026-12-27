@@ -1,4 +1,7 @@
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 use seelen_core::state::{CssStyles, Dialog, DialogContent, Settings};
 
@@ -13,7 +16,7 @@ use crate::{
     },
 };
 
-use super::{AppSettings, StateManager};
+use super::{AppSettings, FULL_STATE, StateManager, settings_transaction::update_snapshot};
 
 impl AppSettings {
     pub(super) fn emit_settings(&self) -> Result<()> {
@@ -127,11 +130,52 @@ impl AppSettings {
         }
         changed
     }
+}
 
-    pub fn write_settings(&self) -> Result<()> {
-        self.settings.save(SEELEN_COMMON.settings_path())?;
-        self.emit_settings()?;
-        Ok(())
+static SETTINGS_UPDATE_GATE: Mutex<()> = Mutex::new(());
+
+impl StateManager {
+    /// Serialize all runtime writers and persist before publishing the new state.
+    pub(crate) fn update_settings(
+        change: impl FnOnce(&mut AppSettings) -> Result<bool>,
+    ) -> Result<()> {
+        Self::update_settings_inner(true, change)
+    }
+
+    /// Resource watcher sanitization historically updates the runtime snapshot
+    /// only, without discarding user preferences from disk.
+    pub(super) fn update_runtime_settings(
+        change: impl FnOnce(&mut AppSettings) -> Result<bool>,
+    ) -> Result<()> {
+        Self::update_settings_inner(false, change)
+    }
+
+    fn update_settings_inner(
+        persist: bool,
+        change: impl FnOnce(&mut AppSettings) -> Result<bool>,
+    ) -> Result<()> {
+        update_snapshot(
+            &SETTINGS_UPDATE_GATE,
+            || FULL_STATE.load().cloned(),
+            change,
+            |candidate| {
+                if persist {
+                    candidate.settings.save(SEELEN_COMMON.settings_path())?;
+                }
+                Ok(())
+            },
+            |candidate| {
+                let candidate = Arc::new(candidate);
+                FULL_STATE.store(candidate.clone());
+                candidate.emit_settings().map_err(|error| {
+                    if persist {
+                        format!("Settings saved; runtime update failed: {error}").into()
+                    } else {
+                        error
+                    }
+                })
+            },
+        )
     }
 }
 

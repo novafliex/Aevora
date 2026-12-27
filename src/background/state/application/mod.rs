@@ -2,6 +2,7 @@
 mod apps_config;
 mod performance;
 mod settings;
+mod settings_transaction;
 mod toolbar_items;
 mod weg_items;
 
@@ -299,13 +300,13 @@ async fn process_changes(changed: &HashSet<PathBuf>) -> Result<()> {
             .await?;
         RESOURCES.emit_wallpapers();
 
-        FULL_STATE.rcu(move |state| {
-            let mut state = state.cloned();
-            if state.sanitize_wallpaper_collections(&RESOURCES) {
-                state.emit_settings().log_error();
-            }
-            state
-        });
+        // Resource changes can remove active wallpapers at runtime. Preserve the
+        // existing in-memory-only behavior, but publish once, outside an RCU
+        // callback that may be retried concurrently.
+        StateManager::update_runtime_settings(|state| {
+            Ok(state.sanitize_wallpaper_collections(&RESOURCES))
+        })
+        .log_error();
     }
 
     if icons_changed {

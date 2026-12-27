@@ -96,12 +96,10 @@ impl crate::tauri_handlers::Handlers {
     pub fn state_write_settings(webview: WebviewWindow, mut settings: Settings) -> Result<()> {
         request_widget_permission(&webview, WidgetPerm::ModifyConfiguration)?;
         settings.sanitize()?;
-        FULL_STATE.rcu(move |state| {
-            let mut state = state.cloned();
-            state.settings = settings.clone();
-            state
-        });
-        FULL_STATE.load().write_settings()?;
+        StateManager::update_settings(move |state| {
+            state.settings = settings;
+            Ok(true)
+        })?;
         crate::backups::application::on_settings_saved();
         Ok(())
     }
