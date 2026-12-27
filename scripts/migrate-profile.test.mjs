@@ -363,6 +363,15 @@ describe('pure helpers', () => {
     assert.equal(migrator.isSameOrNested('C:\\Data\\com.novafliex.aevora.migration', 'C:\\Data\\com.novafliex.aevora'), false);
   });
 
+  test('isSameOrNested distinguishes parent traversal from a child beginning with two dots', () => {
+    const root = path.resolve('profile-root');
+    assert.equal(migrator.isSameOrNested(root, root), true);
+    assert.equal(migrator.isSameOrNested(path.join(root, '..backup'), root), true);
+    assert.equal(migrator.isSameOrNested(path.join(root, '..backup', 'nested'), root), true);
+    assert.equal(migrator.isSameOrNested(path.dirname(root), root), false);
+    assert.equal(migrator.isSameOrNested(path.join(path.dirname(root), '..backup'), root), false);
+  });
+
   test('lossless JSON parsing preserves big integers and raw numeric literals', () => {
     const text = '{"big":123456789012345678901234567890,"neg":-9007199254740993,"exp":1e400,"f":1.50}';
     const { value, hasBom } = migrator.parseJsonLossless(text);
@@ -1061,6 +1070,26 @@ describe('failure handling', () => {
 // ---------------------------------------------------------------------------
 
 describe('path and link safety', () => {
+  test('rejects migration state and targets nested under a two-dot-prefixed child', {
+    skip: process.platform !== 'win32',
+  }, (t) => {
+    const ws = createWorkspace(t);
+    makeSourceOnly(ws);
+    const child = path.join(ws.source, '..backup');
+    fs.mkdirSync(child);
+    const before = snapshotDir(ws.source);
+    const nestedTarget = path.join(child, 'com.novafliex.aevora');
+    assert.throws(() => migrator.resolveMigrationPaths({ source: ws.source, target: nestedTarget }), {
+      code: 'PATH_OVERLAP',
+    });
+    assert.throws(() => migrator.resolveMigrationPaths({ source: ws.source, target: ws.target, state: child }), {
+      code: 'PATH_OVERLAP',
+    });
+    assert.deepEqual(snapshotDir(ws.source), before);
+    assert.equal(existsNoFollow(ws.target), false);
+    assert.equal(existsNoFollow(nestedTarget), false);
+  });
+
   test('rejects wrong profile identifiers, relative/UNC/device/system/traversal paths and overlaps', (t) => {
     const ws = createWorkspace(t);
     makeSourceOnly(ws);
