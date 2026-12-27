@@ -7,16 +7,22 @@ test("denied websocket subscriptions reject and clean up while public events sti
     static OPEN = 1;
     static instances: MockSocket[] = [];
     readyState = 0;
+    closed = false;
     onopen: (() => void) | null = null;
     onmessage: ((ev: { data: string }) => void) | null = null;
     onclose: (() => void) | null = null;
     sent: Array<{ type: string; event: string }> = [];
-    constructor() {
+    constructor(public readonly url: string) {
       MockSocket.instances.push(this);
       queueMicrotask(() => {
         this.readyState = MockSocket.OPEN;
         this.onopen?.();
       });
+    }
+    close(): void {
+      this.closed = true;
+      this.readyState = 3;
+      this.onclose?.();
     }
     receive(message: object): void {
       this.onmessage?.({ data: JSON.stringify(message) });
@@ -35,9 +41,10 @@ test("denied websocket subscriptions reject and clean up while public events sti
   const target = globalThis as unknown as Record<symbol, unknown>;
   const oldChannel = target[key];
   delete target[key];
+  let credentialCalls = 0;
   Object.defineProperty(globalThis, "window", {
     configurable: true,
-    value: { __TAURI_INTERNALS__: { invoke: () => Promise.resolve({ token: "mock", endpoint: "ws://127.0.0.1:1/events" }) } },
+    value: { __TAURI_INTERNALS__: { invoke: () => Promise.resolve({ token: `mock-${++credentialCalls}`, endpoint: "ws://127.0.0.1:1/events" }) } },
   });
   Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: MockSocket });
   t.after(() => {
@@ -56,19 +63,39 @@ test("denied websocket subscriptions reject and clean up while public events sti
     channel.subscribe("private", () => privateCalls++),
   ]);
   assert.ok(denied.every((r) => r.status === "rejected" && /subscription denied/.test(String(r.reason))));
-  const socket = MockSocket.instances[0]!;
-  assert.equal(socket.sent.filter((m) => m.event === "private").length, 1);
-  socket.receive({ type: "event", event: "private", payload: "never received" });
+  const countRequests = (event: string): number => MockSocket.instances.flatMap((s) => s.sent).filter((m) => m.event === event).length;
+  const deniedSocket = MockSocket.instances[0]!;
+  assert.equal(countRequests("private"), 1);
+  assert.equal(deniedSocket.closed, true);
+  deniedSocket.receive({ type: "event", event: "private", payload: "never received" });
   assert.equal(privateCalls, 0);
   await assert.rejects(channel.subscribe("private", () => privateCalls++), /subscription denied/);
-  assert.equal(socket.sent.filter((m) => m.event === "private").length, 2);
+  assert.equal(countRequests("private"), 2);
 
   const payloads: unknown[] = [];
   const unsubscribe = await channel.subscribe("public", (event) => payloads.push(event.payload));
+  const socket = MockSocket.instances.at(-1)!;
   socket.receive({ type: "event", event: "public", payload: 42 });
   assert.deepEqual(payloads, [42]);
   unsubscribe();
   assert.deepEqual(socket.sent.at(-1), { type: "unsubscribe", event: "public" });
+  assert.equal(socket.closed, true);
   socket.receive({ type: "event", event: "public", payload: 43 });
   assert.deepEqual(payloads, [42]);
+
+  // A dropped connection with active listeners must refresh credentials and
+  // reconnect, while dropping the last listener cancels a pending reconnect.
+  const stop = await channel.subscribe("public", () => {});
+  const dropped = MockSocket.instances.at(-1)!;
+  dropped.close();
+  const beforeReconnect = credentialCalls;
+  await new Promise<void>((r) => setTimeout(r, 350));
+  assert.equal(credentialCalls, beforeReconnect + 1);
+  const reconnected = MockSocket.instances.at(-1)!;
+  assert.notEqual(reconnected.url, dropped.url);
+  reconnected.close();
+  stop();
+  const beforeIdle = MockSocket.instances.length;
+  await new Promise<void>((r) => setTimeout(r, 350));
+  assert.equal(MockSocket.instances.length, beforeIdle);
 });

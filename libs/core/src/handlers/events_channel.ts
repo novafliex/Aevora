@@ -77,6 +77,27 @@ class EventsChannel {
     this.#listeners.delete(event);
     this.#subscriptions.delete(event);
     this.#send({ type: "unsubscribe", event });
+    this.#disconnectIfIdle();
+  }
+
+  /** Stop the transport and its reconnect timer when the last observer leaves. */
+  #disconnectIfIdle(): void {
+    if (this.#listeners.size > 0) return;
+    if (this.#reconnectTimer !== null) {
+      clearTimeout(this.#reconnectTimer);
+      this.#reconnectTimer = null;
+    }
+    this.#pendingAcks.clear();
+    this.#credentials = null;
+    this.#reconnectDelay = RECONNECT_MIN_DELAY_MS;
+    const socket = this.#socket;
+    this.#socket = null;
+    if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onclose = null;
+      socket.close();
+    }
   }
 
   /** Sends the subscription if connected, otherwise it is sent on (re)connection. */
@@ -100,7 +121,7 @@ class EventsChannel {
   }
 
   async #connect(): Promise<void> {
-    if (this.#socket || this.#connecting) {
+    if (this.#listeners.size === 0 || this.#socket || this.#connecting) {
       return;
     }
     this.#connecting = true;
@@ -108,10 +129,15 @@ class EventsChannel {
     try {
       this.#credentials ??= invoke<SelfEventsToken>(SeelenCommand.GetSelfToken);
       const { token, endpoint } = await this.#credentials;
+      if (this.#listeners.size === 0) return;
 
       const socket = new WebSocket(`${endpoint}?token=${encodeURIComponent(token)}`);
-      socket.onopen = (): void => this.#onOpen();
-      socket.onmessage = (e: MessageEvent<string>): void => this.#onMessage(e.data);
+      socket.onopen = (): void => {
+        if (this.#socket === socket) this.#onOpen();
+      };
+      socket.onmessage = (e: MessageEvent<string>): void => {
+        if (this.#socket === socket) this.#onMessage(e.data);
+      };
       socket.onclose = (): void => this.#onClose(socket);
       this.#socket = socket;
     } catch (error) {
@@ -139,7 +165,9 @@ class EventsChannel {
     }
 
     if (message.type === "ack") {
-      this.#pendingAcks.get(message.event)?.shift()?.();
+      const queue = this.#pendingAcks.get(message.event);
+      queue?.shift()?.();
+      if (!queue?.length) this.#pendingAcks.delete(message.event);
       return;
     }
     if (message.type === "denied") {
@@ -148,6 +176,7 @@ class EventsChannel {
       this.#subscriptions.delete(message.event);
       this.#listeners.delete(message.event);
       subscription?.reject(new Error(`Event subscription denied: ${message.event}`));
+      this.#disconnectIfIdle();
       return;
     }
 
@@ -167,6 +196,9 @@ class EventsChannel {
   #onClose(socket: WebSocket): void {
     if (this.#socket === socket) {
       this.#socket = null;
+      // The server might have restarted or revoked the token. Fetch fresh
+      // credentials instead of retrying a stale endpoint forever.
+      this.#credentials = null;
       this.#onConnectionLost();
     }
   }
