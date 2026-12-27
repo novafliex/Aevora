@@ -93,3 +93,30 @@ test("plugin edits keep unrelated entries on all three parts of a live bar", () 
   const media: WegItem = { type: "Media", id: "player" };
   assert.deepEqual(placeInHost<WegItem>([plugin, media], (item) => item.type === "Plugin", "right", plugin), [media, plugin]);
 });
+
+
+test("replayed plugin placement is idempotent and keeps existing toolbar order", () => {
+  const plugin = "@aevora/battery-status" as PluginId;
+  const follower = "@aevora/display-status" as PluginId;
+  const left = { id: "hardcoded-separator-1" } as ToolbarItem2;
+  const right = { id: "hardcoded-separator-2" } as ToolbarItem2;
+  const items = [plugin, follower, left, right];
+  const matches = (item: ToolbarItem2) => item === plugin;
+  assert.strictEqual(placeInHost(items, matches, "left", plugin), items);
+  assert.deepEqual(placeInHost([plugin, follower, left, plugin, right], matches, "left", plugin), items);
+  assert.strictEqual(placeInHost(items, matches, "invalid", plugin), items);
+});
+
+test("dock placement preserves its slot, reconciles canonical IDs, and keeps other items", () => {
+  const id = "@aevora/battery-status" as PluginId;
+  const left: WegItem = { type: "Separator", id: "hardcoded-separator-1" };
+  const right: WegItem = { type: "Separator", id: "hardcoded-separator-2" };
+  const plugin: WegItem = { type: "Plugin", id: "canonical", plugin: id };
+  const duplicate: WegItem = { type: "Plugin", id: "stale", plugin: id };
+  const media: WegItem = { type: "Media", id: "player" };
+  const matches = (item: WegItem) => item.type === "Plugin" && item.plugin === id;
+  const items = [left, right, plugin, media];
+  assert.strictEqual(placeInHost(items, matches, "right", { ...plugin }), items);
+  assert.deepEqual(placeInHost([duplicate, left, right, duplicate, media], matches, "right", plugin), items);
+  assert.deepEqual(placeInHost([left, plugin, media, right], matches, "center", plugin), [left, plugin, media, right]);
+});
