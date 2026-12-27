@@ -96,10 +96,17 @@ Take a matching before/after profile using the same machine and conditions; repe
 
 The sampler now includes Aevora host, service and CLI roots plus descendant processes, handle count and WebView2 process
 counts by browser, renderer, GPU, utility, crashpad and unknown roles. It does not export command lines. CPU and I/O deltas
-only compare matching PID **and creation time**; new or recycled process IDs are reported as unmatched. A sample with
-unmatched processes omits their CPU/I/O deltas (a lower bound, not a complete CPU measurement). Blank GPU or handle
-values mean unavailable, not zero. Earlier CSV files with incompatible columns are preserved; choose a new `-out` or
-use the default generated filename.
+only compare matching PID **and creation time** with monotonic, available counters. New or recycled IDs are reported
+as unmatched; previous identities missing from the current sample are reported separately as departed. Even when all
+remaining processes match, a departed process could have consumed resources before exit. Use `deltaComplete=True`
+for comparable CPU/I/O intervals; incomplete intervals are lower bounds, not complete CPU measurements. Previously
+observed descendants remain in the tree while the exact PID and creation time are still alive, even if their parent
+exited. Sampling cannot detect a process that starts and exits entirely between two snapshots, even when
+`deltaComplete=True`. Blank memory,
+GPU, thread or handle values mean the full metric was unavailable, not zero. GPU is blank when no process counter
+matches (a real counted zero stays zero). Earlier CSV schemas are preserved; choose a new `-out` or use the default
+generated filename. Working Set is a sum of per-process resident pages and may count shared pages more than once;
+compare Private Bytes and equivalent conditions as well.
 
 ```powershell
 # Run on the new Windows build and use unique labels for each repetition.

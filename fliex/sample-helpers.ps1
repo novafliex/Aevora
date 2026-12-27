@@ -1,8 +1,22 @@
 # Pure helpers shared by the Win32_Process sampler and synthetic tests.
 # No raw command lines are exported: inspect only WebView2's process role.
 function Get-AevoraProcessTree {
-  param([object[]]$Processes)
-  $tree = @($Processes | Where-Object Name -in 'aevora.exe','aevora-service.exe','aevora-cli.exe')
+  param([object[]]$Processes, [object[]]$PreviousTree = @())
+  # Keep previously observed descendants while their exact identities remain
+  # alive, even if a root/browser exited. Otherwise an orphan renderer would
+  # disappear from the numbers before it actually released its resources.
+  $previousKeys = @{}
+  foreach ($p in $PreviousTree) {
+    $key = Get-AevoraProcessKey $p
+    if ($key) { $previousKeys[[string]$p.ProcessId] = $key }
+  }
+  $tree = @($Processes | Where-Object {
+    if ($_.Name -in 'aevora.exe','aevora-service.exe','aevora-cli.exe') {
+      $true
+    } elseif ($previousKeys.ContainsKey([string]$_.ProcessId)) {
+      (Get-AevoraProcessKey $_) -eq $previousKeys[[string]$_.ProcessId]
+    } else { $false }
+  })
   do {
     $previousCount = $tree.Count
     $parents = @{}
@@ -42,25 +56,42 @@ function Get-AevoraProcessKey {
 
 function Measure-AevoraProcessDeltas {
   param([object[]]$Previous, [object[]]$Current)
-  $byKey = @{}
+  $byKey = @{}; $previousUnknown = 0
   foreach ($p in $Previous) {
     $key = Get-AevoraProcessKey $p
-    if ($key) { $byKey[$key] = $p }
+    if ($key) { $byKey[$key] = $p } else { $previousUnknown++ }
   }
+  $currentKeys = @{}
   $cpu = [double]0; $read = [double]0; $write = [double]0; $matched = 0
   foreach ($p in $Current) {
     $key = Get-AevoraProcessKey $p
+    if ($key) { $currentKeys[$key] = $true }
     if (!$key -or !$byKey.ContainsKey($key)) { continue }
     $last = $byKey[$key]
-    # The cumulative counters must be monotonic for an unchanged process.
-    if ($p.KernelModeTime -lt $last.KernelModeTime -or $p.UserModeTime -lt $last.UserModeTime -or
-        $p.ReadTransferCount -lt $last.ReadTransferCount -or $p.WriteTransferCount -lt $last.WriteTransferCount) { continue }
+    # A missing counter is not zero; an incomplete process cannot contribute
+    # to a trustworthy CPU/I/O delta.
+    $valid = $true
+    foreach ($field in 'KernelModeTime','UserModeTime','ReadTransferCount','WriteTransferCount') {
+      if ($null -eq $last.$field -or $null -eq $p.$field -or $p.$field -lt $last.$field) {
+        $valid = $false
+        break
+      }
+    }
+    if (!$valid) { continue }
     $cpu += ([double]$p.KernelModeTime - [double]$last.KernelModeTime) + ([double]$p.UserModeTime - [double]$last.UserModeTime)
     $read += [double]$p.ReadTransferCount - [double]$last.ReadTransferCount
     $write += [double]$p.WriteTransferCount - [double]$last.WriteTransferCount
     $matched++
   }
-  [pscustomobject]@{ cpu = $cpu; read = $read; write = $write; matched = $matched; unmatched = $Current.Count - $matched }
+  # A process that exited during the interval may have used CPU/I/O before
+  # exit even when every remaining process matched. Mark the delta incomplete.
+  $departed = @($byKey.Keys | Where-Object { !$currentKeys.ContainsKey($_) }).Count
+  $unmatched = $Current.Count - $matched
+  [pscustomobject]@{
+    cpu = $cpu; read = $read; write = $write; matched = $matched; unmatched = $unmatched
+    departed = $departed; previousUnknown = $previousUnknown
+    complete = ($unmatched -eq 0 -and $departed -eq 0 -and $previousUnknown -eq 0)
+  }
 }
 
 function Measure-AevoraRoleCounts {
