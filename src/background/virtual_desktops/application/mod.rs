@@ -1,4 +1,5 @@
-pub mod native_wallpaper;
+pub mod latest_native_wallpaper;
+mod native_wallpaper;
 mod storage;
 mod wallpapers;
 
