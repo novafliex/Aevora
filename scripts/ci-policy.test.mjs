@@ -45,3 +45,12 @@ test("CI builds the UI and verifies optional bundles; toolchain-aware cache excl
   assert.match(cache.with.key, /Cargo\.lock/);
   assert.match(cache.with["restore-keys"], /rust-toolchain\.toml/);
 });
+
+test("uninstaller requires successful stop and restore before deleting the startup task", () => {
+  const hook = readFileSync(new URL("../src/templates/installer-hooks.nsh", import.meta.url), "utf8");
+  const uninstall = hook.split("!macro NSIS_HOOK_PREUNINSTALL")[1]?.split("!macroend")[0] ?? "";
+  const stop = uninstall.indexOf("aevora-service.exe\" stop");
+  const abort = uninstall.indexOf("Abort");
+  const remove = uninstall.indexOf("aevora-service.exe\" uninstall");
+  assert.ok(stop >= 0 && abort > stop && remove > abort);
+});
