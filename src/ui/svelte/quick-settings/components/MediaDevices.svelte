@@ -2,7 +2,9 @@
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { Icon } from "libs/ui/svelte/components/Icon";
   import { state as appState } from "../state.svelte";
-  import { throttle } from "lodash";
+  import { onDestroy } from "svelte";
+  import { createControlWriter } from "libs/ui/svelte/utils/controlWriter.ts";
+  import { shouldSwitchOutput, switchOutputRoles } from "../outputSwitch.ts";
   import { t } from "../i18n";
 
   const isZh = navigator.language.toLowerCase().startsWith("zh");
@@ -15,27 +17,28 @@
   let inputVolume = $state(0);
   let errorMessage = $state<string | null>(null);
   let switching = $state(false);
-  let pendingOutputId = $state<string | null>(null);
   let switchGeneration = $state(0);
 
-  $effect(() => {
-    outputVolume = Math.round((defaultOutput?.volume ?? 0) * 100);
-  });
-
-  $effect(() => {
-    inputVolume = Math.round((defaultInput?.volume ?? 0) * 100);
-  });
-
-  const setVolumeThrottled = throttle((deviceId: string, level: number) => {
-    invoke(SeelenCommand.SetVolumeLevel, {
-      deviceId,
-      sessionId: null,
-      level,
-    }).catch((error) => {
+  const writer = createControlWriter(100,
+    (deviceId, level) => invoke(SeelenCommand.SetVolumeLevel, { deviceId, sessionId: null, level }),
+    (deviceId, error) => {
       console.error(error);
+      if (defaultOutput?.id === deviceId) outputVolume = Math.round(defaultOutput.volume * 100);
+      if (defaultInput?.id === deviceId) inputVolume = Math.round(defaultInput.volume * 100);
       errorMessage = L("音量调节失败", "Volume change failed") + `: ${error instanceof Error ? error.message : String(error)}`;
-    });
-  }, 100);
+    },
+  );
+  onDestroy(() => writer.flushAndDispose());
+
+  $effect(() => {
+    const actual = Math.round((defaultOutput?.volume ?? 0) * 100);
+    if (!defaultOutput || !writer.isPending(defaultOutput.id)) outputVolume = actual;
+  });
+
+  $effect(() => {
+    const actual = Math.round((defaultInput?.volume ?? 0) * 100);
+    if (!defaultInput || !writer.isPending(defaultInput.id)) inputVolume = actual;
+  });
 
   async function toggleMute(deviceId: string) {
     try {
@@ -48,21 +51,19 @@
   }
 
   async function selectOutput(id: string) {
-    if (!id || pendingOutputId === id) return;
     const previous = defaultOutput?.id;
+    if (!shouldSwitchOutput(id, previous, switching)) return;
     switching = true;
     errorMessage = null;
     try {
-      await invoke(SeelenCommand.MediaSetDefaultDevice, { id, role: "multimedia" });
-      await invoke(SeelenCommand.MediaSetDefaultDevice, { id, role: "console" });
+      await switchOutputRoles(id, previous, (deviceId, role) =>
+        invoke(SeelenCommand.MediaSetDefaultDevice, { id: deviceId, role }),
+      );
     } catch (error) {
       console.error(error);
       errorMessage = L("切换输出设备失败", "Output device switch failed") + `: ${error instanceof Error ? error.message : String(error)}`;
-      // keep the select showing the actual default device after a failed switch
-      if (previous) await invoke(SeelenCommand.MediaSetDefaultDevice, { id: previous, role: "multimedia" }).catch(() => {});
     } finally {
       switching = false;
-      pendingOutputId = null;
       switchGeneration += 1;
     }
   }
@@ -80,10 +81,7 @@
         <select
           value={defaultOutput.id}
           disabled={switching}
-          onchange={(e) => {
-            pendingOutputId = e.currentTarget.value;
-            void selectOutput(pendingOutputId);
-          }}
+          onchange={(e) => { void selectOutput(e.currentTarget.value); }}
           title={L("输出设备", "Output device")}
           aria-label={L("输出设备", "Output device")}
         >
@@ -105,7 +103,7 @@
       oninput={(e) => {
         outputVolume = Number(e.currentTarget.value);
         errorMessage = null;
-        setVolumeThrottled(defaultOutput!.id, outputVolume / 100);
+        writer.set(defaultOutput!.id, outputVolume / 100);
       }}
       min={0}
       max={100}
@@ -128,7 +126,7 @@
       oninput={(e) => {
         inputVolume = Number(e.currentTarget.value);
         errorMessage = null;
-        setVolumeThrottled(defaultInput!.id, inputVolume / 100);
+        writer.set(defaultInput!.id, inputVolume / 100);
       }}
       min={0}
       max={100}
