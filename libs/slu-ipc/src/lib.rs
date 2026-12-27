@@ -3,6 +3,7 @@ pub mod commands;
 pub mod common;
 mod domain;
 pub mod error;
+mod frame;
 pub mod messages;
 pub mod identity;
 pub mod service;
