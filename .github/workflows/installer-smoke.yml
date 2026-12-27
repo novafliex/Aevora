@@ -17,17 +17,34 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - name: Build unsigned local installer without a target cache
+      - name: Install locked dependencies and build SDK
         shell: pwsh
         run: |
           cargo --version
           if ($LASTEXITCODE) { throw 'Missing pinned toolchain' }
           npm ci
           if ($LASTEXITCODE) { throw 'npm ci failed' }
-          node --test scripts/license-bundle.test.mjs scripts/migrate-profile.test.mjs
-          if ($LASTEXITCODE) { throw 'Migration or licensing tests failed' }
-          ./fliex/build.ps1 -Bundle -InternalTest
+      - name: Verify migration and licensing on Windows
+        shell: pwsh
+        run: |
+          node --test --test-reporter=spec scripts/license-bundle.test.mjs scripts/migrate-profile.test.mjs 2>&1 | Tee-Object -FilePath checks.log
+          if ($LASTEXITCODE) {
+            Get-Content checks.log -Tail 90 | ForEach-Object { Write-Host "::error::$_" }
+            throw 'Migration or licensing tests failed'
+          }
+      - name: Build unsigned local installer without a target cache
+        shell: pwsh
+        run: |
+          try {
+            ./fliex/build.ps1 -Bundle -InternalTest
+          } catch {
+            if (Test-Path target/aevora-build.log) {
+              Get-Content target/aevora-build.log -Tail 30 | ForEach-Object { Write-Host "::error::$_" }
+            }
+            throw
+          }
       - name: Install twice and verify profile isolation
+        id: install
         shell: pwsh
         run: |
           $packages = @(Get-ChildItem target/release/bundle/nsis -Filter '*.exe')
@@ -60,7 +77,7 @@ jobs:
           if (!(Get-ScheduledTask -TaskName 'Aevora Service' -TaskPath '\Aevora\' -ErrorAction SilentlyContinue)) { throw 'Startup task was not registered' }
           Write-Host 'Verified the installed CLI, startup task and five desktop widgets'
       - name: Uninstall
-        if: always()
+        if: always() && steps.install.outcome != 'skipped'
         shell: pwsh
         run: |
           $installDir = Join-Path $env:RUNNER_TEMP 'Aevora-smoke'
