@@ -32,7 +32,7 @@
     return () => { listener.then(unlisten => unlisten()); };
   });
 
-  const settings = $derived(settingsState.value as any);
+  const settings = $derived(settingsState.value);
   const isHorizontal = $derived(settings?.position === "Top" || settings?.position === "Bottom");
   const applicationMaterial = $derived.by(() => {
     const box = settingsState.widgetRect.hitboxRect;
@@ -44,20 +44,24 @@
     });
   });
 
+  const media = $derived(chooseSource(players.value, musicPrefs));
+  const hideQQMusicApp = $derived(
+    basename(media?.umid) === "qqmusic.exe" && dockState.items.some(entry => entry.type === "Media"),
+  );
+
   function isItemVisible(item: SwItem): boolean {
-    const pinnedVisibility = settings?.pinnedItemsVisibility as WegPinnedItemsVisibility;
+    const pinnedVisibility = settings?.pinnedItemsVisibility;
     const monitor = systemState.currentMonitor;
     const showPinned = pinnedVisibility === WegPinnedItemsVisibility.Always || monitor.isPrimary;
 
-    const media = chooseSource(players.value, musicPrefs);
     if (item.type === "Media") return true;
     if (item.type !== "AppOrFile") return showPinned;
-    if (dockState.items.some(entry => entry.type === "Media") && basename(media?.umid) === "qqmusic.exe" &&
+    if (hideQQMusicApp &&
       [item.umid, item.path, item.relaunch?.command].some(path => basename(path ?? "") === "qqmusic.exe")) return false;
     if (item.pinned && showPinned) {
       return true;
     }
-    return getWindowsForItem(item as any, windowsState.dockWindows).length > 0 || isRunningInTray(item);
+    return getWindowsForItem(item, windowsState.dockWindows).length > 0 || isRunningInTray(item);
   }
 
   // splits the flat items array (left..., left-separator, center..., right-separator, ...right)
@@ -73,7 +77,7 @@
   const horizontallyScrollableItems = $derived(flatVisibleItems.filter(item =>
     item.type !== "Media" && item.id !== HARDCODED_SEPARATOR_LEFT.id && item.id !== HARDCODED_SEPARATOR_RIGHT.id));
   const mediaItems = $derived(flatVisibleItems.filter(item => item.type === "Media"));
-  const mediaExpected = $derived(!!chooseSource(players.value, musicPrefs));
+  const mediaExpected = $derived(!!media);
   const stackedIds = $derived.by(() => {
     const ids = new Set<string>();
     if (!dockCapacity.stackWindows) return ids;
@@ -83,13 +87,7 @@
     }
     return ids;
   });
-  const isEmpty = $derived(
-    [
-      ...visibleGroupedItems.left,
-      ...visibleGroupedItems.center,
-      ...visibleGroupedItems.right,
-    ].filter((c) => c.type !== "Separator").length === 0,
-  );
+  const isEmpty = $derived(!flatVisibleItems.some(item => item.type !== "Separator"));
 
   const itemIndexById = $derived.by(() => {
     const map = new Map<string, number>();

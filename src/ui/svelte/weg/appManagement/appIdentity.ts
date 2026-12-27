@@ -38,25 +38,50 @@ const WINDOW_EXECUTABLE_ALIASES: Record<string, readonly string[]> = {
 
 const fileName = (path: string) => normalized(path).split("/").at(-1) || "";
 
-/** Keys of a dock item. `startMenu` lets shortcuts be resolved to the executable they launch. */
-export function itemKeys(item: AppOrFileWegItem, startMenu: readonly StartMenuItem[] = []): Set<string> {
+type StartMenuIndex = ReadonlyMap<string, ReadonlySet<string>>;
+type StartMenuSource = StartMenuIndex | readonly StartMenuItem[];
+
+/** Preserve every direct shortcut match, including multiple targets for one app id. */
+export function indexStartMenu(entries: readonly StartMenuItem[]): StartMenuIndex {
+  const index = new Map<string, Set<string>>();
+  for (const entry of entries) {
+    const id = entry.umid && `id:${entry.umid.toLowerCase()}`;
+    const path = normalized(entry.path);
+    const target = entry.target && `exe:${normalized(entry.target)}`;
+    if (!id && !target) continue;
+
+    for (const lookup of [id, path && `path:${path}`]) {
+      if (!lookup) continue;
+      let keys = index.get(lookup);
+      if (!keys) {
+        keys = new Set();
+        index.set(lookup, keys);
+      }
+      if (target) keys.add(target);
+      if (id) keys.add(id);
+    }
+  }
+  return index;
+}
+
+const emptyMenu = indexStartMenu([]);
+
+/** Keys of a dock item. Only the item's original id and path can resolve shortcuts. */
+export function itemKeys(item: AppOrFileWegItem, startMenu: StartMenuSource = emptyMenu): Set<string> {
   const keys = new Set<string>();
-  if (item.umid) keys.add(`id:${item.umid.toLowerCase()}`);
+  const id = item.umid?.toLowerCase();
+  if (id) keys.add(`id:${id}`);
   const executable = executableOfItem(item);
   if (executable) keys.add(`exe:${executable}`);
 
-  for (const alias of WINDOW_EXECUTABLE_ALIASES[(item.umid || "").toLowerCase()] ?? []) {
+  for (const alias of WINDOW_EXECUTABLE_ALIASES[id ?? ""] ?? []) {
     keys.add(`name:${alias}`);
   }
 
+  const index = "get" in startMenu ? startMenu : indexStartMenu(startMenu);
   const path = normalized(item.path);
-  for (const entry of startMenu) {
-    const sameEntry =
-      (!!item.umid && entry.umid?.toLowerCase() === item.umid.toLowerCase()) || (!!path && normalized(entry.path) === path);
-    if (!sameEntry) continue;
-    if (entry.target) keys.add(`exe:${normalized(entry.target)}`);
-    if (entry.umid) keys.add(`id:${entry.umid.toLowerCase()}`);
-  }
+  if (id) for (const key of index.get(`id:${id}`) ?? []) keys.add(key);
+  if (path) for (const key of index.get(`path:${path}`) ?? []) keys.add(key);
   return keys;
 }
 
@@ -88,11 +113,8 @@ function intersects(a: Set<string>, b: Set<string>): boolean {
 export function isWindowOfItem(
   item: AppOrFileWegItem,
   window: UserAppWindow,
-  startMenu: readonly StartMenuItem[] = [],
+  startMenu: StartMenuSource = emptyMenu,
 ): boolean {
-  const itemExe = executableOfItem(item);
-  const windowExe = executableOfWindow(window);
-
   if (item.umid && window.umid) {
     return item.umid.toLowerCase() === window.umid.toLowerCase();
   }
@@ -102,7 +124,8 @@ export function isWindowOfItem(
     return false;
   }
 
-  if (itemExe && windowExe && itemExe === windowExe) return true;
+  const itemExe = executableOfItem(item);
+  if (itemExe && itemExe === executableOfWindow(window)) return true;
 
   return intersects(itemKeys(item, startMenu), windowKeys(window));
 }
@@ -111,7 +134,7 @@ export function isWindowOfItem(
 export function isSameAppItem(
   a: AppOrFileWegItem,
   b: AppOrFileWegItem,
-  startMenu: readonly StartMenuItem[] = [],
+  startMenu: StartMenuSource = emptyMenu,
 ): boolean {
   if (a.umid && b.umid) return a.umid.toLowerCase() === b.umid.toLowerCase();
   const aExe = executableOfItem(a);

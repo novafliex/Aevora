@@ -2,6 +2,19 @@ import { invoke, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from 
 import type { UserAppWindowColors } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
 import { plugins } from "libs/ui/svelte/utils/widgetPlugins.svelte.ts";
+import { indexStartMenu } from "../appManagement/appIdentity.ts";
+import { getStartMenuItems } from "../appManagement/startMenu.ts";
+
+// Resolve shortcuts off the startup path. All Dock consumers use the same snapshot.
+let menuIndex = $state.raw(indexStartMenu([]));
+getStartMenuItems().then((items) => {
+  menuIndex = indexStartMenu(items);
+});
+export const startMenu = {
+  get value() {
+    return menuIndex;
+  },
+};
 
 export const currentMonitorId = Widget.getCurrent().decoded.monitorId!;
 
@@ -10,6 +23,13 @@ subscribe(SeelenEvent.VirtualDesktopsChanged, virtualDesktops.setByPayload);
 
 export const monitors = lazyRune(() => invoke(SeelenCommand.SystemGetMonitors));
 subscribe(SeelenEvent.SystemMonitorsChanged, monitors.setByPayload);
+
+// Load the tray alongside the other snapshots before reconciling tray-only apps.
+export const trayItems = lazyRune(() => invoke(SeelenCommand.GetSystemTrayIcons).catch((error) => {
+  console.error("Failed to read system tray icons", error);
+  return [];
+}));
+subscribe(SeelenEvent.SystemTrayChanged, trayItems.setByPayload);
 
 export const players = lazyRune(() => invoke(SeelenCommand.GetMediaSessions));
 subscribe(SeelenEvent.MediaSessions, players.setByPayload);
@@ -50,6 +70,7 @@ export { plugins };
 await Promise.all([
   virtualDesktops.init(),
   monitors.init(),
+  trayItems.init(),
   players.init(),
   notifications.init(),
   mousePos.init(),

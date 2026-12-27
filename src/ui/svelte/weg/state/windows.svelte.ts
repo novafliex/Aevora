@@ -1,15 +1,15 @@
 import { selectForegroundWindows } from "libs/ui/svelte/utils/foregroundWindows.ts";
 import { SeelenEvent, subscribe, Widget } from "@seelen-ui/lib";
-import { type FocusedApp, type StartMenuItem, SeelenWegSide, type UserAppWindow, type UserAppWindowColors } from "@seelen-ui/lib/types";
+import { type FocusedApp, SeelenWegSide, type UserAppWindow, type UserAppWindowColors } from "@seelen-ui/lib/types";
 import { settingsState } from "./settings.svelte.ts";
 import { debounce } from "lodash";
 import type { AppOrFileWegItem } from "../types.ts";
-import { getStartMenuItems } from "../appManagement/startMenu.ts";
 import { isWindowOfItem } from "../appManagement/appIdentity.ts";
 import {
   focused,
   interactables,
   selfWinId,
+  startMenu,
   virtualDesktops,
   widgetStatuses,
   windowsColors,
@@ -98,14 +98,9 @@ export function getWindowsForItem(
   item: AppOrFileWegItem,
   windows: UserAppWindow[],
 ): UserAppWindow[] {
-  return windows.filter((w) => isWindowOfItem(item, w, startMenuItems));
+  const menu = startMenu.value;
+  return windows.filter((w) => isWindowOfItem(item, w, menu));
 }
-
-/** Resolved once, lets dock items that are shortcuts be matched by the executable they launch. */
-let startMenuItems: StartMenuItem[] = $state([]);
-getStartMenuItems().then((items) => {
-  startMenuItems = items;
-});
 
 $effect.root(() => {
   $effect(() => {

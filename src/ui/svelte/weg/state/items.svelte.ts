@@ -1,15 +1,14 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import { placeInHost } from "libs/ui/pluginPlacement.ts";
-import type { PluginId, WegItem, WegItems, StartMenuItem } from "@seelen-ui/lib/types";
+import type { PluginId, WegItem, WegItems } from "@seelen-ui/lib/types";
 import { debounce } from "lodash";
 import { emit, listen } from "@tauri-apps/api/event";
 import type { AppOrFileWegItem, SeparatorWegItem } from "../types.ts";
-import { getStartMenuItems } from "../appManagement/startMenu.ts";
 import { isSameAppItem, isWindowOfItem } from "../appManagement/appIdentity.ts";
 import { reconcileDockItems } from "../appManagement/lifecycle.ts";
 import { isRunningInTray } from "./tray.svelte.ts";
 import { interactables } from "./windows.svelte.ts";
-import { plugins, wegItems } from "./getters.svelte.ts";
+import { plugins, startMenu, wegItems } from "./getters.svelte.ts";
 import { isHorizontalDock } from "./settings.svelte.ts";
 import { stableUUID } from "libs/ui/utils.ts";
 
@@ -87,7 +86,7 @@ subscribe(SeelenEvent.WegAddItem, (e) => {
   // the app could already be on the dock, pinned or only open, so it is pinned instead of
   // being added again.
   const existing = _dockState.items.find(
-    (i): i is AppOrFileWegItem => i.type === "AppOrFile" && isSameAppOrFile(i, item, startMenuItems),
+    (i): i is AppOrFileWegItem => i.type === "AppOrFile" && isSameAppItem(i, item, startMenu.value),
   );
   if (existing) {
     if (!existing.pinned) {
@@ -123,21 +122,6 @@ listen<SyncPayload>("hidden::sync-dock-items", ({ payload }) => {
 const emitSyncEvent = debounce((state: OptimisticDockState) => {
   emit<SyncPayload>("hidden::sync-dock-items", { source: CLIENT_ID, state });
 }, 300);
-
-/** Same application (AppIdentity): same app id, or the same executable when an id is missing. */
-function isSameAppOrFile(
-  a: AppOrFileWegItem,
-  b: AppOrFileWegItem,
-  startMenu: readonly StartMenuItem[] = [],
-): boolean {
-  return isSameAppItem(a, b, startMenu);
-}
-
-/** Start Menu entries, resolved once (shared with the window matching). */
-let startMenuItems: StartMenuItem[] = $state([]);
-getStartMenuItems().then((items) => {
-  startMenuItems = items;
-});
 
 export function listToGroups(items: WegItem[], includeSeparator = false) {
   let idx1 = items.findIndex((i) => typeof i !== "string" && i.id === HARDCODED_SEPARATOR_LEFT.id);
@@ -311,10 +295,11 @@ $effect.root(() => {
   $effect(() => {
     const windows = interactables.value;
     const state = _dockState;
+    const menu = startMenu.value;
     const next = reconcileDockItems(state.items, windows, {
-      matches: (item, window) => isWindowOfItem(item, window, startMenuItems),
-      sameApplication: (a,b) => isSameAppOrFile(a,b,startMenuItems),
-      isInTray: item => isRunningInTray(item,startMenuItems),
+      matches: (item, window) => isWindowOfItem(item, window, menu),
+      sameApplication: (a, b) => isSameAppItem(a, b, menu),
+      isInTray: isRunningInTray,
       insertionBoundary: HARDCODED_SEPARATOR_RIGHT.id,
       createItem: window => {
         const key = window.umid ?? window.process.path?.toString();
