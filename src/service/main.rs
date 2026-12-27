@@ -89,7 +89,7 @@ pub fn setup() -> Result<()> {
 fn cleanup() {
     EXITING.store(true, std::sync::atomic::Ordering::SeqCst);
     log_error!(TaskbarManager::instance().stop_and_restore());
-    log_error!(NativeWallpaperManager::instance().restore());
+    log_error!(NativeWallpaperManager::instance().stop_and_restore());
     HotkeysManager::instance().stop();
 }
 

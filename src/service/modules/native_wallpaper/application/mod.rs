@@ -2,17 +2,20 @@
 //! so requests are serialized without locks.
 
 mod backup;
+mod stop_gate;
 #[cfg(windows)]
 mod windows;
 
 use std::{
     path::{Path, PathBuf},
-    sync::LazyLock,
+    sync::{Arc, LazyLock},
 };
 
 use crossbeam_channel::{Sender, bounded, unbounded};
 
 use crate::{error::Result, platform};
+
+use stop_gate::StopGate;
 
 use super::domain::{
     NativeWallpaperSystem, OriginalWallpaper, SavedState, black_bmp, is_seelen_owned, paths_eq,
@@ -27,6 +30,7 @@ const BLACK_FILENAME: &str = "black.bmp";
 
 pub struct NativeWallpaperManager {
     worker: Sender<Request>,
+    stop_gate: Arc<StopGate>,
 }
 
 impl NativeWallpaperManager {
@@ -37,19 +41,36 @@ impl NativeWallpaperManager {
     }
 
     fn create() -> Self {
+        let stop_gate = Arc::new(StopGate::default());
         Self {
-            worker: spawn_worker(),
+            worker: spawn_worker(stop_gate.clone()),
+            stop_gate,
         }
     }
 
     /// Sets the native wallpaper, `None` means black. Blocks until applied.
     pub fn set(&self, path: Option<PathBuf>) -> Result<()> {
+        if !self.stop_gate.permits_set() {
+            return Err("Native wallpaper service is shutting down".into());
+        }
         self.request(Job::Set(path))
     }
 
     /// Restores the user's original wallpaper, no-op if it was never changed. Blocks until restored.
     pub fn restore(&self) -> Result<()> {
         self.request(Job::Restore)
+    }
+
+    /// Last-chance service cleanup. Refuse any queued/new mirror requests and
+    /// retry restoration once if a transient monitor or COM operation failed.
+    pub fn stop_and_restore(&self) -> Result<()> {
+        self.stop_gate.stop();
+        if let Err(error) = self.restore() {
+            log::warn!("Native wallpaper restore failed during shutdown; retrying: {error:?}");
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            self.restore()?;
+        }
+        Ok(())
     }
 
     fn request(&self, job: Job) -> Result<()> {
@@ -254,7 +275,7 @@ impl Worker {
     }
 }
 
-fn spawn_worker() -> Sender<Request> {
+fn spawn_worker(stop_gate: Arc<StopGate>) -> Sender<Request> {
     let (tx, rx) = unbounded::<Request>();
     let spawned = std::thread::Builder::new()
         .name("Native Wallpaper".to_string())
@@ -266,7 +287,8 @@ fn spawn_worker() -> Sender<Request> {
             let mut worker = Worker::load(platform);
             for (job, response) in rx {
                 let result = match job {
-                    Job::Set(path) => worker.set(path),
+                    Job::Set(path) if stop_gate.permits_set() => worker.set(path),
+                    Job::Set(_) => Err("Native wallpaper service is shutting down".into()),
                     Job::Restore => worker.restore(),
                 };
                 let _ = response.send(result);
