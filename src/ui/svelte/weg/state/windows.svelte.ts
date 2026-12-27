@@ -14,7 +14,7 @@ import {
   widgetStatuses,
   windowsColors,
 } from "./getters.svelte.ts";
-import { selectDockWindows } from "./dockWindows.ts";
+import { mostRecentForeground, selectDockWindows, visibleDockWindows } from "./dockWindows.ts";
 
 export { focused, interactables, previews, widgetStatuses, windowsColors };
 
@@ -43,19 +43,15 @@ const _dockWindows = $derived(
   ),
 );
 
-const _topInteractableWindow = $derived(
-  interactables.value
-    .toSorted((a, b) => b.lastForegroundAt - a.lastForegroundAt)
-    .find((w) => w.monitor === widget.decoded.monitorId && !w.isIconic),
+const _visibleWindows = $derived(
+  visibleDockWindows(interactables.value, widget.decoded.monitorId, virtualDesktops.value),
 );
 
+const _topInteractableWindow = $derived(mostRecentForeground(_visibleWindows));
+
 const _currentMonitorMaximizedColors = $derived.by((): UserAppWindowColors | null => {
-  const monitorId = widget.decoded.monitorId;
-  const maximized = interactables.value
-    .toSorted((a, b) => b.lastForegroundAt - a.lastForegroundAt)
-    .find((w) => !w.isIconic && w.isZoomed && w.monitor === monitorId);
-  if (!maximized) return null;
-  return windowsColors.value[maximized.id] ?? null;
+  const maximized = mostRecentForeground(_visibleWindows.filter((window) => window.isZoomed));
+  return maximized ? windowsColors.value[maximized.id] ?? null : null;
 });
 
 const _isDockOverlapped = $derived.by(() => {
@@ -67,8 +63,8 @@ const _isDockOverlapped = $derived.by(() => {
 
   // Check if any interactable window overlaps with the hitbox
   const a = settingsState.widgetRect.hitboxRect;
-  for (const app of interactables.value) {
-    if (app.monitor !== widget.decoded.monitorId || app.isIconic || !app.rect) continue;
+  for (const app of _visibleWindows) {
+    if (!app.rect) continue;
     const b = app.rect;
 
     if (!(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)) {
