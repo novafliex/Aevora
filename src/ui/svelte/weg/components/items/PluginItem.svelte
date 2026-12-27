@@ -5,7 +5,7 @@
   import { t } from "../../i18n/index.ts";
   import { getEditCustomIconEntry, getEmptyTrashBinEntry, getMenuForItem } from "../../generalMenu.ts";
   import { evalActionSanboxed, triggerWidget } from "../../pluginEval.svelte.ts";
-  import { resolveScopes } from "libs/ui/svelte/utils/scopes.svelte.ts";
+  import { resolveScopes, retainScopes } from "libs/ui/svelte/utils/scopes.svelte.ts";
   import { prefersDarkColorScheme } from "libs/ui/svelte/runes/DarkMode.svelte.ts";
   import { SpecificIcon } from "libs/ui/svelte/components/Icon/index.ts";
 
@@ -36,6 +36,7 @@
     return userMenuConfig?.displayNameSource as string;
   });
 
+  $effect(() => retainScopes(payload.scopes));
   const scopeResult = $derived(resolveScopes(payload.scopes, { userSourceName }));
   const scope = $derived({
     ...scopeResult.data,
