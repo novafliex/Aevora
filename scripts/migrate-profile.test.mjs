@@ -57,7 +57,7 @@ function removeSynthetic(target) {
 }
 
 function createWorkspace(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aevora-migrate-test-'));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'aevora-migrate-test-'));
   t.after(() => removeSynthetic(root));
   const roaming = path.join(root, 'AppData', 'Roaming');
   const source = path.join(roaming, 'com.seelen.seelen-ui');
