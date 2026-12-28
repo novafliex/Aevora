@@ -123,6 +123,7 @@ mod tests {
     fn external_widgets_default_to_restricted_commands() {
         for cmd in [
             "shutdown",
+            "show_qq_desktop_lyrics",
             "set_volume_level",
             "wlan_connect",
             "clipboard_get_data",

@@ -54,22 +54,9 @@ fn read_qq_cache_in_dir(
     let mut matches = Vec::new();
     for entry in fs::read_dir(&canonical_dir)?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(stem) = name.strip_suffix("_qm.lrc") else {
+        let Some(distance) = match_lrc(&name, &wanted_title, &wanted_artist, duration) else {
             continue;
         };
-        let parts: Vec<_> = stem.splitn(4, " - ").collect();
-        if parts.len() != 4
-            || normalize(parts[0]) != wanted_artist
-            || normalize(parts[1]) != wanted_title
-        {
-            continue;
-        }
-        let Ok(seconds) = parts[2].parse::<u64>() else {
-            continue;
-        };
-        if seconds.abs_diff(duration) > 4 {
-            continue;
-        }
         // A cache entry is not an authorization to follow an arbitrary link.
         let Ok(file_type) = entry.file_type() else {
             continue;
@@ -89,7 +76,7 @@ fn read_qq_cache_in_dir(
         if !metadata.is_file() || metadata.len() > MAX_LYRIC_BYTES {
             continue;
         }
-        matches.push((seconds.abs_diff(duration), path));
+        matches.push((distance, path));
     }
     matches.sort_by_key(|(distance, _)| *distance);
     let Some((distance, source)) = matches.first() else {
@@ -103,6 +90,29 @@ fn read_qq_cache_in_dir(
         return Ok(None);
     }
     Ok(read_bounded_lyric(source))
+}
+
+// Prefer QQ's duration-qualified cache over a manually exported Artist - Title.lrc.
+// Keep exact normalized artist/title matching and reject tied candidates below.
+fn match_lrc(name: &str, title: &str, artist: &str, duration: u64) -> Option<u64> {
+    let (stem, extension) = name.rsplit_once('.')?;
+    if !extension.eq_ignore_ascii_case("lrc") {
+        return None;
+    }
+    let (performer, rest) = stem.split_once(" - ")?;
+    if normalize(performer) != artist {
+        return None;
+    }
+    if normalize(rest) == title {
+        return Some(5);
+    }
+    let (song, suffix) = rest.strip_suffix("_qm")?.rsplit_once(" - ")?;
+    let (song, seconds) = song.rsplit_once(" - ")?;
+    if suffix.is_empty() || normalize(song) != title {
+        return None;
+    }
+    let distance = seconds.parse::<u64>().ok()?.abs_diff(duration);
+    (distance <= 4).then_some(distance)
 }
 
 fn read_bounded_lyric(source: &Path) -> Option<String> {
@@ -142,6 +152,28 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn exported_lrc_is_a_fallback_and_other_formats_are_left_to_the_player() {
+        assert_eq!(
+            match_lrc("Artist - Song - Live.LRC", "songlive", "artist", 180),
+            Some(5)
+        );
+        assert_eq!(
+            match_lrc(
+                "Artist - Song - Live - 181 - Album_qm.lrc",
+                "songlive",
+                "artist",
+                180
+            ),
+            Some(1)
+        );
+        assert_eq!(
+            match_lrc("Artist - Song - 180 - Album_qm.qrc", "song", "artist", 180),
+            None
+        );
+        assert_eq!(match_lrc("Other - Song.lrc", "song", "artist", 180), None);
     }
 
     #[test]

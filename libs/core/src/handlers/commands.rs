@@ -542,6 +542,10 @@ slu_commands_declaration! {
         @async()
         @fallible()
         get_local_qq_lyrics(id: String, title: String, artist: String, duration: u64) -> Option<String>,
+    ShowQqDesktopLyrics =
+        @async()
+        @fallible()
+        show_qq_desktop_lyrics(id: String) -> bool,
     MediaPrev =
         @fallible()
         media_prev(id: String),

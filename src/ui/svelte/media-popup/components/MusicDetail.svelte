@@ -8,7 +8,7 @@
   import { FileIcon } from "libs/ui/svelte/components/Icon";
   import { activatePlayer } from "libs/ui/music/activation";
   import { chooseSource, loadPrefs, savePrefs, loadLyrics, storeLyrics, linesAt, trackKey, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
-  import {getQqLyrics, supportsQqLocalLyrics} from "libs/ui/music/local-source";
+  import { getQqLyrics, isQqMusic, showQqDesktopLyrics, supportsQqLocalLyrics } from "libs/ui/music/local-source";
   import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import MediaProgress from "./MediaProgress.svelte";
@@ -30,12 +30,13 @@
   const requestKey=$derived(selected?trackKey(selected):"");
   $effect(()=>{
     const key=requestKey,player=untrack(()=>selected);
+    message="";
     if(!key||!player||!screen.active||!supportsQqLocalLyrics(player)||loadLyrics(player).length)return;
     let canceled=false;
     let timer:ReturnType<typeof setTimeout>|undefined;
     async function request(retry:boolean){
       const text=await getQqLyrics(player!);
-      if(canceled||!selected||trackKey(selected)!==key)return;
+      if(canceled||!selected||trackKey(selected)!==key||loadLyrics(selected).length)return;
       if(text){storeLyrics(player!,text);revision++;message=tr("QQ 音乐本地歌词","QQ Music local lyrics");}
       else if(retry)timer=setTimeout(()=>request(false),4500);
     }
@@ -44,6 +45,18 @@
   });
   const index=$derived(linesAt(lines,current+prefs.offset));
   function patch(changes:Partial<typeof prefs>){prefs={...prefs,...changes};savePrefs(prefs);void emit(preferenceEvent, {...prefs})}
+  let openingLyrics = $state(false);
+  async function openDesktopLyrics() {
+    const player = selected;
+    if (!player || openingLyrics) return;
+    openingLyrics = true;
+    const enabled = await showQqDesktopLyrics(player);
+    openingLyrics = false;
+    if (selected?.umid !== player.umid) return;
+    message = enabled
+      ? tr("QQ 音乐桌面歌词已开启", "QQ Music desktop lyrics enabled")
+      : tr("请展开 QQ 音乐主窗口，点击底栏的「词」。", "Open QQ Music and click the lyrics button on the playback bar.");
+  }
   async function importLrc(e:Event){
     const input=e.currentTarget as HTMLInputElement;
     const file=input.files?.[0],session=selected;
@@ -82,7 +95,11 @@
         <strong>{lines[index]?.text || "…"}</strong>
         <small>{lines[index+1]?.text || ""}</small>
       {:else}
-        <strong>{selected.title}</strong><small>{tr("暂无同步歌词，可导入 LRC。","Import a synchronized LRC file for this recording.")}</small>
+        <strong>{selected.title}</strong>
+        {#if isQqMusic(selected)}
+          <button class="setting" onclick={openDesktopLyrics} disabled={openingLyrics}>{tr("打开 QQ 音乐桌面歌词", "Show QQ Music desktop lyrics")}</button>
+        {/if}
+        <small>{tr("导入 LRC 可在桌面栏内滚动显示。","Import LRC for synchronized lyrics inside the Dock.")}</small>
       {/if}
       <MediaProgress session={selected}/>
       <MediaTransport session={selected}/>

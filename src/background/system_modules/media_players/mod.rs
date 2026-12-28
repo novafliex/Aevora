@@ -1,6 +1,7 @@
 mod application;
 mod domain;
 mod local_lyrics;
+mod qq_desktop;
 
 use std::sync::Once;
 
@@ -37,6 +38,15 @@ impl crate::tauri_handlers::Handlers {
         }
         tokio::task::spawn_blocking(move || local_lyrics::read_qq_cache(&id, &title, &artist, duration))
             .await.map_err(|err| err.to_string())?
+    }
+
+    pub async fn show_qq_desktop_lyrics(id: String) -> Result<bool> {
+        if !qq_desktop::is_qq_music(&id) || !get_manager().players().iter().any(|p| p.umid == id) {
+            return Ok(false);
+        }
+        tokio::task::spawn_blocking(qq_desktop::show_lyrics)
+            .await
+            .map_err(|err| err.to_string())?
     }
 
     pub fn media_next(id: String) -> Result<()> {

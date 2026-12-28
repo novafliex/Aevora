@@ -12,7 +12,7 @@
   import { FileIcon, Icon } from "libs/ui/svelte/components/Icon/index.ts";
   import { activatePlayer } from "libs/ui/music/activation";
   import { chooseSource, formatTime, linesAt, loadLyrics, loadPrefs, savePrefs, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sameSource, trackKey, storeLyrics, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
-  import { getQqLyrics, supportsQqLocalLyrics } from "libs/ui/music/local-source";
+  import { getQqLyrics, isQqMusic, showQqDesktopLyrics, supportsQqLocalLyrics } from "libs/ui/music/local-source";
   import { mediaPlaybackSample, playbackPositionMs, timelineChanged, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import { players } from "../../state/getters.svelte";
@@ -35,6 +35,23 @@
   let grace: ReturnType<typeof setTimeout> | undefined;
   const callbackEvent = "fliex::music-menu::" + untrack(() => item.id);
   function updatePrefs(changes: Partial<typeof prefs>) { prefs = { ...prefs, ...changes }; savePrefs(prefs); void emit(preferenceEvent, { ...prefs }); }
+  // Only an explicit request for lyrics may open the player's own overlay.
+  // A background song change or a restored preference must not open windows.
+  async function selectMode(mode: DisplayMode) {
+    updatePrefs({ mode });
+    const player = session;
+    if (mode !== "lyrics" || !player || stale || !isQqMusic(player) || lyrics.length) return;
+    const key = trackKey(player);
+    const text = await getQqLyrics(player);
+    if (prefs.mode !== "lyrics" || stale || !session || trackKey(session) !== key || loadLyrics(session).length) return;
+    if (text) {
+      storeLyrics(player, text);
+      lyricRevision++;
+      return;
+    }
+    const enabled = await showQqDesktopLyrics(player);
+    if (!enabled && prefs.mode === "lyrics" && session && trackKey(session) === key) displayDetails();
+  }
   function displayDetails() { triggerWidget("@seelen/media-popup" as WidgetId, item.id); }
   async function openPlayer() {
     if (!session) return;
@@ -87,7 +104,7 @@
     let canceled = false, timer: ReturnType<typeof setTimeout> | undefined;
     async function request(retry: boolean) {
       const text = await getQqLyrics(player!);
-      if (canceled || !session || trackKey(session) !== key) return;
+      if (canceled || !session || trackKey(session) !== key || loadLyrics(session).length) return;
       if (text) { storeLyrics(player!, text); lyricRevision++; } else if (retry) timer = setTimeout(() => request(false), 4500);
     }
     void request(true); return () => { canceled = true; clearTimeout(timer); };
@@ -133,7 +150,7 @@
     const preferenceRequestListener = listen(preferenceRequestEvent, () => emit(preferenceEvent, { ...prefs }));
     const lyricListener = listen<{ key: string; text: string }>(lyricImportEvent, ({ payload }) => { if (session && trackKey(session) === payload.key) { storeLyrics(session, payload.text); lyricRevision++; } });
     const listener = Widget.self.webview.listen<ContextMenuCallbackPayload>(callbackEvent, ({ payload }) => {
-      if (["song", "lyrics", "auto"].includes(payload.key)) updatePrefs({ mode: payload.key as DisplayMode });
+      if (["song", "lyrics", "auto"].includes(payload.key)) void selectMode(payload.key as DisplayMode);
       else if (payload.key === "source") updatePrefs({ manualId: String(payload.value), lockedId: null });
       else if (payload.key === "lock") updatePrefs({ lockedId: prefs.lockedId ? null : session?.umid || null });
       else if (payload.key === "default" && session) updatePrefs({ defaultId: session.umid, manualId: null });
@@ -150,7 +167,7 @@
       <button class="album" title={error || tr("打开","Open ")+session.owner.name} onclick={openPlayer}>
         {#if cover}<img class="music-cover" src={cover} alt="" />{:else}<FileIcon class="music-cover" umid={session.umid}/>{/if}
       </button>
-      <button class="music-copy" title={tr("切换歌曲信息与滚动歌词","Toggle lyrics")} onclick={()=>updatePrefs({mode:prefs.mode==="song"?"lyrics":"song"})}>
+      <button class="music-copy" title={tr("切换歌曲信息与滚动歌词","Toggle lyrics")} onclick={()=>void selectMode(prefs.mode==="song"?"lyrics":"song")}>
         <div class="music-title" title={title}>{title}</div>
         <div class="music-subline"><span class="music-artist">{subtitle || session.owner.name}</span><span class="music-time">{formatTime(position)} / {formatTime(duration)}</span></div>
       </button>
