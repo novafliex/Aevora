@@ -9,6 +9,12 @@
 
   const links = [
     {
+      id: "quiet",
+      icon: "IoNotifications",
+      label: L("勿扰模式", "Do not disturb"),
+      uri: "ms-settings:notifications",
+    },
+    {
       id: "airplane",
       icon: "TbPlane",
       label: L("飞行模式", "Airplane mode"),

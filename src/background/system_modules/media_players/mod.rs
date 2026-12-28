@@ -2,6 +2,7 @@ mod application;
 mod domain;
 mod local_lyrics;
 mod qq_desktop;
+mod qrc;
 
 use std::sync::Once;
 
@@ -32,12 +33,24 @@ impl crate::tauri_handlers::Handlers {
         get_manager().players()
     }
 
-    pub async fn get_local_qq_lyrics(id: String, title: String, artist: String, duration: u64) -> Result<Option<String>> {
-        if !get_manager().players().iter().any(|p| p.umid == id && p.title == title && p.author == artist) {
+    pub async fn get_local_qq_lyrics(
+        id: String,
+        title: String,
+        artist: String,
+        duration: u64,
+    ) -> Result<Option<String>> {
+        if !get_manager()
+            .players()
+            .iter()
+            .any(|p| p.umid == id && p.title == title && p.author == artist)
+        {
             return Ok(None);
         }
-        tokio::task::spawn_blocking(move || local_lyrics::read_qq_cache(&id, &title, &artist, duration))
-            .await.map_err(|err| err.to_string())?
+        tokio::task::spawn_blocking(move || {
+            local_lyrics::read_qq_cache(&id, &title, &artist, duration)
+        })
+        .await
+        .map_err(|err| err.to_string())?
     }
 
     pub async fn show_qq_desktop_lyrics(id: String) -> Result<bool> {

@@ -54,7 +54,7 @@ export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badg
   const badgeValue = windows.find((w) => w.badgeValue)?.badgeValue;
   if (badgeValue) {
     if (typeof badgeValue === "number") {
-      return { type: "count", count: Math.min(badgeValue, 99) };
+      return { type: "count", count: badgeValue };
     }
 
     const iconName = getGlyphIconName(badgeValue);
@@ -82,7 +82,7 @@ export function getBadge(item: AppOrFileWegItem, windows: UserAppWindow[]): Badg
 
   const notificationsCount = item.umid == null ? 0 : notificationCounts.get(item.umid);
   if (notificationsCount) {
-    return { type: "count", count: Math.min(notificationsCount, 99) };
+    return { type: "count", count: notificationsCount };
   }
 
   return null;

@@ -10,8 +10,23 @@ fn normalize(text: &str) -> String {
         .flat_map(char::to_lowercase)
         .collect()
 }
+fn app_data_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        use crate::windows_api::WindowsApi;
+        use windows::Win32::UI::Shell::FOLDERID_RoamingAppData;
+
+        // The service can launch the app with an environment block that does not
+        // contain APPDATA. Prefer the user's known folder over the process env.
+        if let Ok(path) = WindowsApi::known_folder(FOLDERID_RoamingAppData) {
+            return Some(path);
+        }
+    }
+    std::env::var_os("APPDATA").map(PathBuf::from)
+}
+
 fn cache_directory() -> Option<PathBuf> {
-    let ini = PathBuf::from(std::env::var_os("APPDATA")?)
+    let ini = app_data_dir()?
         .join("Tencent")
         .join("QQMusic")
         .join("WebkitCachePath.ini");
@@ -25,8 +40,11 @@ fn cache_directory() -> Option<PathBuf> {
 }
 
 pub fn read_qq_cache(id: &str, title: &str, artist: &str, duration: u64) -> Result<Option<String>> {
-    let app = id.rsplit(['\\', '/']).next().unwrap_or(id);
-    if !app.eq_ignore_ascii_case("QQMusic.exe")
+    let mut app = id.rsplit(['\\', '/']).next().unwrap_or(id);
+    app = app.trim();
+    if !(app.eq_ignore_ascii_case("QQMusic.exe")
+        || app.eq_ignore_ascii_case("QQMusic")
+        || app.eq_ignore_ascii_case("Tencent.QQMusic"))
         || title.is_empty()
         || artist.is_empty()
         || duration == 0
@@ -76,16 +94,20 @@ fn read_qq_cache_in_dir(
         if !metadata.is_file() || metadata.len() > MAX_LYRIC_BYTES {
             continue;
         }
-        matches.push((distance, path));
+        let is_qrc = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("qrc"));
+        matches.push((distance, is_qrc, path));
     }
-    matches.sort_by_key(|(distance, _)| *distance);
-    let Some((distance, source)) = matches.first() else {
+    matches.sort_by_key(|(distance, is_qrc, _)| (*distance, *is_qrc));
+    let Some((distance, _, source)) = matches.first() else {
         return Ok(None);
     };
     if matches
         .iter()
         .skip(1)
-        .any(|(other, p)| other == distance && p.file_stem() != source.file_stem())
+        .any(|(other, _, path)| other == distance && path.file_stem() != source.file_stem())
     {
         return Ok(None);
     }
@@ -93,10 +115,11 @@ fn read_qq_cache_in_dir(
 }
 
 // Prefer QQ's duration-qualified cache over a manually exported Artist - Title.lrc.
-// Keep exact normalized artist/title matching and reject tied candidates below.
+// Plain LRC is preferred over QRC when both share the same cache stem. Keep exact
+// normalized artist/title matching and reject tied candidates below.
 fn match_lrc(name: &str, title: &str, artist: &str, duration: u64) -> Option<u64> {
     let (stem, extension) = name.rsplit_once('.')?;
-    if !extension.eq_ignore_ascii_case("lrc") {
+    if !extension.eq_ignore_ascii_case("lrc") && !extension.eq_ignore_ascii_case("qrc") {
         return None;
     }
     let (performer, rest) = stem.split_once(" - ")?;
@@ -116,6 +139,31 @@ fn match_lrc(name: &str, title: &str, artist: &str, duration: u64) -> Option<u64
 }
 
 fn read_bounded_lyric(source: &Path) -> Option<String> {
+    let is_qrc = source
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("qrc"));
+    if is_qrc {
+        let bytes = read_bounded_bytes(source)?;
+        return super::qrc::decode_to_lrc(&bytes);
+    }
+    read_bounded_text(source)
+}
+
+fn read_bounded_bytes(source: &Path) -> Option<Vec<u8>> {
+    let file = fs::File::open(source).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_LYRIC_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_LYRIC_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= MAX_LYRIC_BYTES).then_some(bytes)
+}
+
+fn read_bounded_text(source: &Path) -> Option<String> {
     let file = fs::File::open(source).ok()?;
     let metadata = file.metadata().ok()?;
     if !metadata.is_file() || metadata.len() > MAX_LYRIC_BYTES {
@@ -155,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn exported_lrc_is_a_fallback_and_other_formats_are_left_to_the_player() {
+    fn lrc_and_qrc_cache_entries_are_matched_and_other_formats_are_rejected() {
         assert_eq!(
             match_lrc("Artist - Song - Live.LRC", "songlive", "artist", 180),
             Some(5)
@@ -171,9 +219,61 @@ mod tests {
         );
         assert_eq!(
             match_lrc("Artist - Song - 180 - Album_qm.qrc", "song", "artist", 180),
+            Some(0)
+        );
+        assert_eq!(
+            match_lrc("Artist - Song - 181 - Album_qm.qrc", "song", "artist", 180),
+            Some(1)
+        );
+        assert_eq!(
+            match_lrc("Artist - Song - 180 - Album.txt", "song", "artist", 180),
             None
         );
         assert_eq!(match_lrc("Other - Song.lrc", "song", "artist", 180), None);
+    }
+
+    #[test]
+    fn cache_prefers_plain_lrc_over_qrc_for_the_same_entry() {
+        let root = TempDir::new();
+        let fixture = "[00:01.00]synthetic test line";
+        fs::write(
+            root.0.join("Artist - Title - 180 - fixture_qm.lrc"),
+            fixture,
+        )
+        .unwrap();
+        fs::write(
+            root.0.join("Artist - Title - 180 - fixture_qm.qrc"),
+            b"not a real qrc",
+        )
+        .unwrap();
+        assert_eq!(
+            read_qq_cache_in_dir(&root.0, "Title", "Artist", 180)
+                .unwrap()
+                .as_deref(),
+            Some(fixture)
+        );
+    }
+
+    #[test]
+    fn cache_reads_encrypted_qrc_entries() {
+        let root = TempDir::new();
+        let xml = concat!(
+            "<QrcInfos><QrcHeadInfo Version=\"100\"/>",
+            "<LyricInfo><Lyric_1 LyricType=\"1\" LyricContent=\"[ti:Title]\n[ar:Artist]\n",
+            "[0,2000]first line\n[2000,2000]second line\"/></LyricInfo></QrcInfos>"
+        );
+        fs::write(
+            root.0.join("Artist - Title - 180 - fixture_qm.qrc"),
+            super::super::qrc::encode_for_test(xml.as_bytes()),
+        )
+        .unwrap();
+        let decoded = read_qq_cache_in_dir(&root.0, "Title", "Artist", 180)
+            .unwrap()
+            .expect("qrc cache entry should decode");
+        assert!(decoded.contains("[ti:Title]\n"));
+        assert!(decoded.contains("[ar:Artist]\n"));
+        assert!(decoded.contains("[00:00.00]first line\n"));
+        assert!(decoded.contains("[00:02.00]second line\n"));
     }
 
     #[test]

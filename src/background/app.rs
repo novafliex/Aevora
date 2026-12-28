@@ -1,11 +1,9 @@
-use slu_ipc::messages::SvcAction;
 use tauri::{AppHandle, Emitter, Wry};
 
 use seelen_core::{handlers::SeelenEvent, state::shortcuts::resolve_shortcuts};
 
 use crate::{
     APP_HANDLE,
-    cli::ServicePipe,
     error::{Result, ResultLogExt},
     migrations::Migrations,
     platform::{self, startup},
@@ -131,13 +129,7 @@ impl SeelenUI {
 
         initialize_user_resources_watcher()?;
 
-        let widgets = RESOURCES.widgets();
-        let widget_refs: Vec<_> = widgets.iter().map(|w| w.as_ref()).collect();
-        let (resolved, _) = resolve_shortcuts(&state.settings, &widget_refs);
-
-        if !crate::cli::shortcuts::SHORTCUTS_PAUSED.load(std::sync::atomic::Ordering::Acquire) {
-            ServicePipe::request(SvcAction::SetShortcuts(resolved))?;
-        }
+        crate::cli::shortcuts::sync_for_desktop()?;
 
         Ok(())
     }
@@ -152,9 +144,7 @@ impl SeelenUI {
         if has_conflicts {
             show_shortcut_conflict_popup().log_error();
         }
-        if !crate::cli::shortcuts::SHORTCUTS_PAUSED.load(std::sync::atomic::Ordering::Acquire) {
-            ServicePipe::request(SvcAction::SetShortcuts(resolved))?;
-        }
+        crate::cli::shortcuts::sync_for_desktop()?;
 
         // Keep the native taskbar hidden only while the Aevora desktop is the active one;
         // in tray-resident (Windows desktop) mode, settings changes must not take over.

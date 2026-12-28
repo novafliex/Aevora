@@ -5,11 +5,9 @@ use seelen_core::{
     resource::ResourceKind,
     state::{Theme, Widget, settings::shortcuts::resolve_shortcuts},
 };
-use slu_ipc::messages::SvcAction;
 
 use crate::{
     app::emit_to_webviews,
-    cli::ServicePipe,
     error::{Result, ResultLogExt},
     session::SessionManager,
     state::FULL_STATE,
@@ -107,9 +105,7 @@ impl ResourceManager {
         if has_conflicts {
             show_shortcut_conflict_popup().log_error();
         }
-        if !crate::cli::shortcuts::SHORTCUTS_PAUSED.load(std::sync::atomic::Ordering::Acquire) {
-            ServicePipe::request(SvcAction::SetShortcuts(resolved))?;
-        }
+        crate::cli::shortcuts::sync_for_desktop()?;
         Ok(())
     }
 

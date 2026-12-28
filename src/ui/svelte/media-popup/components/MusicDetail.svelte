@@ -31,7 +31,7 @@
   $effect(()=>{
     const key=requestKey,player=untrack(()=>selected);
     message="";
-    if(!key||!player||!screen.active||!supportsQqLocalLyrics(player)||loadLyrics(player).length)return;
+    if(!key||!player||!supportsQqLocalLyrics(player)||loadLyrics(player).length)return;
     let canceled=false;
     let timer:ReturnType<typeof setTimeout>|undefined;
     async function request(retry:boolean){

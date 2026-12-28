@@ -16,6 +16,7 @@ use crate::{
 use seelen_core::{
     handlers::SeelenEvent,
     rect::Rect,
+    resource::WidgetId,
     state::{PerformanceMode, TwmGlobalRuntimeTree},
     system_state::{WindowHandle, WindowIdentity},
 };
@@ -51,11 +52,16 @@ fn desired_rect_for(window: &Window, rect: &Rect) -> Result<Option<Rect>> {
 /// Does not touch `WM_STATE`, unlike `set_app_windows_positions` — this is called from places
 /// that may already be holding the (non-reentrant) `WM_STATE` lock (e.g. `TwmState` methods).
 pub fn set_app_window_position(window: &Window, rect: Rect) -> Result<()> {
+    // Ignore stale layout requests before desired_rect_for can unmaximize an app.
+    let state = FULL_STATE.load();
+    if !state.is_widget_enabled(&WidgetId::known_wm()) {
+        return Ok(());
+    }
+
     let Some(desired_rect) = desired_rect_for(window, &rect)? else {
         return Ok(());
     };
 
-    let state = FULL_STATE.load();
     let perf_mode = PERFORMANCE_MODE.load();
     let place_animated =
         state.settings.by_widget.wm.animations.enabled && perf_mode == PerformanceMode::Disabled;
@@ -73,6 +79,12 @@ pub fn set_app_window_position(window: &Window, rect: Rect) -> Result<()> {
 }
 
 pub fn set_app_windows_positions(positions: HashMap<WindowHandle, Rect>) -> Result<()> {
+    // Ignore stale layout requests before desired_rect_for can unmaximize an app.
+    let state = FULL_STATE.load();
+    if !state.is_widget_enabled(&WidgetId::known_wm()) {
+        return Ok(());
+    }
+
     log::trace!(
         "set_app_windows_positions called with {} positions",
         positions.len()
@@ -87,7 +99,6 @@ pub fn set_app_windows_positions(positions: HashMap<WindowHandle, Rect>) -> Resu
         }
     }
 
-    let state = FULL_STATE.load();
     let perf_mode = PERFORMANCE_MODE.load();
     let place_animated =
         state.settings.by_widget.wm.animations.enabled && perf_mode == PerformanceMode::Disabled;

@@ -85,12 +85,12 @@ export function Desktop() {
           <label>
             <LuPalette />
             {zh ? "使用主题色" : "Use accent color"}
-            <Switch checked={wall.useAccentColor} onChange={(useAccentColor) => patchWallConfig({ useAccentColor })} />
+            <Switch disabled={!wall.enabled} checked={wall.useAccentColor} onChange={(useAccentColor) => patchWallConfig({ useAccentColor })} />
           </label>
           <label>
             <LuShuffle />
             {zh ? "随机轮换壁纸" : "Shuffle slideshow"}
-            <Switch checked={wall.randomize} onChange={(randomize) => patchWallConfig({ randomize })} />
+            <Switch disabled={!wall.enabled} checked={wall.randomize} onChange={(randomize) => patchWallConfig({ randomize })} />
           </label>
         </div>
         <div>

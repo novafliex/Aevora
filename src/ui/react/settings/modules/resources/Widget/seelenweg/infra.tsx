@@ -1,3 +1,4 @@
+import { CapacityControls } from "./Capacity.tsx";
 import { LuFolder, LuGlobe, LuMusic, LuSettings, LuTerminal } from "react-icons/lu";
 import { HideMode, SeelenWegMode, SeelenWegSide, WegAttentionReveal, WegMiddleClickAction } from "@seelen-ui/lib/types";
 import { Icon } from "libs/ui/react/components/Icon/index.tsx";
@@ -14,7 +15,7 @@ import Compact from "antd/es/space/Compact";
 
 export function DockPreview() {
   const settings = getWegConfig();
-  const size = Math.min(34, settings.size * .65);
+  const size = settings.size * .75;
   return (
     <div className="dockPreview">
       <div style={{ gap: Math.min(14, settings.spaceBetweenItems), padding: Math.min(9, settings.padding) }}>
@@ -198,11 +199,12 @@ export const SeelenWegSettings = () => {
 
         <SettingsGroup>
           <SettingsSubGroup label={t("weg.items.label")}>
+              {(settings.position === SeelenWegSide.Top || settings.position === SeelenWegSide.Bottom) && <CapacityControls />}
             <SettingsOption>
               <div>{t("weg.items.size")}</div>
               <InputNumber
                 value={settings.size}
-                onChange={(value) => patchWegConfig({ size: value || 0 })}
+                onChange={(value) => value !== null && patchWegConfig({ size: Math.min(128, Math.max(16, value)) })}
                 min={16}
                 max={128}
               />

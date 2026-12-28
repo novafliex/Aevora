@@ -7,6 +7,6 @@ target: "@seelen/fancy-toolbar"
 plugin:
   tooltip: return t("placeholder.settings")
   template: |-
-    return Icon({ name: "LuSettings2" });
+    return Icon({ name: "LuSlidersHorizontal" });
   onClickV2: |-
     trigger("@seelen/quick-settings");

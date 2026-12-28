@@ -33,11 +33,4 @@ function getImeChar() {
 
 const imeChar = getImeChar();
 
-const inputsLength = activeLang.keyboardLayouts.length;
-return [
-  imeChar,
-  imeChar ? " | " : "",
-  activeLangPrefix,
-  inputsLength > 1 ? " - " : "",
-  inputsLength > 1 ? activeKeyboardPrefix : "",
-];
+return imeChar || (lang.startsWith("en") ? "英" : activeLangPrefix);

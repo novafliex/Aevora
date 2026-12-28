@@ -8,11 +8,8 @@ plugin:
   scopes:
     - Notifications
   template: >-
-    return [
-      dndActive ? Icon({ name: "TbZzz" }) : null,
-      count > 0 ? Icon({ name: "MdNotificationsActive" }) : Icon({ name: "MdOutlineNotifications" }),
-    ]
-  badge: "return count > 0 ? count : null"
+    return Icon({ name: dndActive ? "LuBellOff" : "LuBell" });
+  badge: 'return count > 0 ? (count > 99 ? "99+" : count) : null'
   tooltip: 'return [t("placeholder.notifications"), ": ", count]'
   onClickV2: |-
     trigger("@seelen/notifications");

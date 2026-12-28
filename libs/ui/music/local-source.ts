@@ -4,7 +4,8 @@ import { basename, loadLyrics, parseLrc, trackKey } from "./policy";
 
 const pending = new Map<string, Promise<string | null>>();
 export function isQqMusic(session: MediaPlayer): boolean {
-  return basename(session.umid) === "qqmusic.exe";
+  const id = basename(session.umid);
+  return id === "qqmusic.exe" || id === "qqmusic" || id === "tencent.qqmusic";
 }
 
 export function supportsQqLocalLyrics(session: MediaPlayer): boolean {

@@ -71,7 +71,7 @@ pub fn sync() {
     });
 }
 
-fn is_wall_enabled_on_primary() -> bool {
+pub(crate) fn is_wall_enabled_on_primary() -> bool {
     let state = FULL_STATE.load();
     let wall = WidgetId::known_wall();
     match Monitor::primary().stable_id() {
@@ -81,7 +81,7 @@ fn is_wall_enabled_on_primary() -> bool {
 }
 
 /// Static image of the wallpaper shown on the primary monitor, `None` if there is none.
-fn primary_static_wallpaper() -> Option<PathBuf> {
+pub(crate) fn primary_static_wallpaper() -> Option<PathBuf> {
     let monitor_id = Monitor::primary().stable_id().ok()?;
     let wallpaper_id = VdManager::instance()
         .monitors

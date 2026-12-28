@@ -25,14 +25,17 @@ original LICENSE text without expanding rights. The npm library declaration take
 precedence for that package. Check the combined distribution under version 3 before
 publication. See [AGPL section 14](https://www.gnu.org/licenses/agpl-3.0.en.html#section14).
 
-## 2. Historical binary
+## 2. QRC lyric decoder and historical binary
 
-The former helper qrc2lrc.exe (SHA-256
-1c9ba7ff3e601f62c34ea2de937f3c457e56194f20b64ca719f2e68484e368c5) reports
-github.com/jkbhuan/qrc2lrc v1.0.0 via Go build metadata. The [module index](https://pkg.go.dev/github.com/jkbhuan/qrc2lrc@v1.0.0)
-lists MIT. Embedded metadata alone does not authenticate the executable. Distribution is
-suspended pending provenance and distribution review. The original copyright and MIT
-notice remain in src/static/fliex/qrc2lrc-LICENSE. Local plain LRC remains supported.
+The native QQ Music QRC decoder in `src/background/system_modules/media_players/qrc.rs` is a Rust port of the
+`qrc` and `lrc` packages from `github.com/jkbhuan/qrc2lrc` v1.0.0 (Copyright © 2026 jkbhuan, MIT). Its original
+copyright and MIT notice remain in `src/static/fliex/qrc2lrc-LICENSE`; QRC cache lyrics are decoded in-process
+without executing external binaries.
+
+The former helper `qrc2lrc.exe` (SHA-256
+1c9ba7ff3e601f62c34ea2de937f3c457e56194f20b64ca719f2e68484e368c5) reports the same Go module via build metadata.
+Embedded metadata alone does not authenticate the executable, so distribution of that binary remains excluded from
+new builds. Local plain LRC and encrypted QRC cache lyrics are both supported by the native decoder.
 
 ## 3. Runtime and Build Stack
 
@@ -118,7 +121,7 @@ Recommended checks before publishing a new installer/binary:
 
 - Project/upstream license: [`LICENSE`](LICENSE) (AGPL-3.0-or-later).
 - Upstream Seelen UI: <https://github.com/eythaann/Seelen-UI>.
-- `qrc2lrc.exe`: [`src/static/fliex/qrc2lrc-LICENSE`](src/static/fliex/qrc2lrc-LICENSE).
+- `qrc2lrc` native QRC decoder port (and former `qrc2lrc.exe` notice): [`src/static/fliex/qrc2lrc-LICENSE`](src/static/fliex/qrc2lrc-LICENSE).
 - Rust crates: crate sources at the versions locked in `Cargo.lock` (crates.io or upstream Git repositories).
 - Node packages: `node_modules/<package>/LICENSE*` and `package.json` license fields at the versions in
   `package-lock.json`.

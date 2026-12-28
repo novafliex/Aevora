@@ -6,7 +6,7 @@ export const MAX_VISIBLE_OPTIONS = [8, 10, 12, 14, 16, 20] as const;
 export const ARROW_WIDTH = 24;
 export const STANDARD_MEDIA_WIDTH = 426;
 export const HOVER_SCALE_OPTIONS = [1, 1.1, 1.2] as const;
-export const DEFAULT_HOVER_SCALE = 1.2;
+export const DEFAULT_HOVER_SCALE = 1.1;
 export const ANIMATION_OPTIONS = ["off", "subtle", "full"] as const;
 export type DockAnimationMode = (typeof ANIMATION_OPTIONS)[number];
 export const DEFAULT_ANIMATION_MODE: DockAnimationMode = "full";
@@ -102,10 +102,9 @@ export function planDockCapacity(input: CapacityInput) {
   const maximumWidth = Math.max(0, Math.floor(input.screenWidth * normalizeDockWidth(input.percent) / 100));
   const contentWidth = Math.max(0, maximumWidth - 2 * (input.margin + input.padding) - 2);
   const preferredSize = Math.max(1, Math.floor(input.preferredSize));
-  // Preserve a user-selected smaller icon size, but never go below the 32 DIP floor
-  // and only shrink larger sizes by up to 20%.
-  const minimumSize = Math.max(32, Math.min(preferredSize, Math.ceil(preferredSize * 0.8)));
-  const mediaGap = input.mediaVisible && count ? gap : 0;
+  // Do not enlarge explicit small sizes. Automatic shrinking stops at 32 DIP or 80%.
+  const minimumSize = Math.min(preferredSize, Math.max(32, Math.ceil(preferredSize * 0.8)));
+  const mediaGap = input.mediaVisible && count ? Math.max(12, gap) : 0;
   const reserveForApp = count ? minimumSize + ARROW_WIDTH * 2 : 0;
   const mediaWidth = input.mediaVisible
     ? Math.min(STANDARD_MEDIA_WIDTH, Math.max(0, contentWidth - reserveForApp - mediaGap))
@@ -141,3 +140,9 @@ export function snapScrollOffset(offset: number, stride: number, maximum: number
   if (offset >= maximum - stride / 2) return maximum;
   return Math.max(0, Math.min(maximum, Math.round(offset / stride) * stride));
 }
+
+export const EVENT = "aevora::dock-maximum-width-changed";
+export const MAX_VISIBLE_EVENT = "aevora::dock-max-visible-changed";
+export const HOVER_SCALE_EVENT = "aevora::dock-hover-scale-changed";
+export const ANIMATION_EVENT = "aevora::dock-animation-changed";
+export const STACK_WINDOWS_EVENT = "aevora::dock-stack-windows-changed";

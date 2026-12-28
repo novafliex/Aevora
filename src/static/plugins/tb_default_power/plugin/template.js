@@ -1,25 +1,18 @@
 if (!batteries.length) {
-  return Icon({ name: "TbPlugConnected" });
+  return null;
 }
 
 const averagePercentage = batteries.reduce((total, battery) => total + battery.percentage, 0) / batteries.length;
 
-const group = [];
-
-group.push(
-  averagePercentage > 90
-    ? Icon({ name: "PiBatteryFullFill" })
-    : averagePercentage > 66
-    ? Icon({ name: "PiBatteryHighFill" })
-    : averagePercentage > 33
-    ? Icon({ name: "PiBatteryMediumFill" })
-    : averagePercentage > 5
-    ? Icon({ name: "PiBatteryLowFill" })
-    : Icon({ name: "PiBatteryWarning" }),
-);
-
-group.push(" ");
-group.push(Math.round(averagePercentage));
-group.push("%");
-
-return group;
+return [
+  Icon({
+    name: averagePercentage > 66
+      ? "LuBatteryFull"
+      : averagePercentage > 33
+      ? "LuBatteryMedium"
+      : averagePercentage > 5
+      ? "LuBatteryLow"
+      : "LuBatteryWarning",
+  }),
+  `${Math.round(averagePercentage)}%`,
+];

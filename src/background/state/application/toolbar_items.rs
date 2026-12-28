@@ -1,8 +1,8 @@
-use std::{collections::HashSet, sync::LazyLock};
+use std::sync::LazyLock;
 
 use seelen_core::{
     resource::WidgetId,
-    state::{ToolbarItem, ToolbarItem2, ToolbarState},
+    state::{ToolbarItem2, ToolbarState},
 };
 
 use crate::{
@@ -88,25 +88,10 @@ impl ToolbarItemsManager {
 
 fn initial_items() -> ToolbarState {
     ToolbarState {
-        left: vec![
-            ToolbarItem2::Plugin("@seelen/tb-user-menu".into()),
-            ToolbarItem2::Inline(Box::new(ToolbarItem {
-                template: "return \"|\"".into(),
-                ..Default::default()
-            })),
-            ToolbarItem2::Plugin("@default/focused-app".into()),
-            ToolbarItem2::Inline(Box::new(ToolbarItem {
-                scopes: HashSet::from(["FocusedApp".to_owned()]),
-                template: "return focusedApp.title ? \"-\" : \"\"".into(),
-                ..Default::default()
-            })),
-            ToolbarItem2::Plugin("@default/focused-app-title".into()),
-        ],
+        left: vec![],
         center: vec![ToolbarItem2::Plugin("@seelen/tb-calendar-popup".into())],
         right: vec![
-            ToolbarItem2::Plugin("@seelen/tb-system-tray".into()),
             ToolbarItem2::Plugin("@seelen/tb-keyboard-selector".into()),
-            ToolbarItem2::Plugin("@seelen/tb-bluetooth-popup".into()),
             ToolbarItem2::Plugin("@seelen/tb-network-popup".into()),
             ToolbarItem2::Plugin("@seelen/tb-media-popup".into()),
             ToolbarItem2::Plugin("@default/power".into()),

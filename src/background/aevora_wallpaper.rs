@@ -166,7 +166,12 @@ impl crate::tauri_handlers::Handlers {
         });
         let info = match result {
             Ok((path, position)) => WallpaperInfo {
-                path,
+                path: if crate::virtual_desktops::native_wallpaper::is_wall_enabled_on_primary() {
+                    crate::virtual_desktops::native_wallpaper::primary_static_wallpaper()
+                        .map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
+                } else {
+                    path
+                },
                 position: position_name(position).to_string(),
                 has_backup: backup_path.is_some(),
                 backup_path,
@@ -197,6 +202,9 @@ impl crate::tauri_handlers::Handlers {
             return Err("Unsupported wallpaper image type".into());
         }
 
+        if image::image_dimensions(file).is_err() {
+            return Err("Cannot read wallpaper image".into());
+        }
         Com::run_with_context(|| -> Result<()> {
             let api: IDesktopWallpaper = Com::create_instance(&DesktopWallpaper)?;
 
@@ -222,12 +230,30 @@ impl crate::tauri_handlers::Handlers {
                 }
             }
 
+            let (before, old_position) = current(&api)?;
+            let target = position_from_name(&position);
             let wide_path = WindowsString::from_str(&path);
-            unsafe {
-                api.SetPosition(DESKTOP_WALLPAPER_POSITION(position_from_name(&position)))?;
-                api.SetWallpaper(PCWSTR::null(), wide_path.as_pcwstr())?;
+            let result = (|| -> Result<()> {
+                unsafe {
+                    api.SetPosition(DESKTOP_WALLPAPER_POSITION(target))?;
+                    api.SetWallpaper(PCWSTR::null(), wide_path.as_pcwstr())?;
+                }
+                let (actual, mode) = current(&api)?;
+                if mode != target || Path::new(&actual).canonicalize()? != file.canonicalize()? {
+                    return Err("Windows did not apply the selected wallpaper or position".into());
+                }
+                Ok(())
+            })();
+            if result.is_err() {
+                unsafe {
+                    api.SetPosition(DESKTOP_WALLPAPER_POSITION(old_position))?;
+                    if Path::new(&before).is_file() {
+                        let previous = WindowsString::from_str(&before);
+                        api.SetWallpaper(PCWSTR::null(), previous.as_pcwstr())?;
+                    }
+                }
             }
-            Ok(())
+            result
         })
     }
 

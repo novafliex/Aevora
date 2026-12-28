@@ -101,13 +101,13 @@ test("max visible configuration persists, validates and defaults safely", () => 
 });
 
 test("hover, animation and stacking preferences validate, persist and default safely", () => {
-  assert.equal(readPersistedHoverScale(null), 1.2);
+  assert.equal(readPersistedHoverScale(null), 1.1);
   assert.equal(readPersistedHoverScale("1.2"), 1.2);
   assert.equal(readPersistedHoverScale("1.1"), 1.1);
   assert.equal(readPersistedHoverScale("1"), 1);
-  assert.equal(readPersistedHoverScale("2"), 1.2);
+  assert.equal(readPersistedHoverScale("2"), 1.1);
   assert.equal(normalizeHoverScale(1.1), 1.1);
-  assert.equal(serializeHoverScale(1.3), "1.2");
+  assert.equal(serializeHoverScale(1.3), "1.1");
 
   assert.equal(readPersistedAnimationMode(null), "full");
   assert.equal(readPersistedAnimationMode("off"), "off");
@@ -124,9 +124,9 @@ test("hover, animation and stacking preferences validate, persist and default sa
   assert.equal(serializeBoolean(true), "true");
   assert.equal(serializeBoolean(false), "false");
 
-  // Icon size floor: 32 DIP even for a tiny preferred size.
+  // Explicit settings below 32 DIP must not be enlarged by overflow handling.
   const tiny = planDockCapacity({ screenWidth: 1707, percent: 80, itemCount: 20, maxVisible: 10, mediaVisible: true, margin: 16, padding: 7, preferredSize: 28, gap: 9 });
-  assert.equal(tiny.itemSize, 32);
+  assert.equal(tiny.itemSize, 28);
 });
 
 test("saved width validation and snap never exceed legal boundaries", () => {

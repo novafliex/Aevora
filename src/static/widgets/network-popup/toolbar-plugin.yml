@@ -2,7 +2,7 @@ id: "@seelen/tb-network-popup"
 metadata:
   displayName: !extend i18n/display_name.yml
   description: !extend i18n/description.yml
-icon: FaWifi
+icon: LuWifi
 target: "@seelen/fancy-toolbar"
 plugin:
   scopes:
@@ -10,8 +10,8 @@ plugin:
   tooltip: >-
     return online ? t("placeholder.ethernet_connected") : t("placeholder.ethernet_disconnected")
   template: >-
-    if (!online) return Icon({ name: "TbWorldCancel" });
-    if (usingInterface?.type === "IEEE80211") return Icon({ name: "FaWifi" });
-    return Icon({ name: "FaComputer" });
+    if (!online) return Icon({ name: "LuWifiOff" });
+    if (usingInterface?.type === "IEEE80211") return Icon({ name: "LuWifi" });
+    return Icon({ name: "LuEthernetPort" });
   onClickV2: |-
     trigger("@seelen/network-popup");

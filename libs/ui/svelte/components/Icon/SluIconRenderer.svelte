@@ -17,7 +17,7 @@
   class={["slu-icon-outer", className]}
   data-shape={state.isAproximatelySquare ? "square" : "unknown"}
 >
-  <img src={state.src || ""} alt="" loading={lazy ? "lazy" : "eager"} draggable="false" />
+  <img crossorigin={className === "weg-item-icon" && state.src?.startsWith("http://asset.localhost/") ? "anonymous" : undefined} src={state.src || ""} alt="" loading={lazy ? "lazy" : "eager"} draggable="false" />
   {#if state.mask}
     <div class="slu-icon-mask" style='mask-image: url("{state.mask}")'></div>
   {/if}

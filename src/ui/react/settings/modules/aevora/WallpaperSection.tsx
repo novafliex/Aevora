@@ -1,6 +1,7 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { saveSettings } from "../../state/mod.ts";
+import { saveSettings, saveSettingsUntilClean } from "../../state/mod.ts";
+import { $virtual_desktops } from "../shared/signals.ts";
 import { getWallpaperCollections } from "../resources/Widget/Wall/application.ts";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { invoke, SeelenCommand } from "@seelen-ui/lib";
@@ -62,10 +63,15 @@ export function WallpaperSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>("");
 
+  const wall = getWallConfig();
+  const workspace = wall.enabled ? $virtual_desktops.value : null;
+  const request = useRef(0);
   async function refresh() {
+    const id = ++request.current;
     try {
       const raw = await call("aevora_wallpaper_get");
       const parsed = JSON.parse(String(raw)) as WallpaperInfo;
+      if (id !== request.current) return;
       setInfo(parsed);
       if (parsed.error) setError(parsed.error);
     } catch (e) {
@@ -75,19 +81,35 @@ export function WallpaperSection() {
 
   useEffect(() => {
     void refresh();
-  }, []);
+    return () => { request.current++; };
+  }, [workspace]);
 
-  async function apply(path: string, position: string) {
+  // The collection widget covers the Windows wallpaper on every enabled monitor.
+  // Commit its removal before writing the native image, also on restore.
+  async function manual(command: string, args?: Record<string, unknown>) {
+    if (busy) return;
+    const rotating = getWallConfig().enabled;
     setBusy(true);
     setError("");
     try {
-      await call("aevora_wallpaper_set", { path, position });
+      if (rotating) patchWallConfig({ enabled: false });
+      if (!(await saveSettingsUntilClean())) throw new Error(label("无法保存壁纸设置", "Could not save wallpaper settings"));
+      await call(command, args);
       await refresh();
     } catch (e) {
+      if (rotating) {
+        patchWallConfig({ enabled: true });
+        await saveSettingsUntilClean();
+      }
+      await refresh();
       setError(String(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  function apply(path: string, position: string) {
+    return manual("aevora_wallpaper_set", { path, position });
   }
 
   async function choose() {
@@ -102,20 +124,8 @@ export function WallpaperSection() {
     }
   }
 
-  async function reset() {
-    setBusy(true);
-    setError("");
-    try {
-      await call("aevora_wallpaper_reset");
-      await refresh();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const reset = () => manual("aevora_wallpaper_reset");
 
-  const wall = getWallConfig();
   const position = info?.position || "fill";
   const photo = useRef<HTMLButtonElement>(null);
   const collection = getWallpaperCollections().find((c) => c.id === wall.defaultCollection);
@@ -203,7 +213,7 @@ export function WallpaperSection() {
               ? label("Windows 桌面壁纸", "Windows wallpaper")
               : short
               ? short + "." + ext
-              : name || label("未设置", "No wallpaper")}
+              : wall.enabled ? label("正在使用壁纸合集，手动更换将暂停轮换", "Slideshow active. Choosing a picture pauses it.") : name || label("未设置", "No wallpaper")}
           </p>
           <div className="choices">
             <button disabled={busy} onClick={choose}>
@@ -239,7 +249,7 @@ export function WallpaperSection() {
                 <button
                   key={value}
                   aria-pressed={position === value}
-                  disabled={busy || !path}
+                  disabled={busy || !path || wall.enabled}
                   onClick={() => apply(path, value)}
                 >
                   <Glyph />
@@ -252,11 +262,20 @@ export function WallpaperSection() {
         <section className="panel rotation">
           <h2>
             {label("壁纸轮换", "Slideshow")}
-            <Switch checked={wall.enabled} onChange={(enabled) => patchWallConfig({ enabled })} />
+            <Switch checked={wall.enabled} disabled={busy || (!wall.enabled && !collection?.wallpapers.length)}
+              onChange={async (enabled) => {
+                setBusy(true);
+                try {
+                  patchWallConfig({ enabled });
+                  if (await saveSettingsUntilClean()) await refresh();
+                  else patchWallConfig({ enabled: !enabled });
+                } finally { setBusy(false); }
+              }} />
           </h2>
           <div>
             {label("时间间隔", "Interval")}
             <Select
+              disabled={!wall.enabled || busy}
               value={wall.interval}
               options={Array.from(new Set([wall.interval, 300, 900, 1800, 3600, 86400])).map((value) => ({
                 value,

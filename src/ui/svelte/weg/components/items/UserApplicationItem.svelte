@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fitDockIcon } from "../../appManagement/iconFit.ts";
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { type UserAppWindow, WegMiddleClickAction, WindowAttention } from "@seelen-ui/lib/types";
   import { FileIcon } from "libs/ui/svelte/components/Icon/index.ts";
@@ -95,7 +96,9 @@
 </script>
 
 <div
+  use:fitDockIcon
   bind:this={itemEl}
+  data-dock-app
   role="menu"
   tabindex="0"
   class="weg-item-overlay"
@@ -134,7 +137,7 @@
   {#if badge}
     <div class="weg-item-badge" transition:CssHandled>
       {#if badge.type === "count"}
-        {badge.count}
+        {badge.count > 99 ? "99+" : badge.count}
       {:else if badge.type === "color"}
         <div class="weg-item-badge-color" style:background-color={badge.color}></div>
       {:else if badge.type === "icon"}
@@ -151,7 +154,7 @@
     </div>
   {/if}
 
-  {#if !settings?.showWindowTitle}
+  {#if isRunning}
     <div
       class="weg-item-open-sign"
       class:weg-item-open-sign-active={isRunning}

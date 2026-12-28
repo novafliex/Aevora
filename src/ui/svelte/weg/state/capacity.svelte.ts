@@ -19,11 +19,7 @@ import {
   type DockAnimationMode,
 } from "../appManagement/capacity.ts";
 
-const EVENT = "aevora::dock-maximum-width-changed";
-const MAX_VISIBLE_EVENT = "aevora::dock-max-visible-changed";
-const HOVER_SCALE_EVENT = "aevora::dock-hover-scale-changed";
-const ANIMATION_EVENT = "aevora::dock-animation-changed";
-const STACK_WINDOWS_EVENT = "aevora::dock-stack-windows-changed";
+import { EVENT, MAX_VISIBLE_EVENT, HOVER_SCALE_EVENT, ANIMATION_EVENT, STACK_WINDOWS_EVENT } from "../appManagement/capacity.ts";
 
 let value = $state(normalizeDockWidth(localStorage.getItem(DOCK_WIDTH_STORAGE_KEY) ?? DEFAULT_DOCK_WIDTH_PERCENT));
 let maxVisible = $state(readPersistedMaxVisible(localStorage.getItem(DOCK_MAX_VISIBLE_STORAGE_KEY)));

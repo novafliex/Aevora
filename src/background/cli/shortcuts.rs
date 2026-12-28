@@ -18,10 +18,22 @@ pub fn toggle_pause() -> Result<()> {
     if now_paused {
         send_pause_only()?;
     } else {
-        send_all()?;
+        sync_for_desktop()?;
     }
     emit_to_webviews(SeelenEvent::ShortcutsPaused, now_paused);
     Ok(())
+}
+
+/// Registers the configured shortcuts only while the Aevora desktop is active.
+/// In tray-resident / native Windows desktop mode no Aevora hotkey is registered,
+/// so Windows and application shortcuts keep working untouched.
+pub fn sync_for_desktop() -> Result<()> {
+    let paused = SHORTCUTS_PAUSED.load(Ordering::SeqCst);
+    let active = crate::aevora_tray::is_aevora_desktop_active();
+    if paused || !active {
+        return ServicePipe::request(SvcAction::SetShortcuts(Vec::new()));
+    }
+    send_all()
 }
 
 fn send_all() -> Result<()> {

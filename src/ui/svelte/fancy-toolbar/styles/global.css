@@ -144,3 +144,77 @@ body {
     right: 0;
   }
 }
+
+body .ft-bar {
+  background-color: color-mix(in srgb, var(--slu-std-bg-color) 68%, transparent);
+}
+body .ft-bar .ft-bar-center {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A single compact surface. Counts participate in layout instead of covering the bell. */
+body .ft-bar .ft-bar-right {
+  justify-self: end;
+  max-width: 100%;
+  width: max-content;
+  height: min(100%, 28px);
+  margin-inline-end: 6px;
+  padding-inline: 4px;
+  gap: 0;
+  border-radius: 999px;
+  color: color-mix(in srgb, currentColor 92%, transparent);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  font: 500 12px/1 "Segoe UI Variable Text", "Microsoft YaHei UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body .ft-bar .ft-bar-right:empty {
+  display: none;
+}
+body .ft-bar-right .ft-bar-item[data-plugin-id] {
+  box-sizing: border-box;
+  padding: 0 6px;
+  min-width: 28px;
+  flex-shrink: 0;
+  border-radius: 999px;
+}
+body .ft-bar-right .ft-bar-item[data-plugin-id] .ft-bar-item-content {
+  gap: 3px;
+  line-height: 1;
+  font-size: 12px;
+}
+body .ft-bar-right .ft-bar-item[data-plugin-id] :is(svg, img, figure) {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  vertical-align: middle;
+}
+body .ft-bar-right .ft-bar-item[data-plugin-id] svg {
+  stroke-width: 1.8;
+}
+body .ft-bar-right .ft-bar-item[data-plugin-id="@default/power"] :is(svg, img) {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.52;
+}
+body .ft-bar-right .ft-bar-item[data-plugin-id="@seelen/tb-keyboard-selector"] .ft-bar-item-content {
+  font-size: 11px;
+}
+body .ft-bar-right [data-plugin-id="@seelen/tb-notifications"] .ft-bar-item-badge {
+  position: static;
+  transform: none;
+  translate: none;
+  margin-inline-start: 3px;
+  padding: 0;
+  min-width: 0;
+  height: auto;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  border: 0;
+  font: 500 11px/1 "Segoe UI Variable Text", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body .ft-bar-right .ft-bar-item[data-plugin-id]:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}

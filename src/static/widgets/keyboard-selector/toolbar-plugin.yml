@@ -12,6 +12,6 @@ plugin:
   style:
     flexShrink: 0
     width: min-content
-    fontWeight: 600
+    fontWeight: 500
   onClickV2: |-
     trigger("@seelen/keyboard-selector");

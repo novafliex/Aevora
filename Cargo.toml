@@ -46,6 +46,7 @@ discord-rich-presence = "1.1.0"
 encoding_rs = "0.8.35"
 fern = "0.7.1"
 futures = "0.3.32"
+flate2 = "1.1.10"
 # Keep the default decoders. Aevora never encodes AVIF (wallpapers use WebView2).
 image = { version = "0.25.10", default-features = false, features = [
   "rayon", "bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png",

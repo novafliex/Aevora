@@ -100,7 +100,7 @@
   const lyricRequestKey = $derived(session && prefs.mode !== "song" ? trackKey(session) : "");
   $effect(() => {
     const key = lyricRequestKey, player = untrack(() => session);
-    if (!key || !player || !screen.active || dockShouldBeHidden.value || !supportsQqLocalLyrics(player) || loadLyrics(player).length) return;
+    if (!key || !player || !supportsQqLocalLyrics(player) || loadLyrics(player).length) return;
     let canceled = false, timer: ReturnType<typeof setTimeout> | undefined;
     async function request(retry: boolean) {
       const text = await getQqLyrics(player!);

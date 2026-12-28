@@ -58,6 +58,7 @@ rusqlite = { workspace = true, features = ["bundled"] }
 backtrace = { workspace = true }
 owo-colors = { workspace = true }
 rust-i18n = { workspace = true }
+flate2 = { workspace = true }
 url = { workspace = true }
 urlencoding = { workspace = true }
 fern = { workspace = true }

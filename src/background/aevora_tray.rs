@@ -76,6 +76,7 @@ pub fn set_aevora_desktop(active: bool) -> Result<()> {
         Ok(changed) => {
             if changed {
                 log::info!("Desktop switched: {}", if active { "Aevora" } else { "Windows" });
+                crate::cli::shortcuts::sync_for_desktop().log_error();
                 if active {
                     crate::native_ui::schedule_classic_layout_adoption();
                 }

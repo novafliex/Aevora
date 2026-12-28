@@ -195,3 +195,50 @@ body {
   max-width:calc(100vw - 2 * var(--config-margin));
   overflow:hidden;
 }
+
+/* Keep the input target and badges fixed. Only the icon figure is transformed. */
+.taskbar [data-dock-app] > .weg-item {
+  padding: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+.taskbar [data-dock-app] .weg-item-icon {
+  display: block;
+  margin: 0;
+  width: calc(.75 * var(--config-item-size)) !important;
+  height: calc(.75 * var(--config-item-size)) !important;
+  flex: none;
+  pointer-events: none;
+  transform-origin: center;
+}
+.taskbar [data-dock-app] .weg-item-icon img { display:block; object-fit:contain; }
+.taskbar [data-dock-app] .weg-item-badge {
+  top: 0; right: 0; translate: none; min-width: 15px; width: auto;
+  height: 15px; padding-inline: 3px; border-radius: 10px; font: 600 10px/15px "Segoe UI";
+  z-index: 3; pointer-events: none; box-sizing: border-box;
+}
+.taskbar [data-dock-app] .weg-item-badge:has(img) { padding:0; width:15px; }
+.taskbar.horizontal [data-dock-app] .weg-item-open-sign-active {
+  width: 4px; height: 4px; background: currentColor; opacity:.74; pointer-events:none;
+}
+.taskbar.horizontal.bottom [data-dock-app] .weg-item-open-sign { bottom:1px; }
+.taskbar.horizontal.top [data-dock-app] .weg-item-open-sign { top:1px; }
+.taskbar.horizontal [data-dock-app] .weg-item-open-sign-focused {
+  width:13px; opacity:1; background:var(--system-accent-color);
+}
+.taskbar.horizontal .weg-items-container.capacity-layout {
+  background:transparent !important; box-shadow:none !important; border:none !important;
+}
+.taskbar.horizontal .dock-apps, .taskbar.horizontal .dock-capacity-media {
+  position:relative; isolation:isolate;
+}
+.taskbar.horizontal :is(.dock-apps, .dock-capacity-media)::before {
+  content:""; position:absolute; inset:calc(-1 * var(--config-padding)) -3px;
+  background:color-mix(in srgb, var(--slu-std-bg-color) 86%, transparent);
+  box-shadow:inset 0 0 0 1px #ffffff20; border-radius:18px; pointer-events:none; z-index:-1;
+}
+.taskbar.horizontal .dock-capacity-media .music-capsule { border-left:0; background:none; box-shadow:none; }
+
+.taskbar.horizontal:has(.capacity-layout) { background:transparent !important; box-shadow:none !important; }
+.taskbar.horizontal > .capacity-layout { animation:none !important; }

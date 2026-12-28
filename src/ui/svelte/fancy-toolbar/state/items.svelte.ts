@@ -108,29 +108,14 @@ export const toolbarState = {
 export function restoreStateToDefault() {
   _toolbarState = getStateFromStored({
     isReorderDisabled: false,
-    left: [
-      "@seelen/tb-user-menu" as PluginId,
-      {
-        ...baseItem,
-        id: crypto.randomUUID() as string,
-        template: 'return "|"',
-      },
-      "@default/focused-app" as PluginId,
-      {
-        ...baseItem,
-        id: crypto.randomUUID() as string,
-        scopes: ["FocusedApp"],
-        template: 'return focusedApp.title ? "-" : ""',
-      },
-      "@default/focused-app-title" as PluginId,
-    ],
+    left: [],
     center: ["@seelen/tb-calendar-popup" as PluginId],
     right: [
+      "@seelen/tb-keyboard-selector" as PluginId,
       "@seelen/tb-network-popup" as PluginId,
-      "@seelen/tb-bluetooth-popup" as PluginId,
       "@seelen/tb-media-popup" as PluginId,
-      "@aevora/battery-status" as PluginId,
-      "@aevora/display-status" as PluginId,
+      "@default/power" as PluginId,
+      "@seelen/tb-notifications" as PluginId,
       "@seelen/tb-quick-settings" as PluginId,
     ],
   });

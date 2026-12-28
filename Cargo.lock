@@ -5181,6 +5181,7 @@ dependencies = [
  "discord-rich-presence",
  "encoding_rs",
  "fern",
+ "flate2",
  "futures",
  "image",
  "itertools 0.15.0",

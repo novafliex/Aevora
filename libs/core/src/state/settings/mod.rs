@@ -234,7 +234,7 @@ impl Default for SeelenWegSettings {
             show_window_title: false,
             temporal_items_visibility: WegTemporalItemsVisibility::All,
             pinned_items_visibility: WegPinnedItemsVisibility::Always,
-            size: 40,
+            size: 48,
             margin: 8,
             padding: 8,
             space_between_items: 8,
@@ -432,7 +432,7 @@ pub struct SeelenWallSettings {
 impl Default for SeelenWallSettings {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             shortcuts: None,
             interval: 300, // 5min
             randomize: false,
@@ -565,7 +565,7 @@ impl Default for Settings {
             monitors_v3: HashMap::new(),
             dev_tools: false,
             language: Self::get_app_language(),
-            date_format: "ddd D MMM, hh:mm A".to_owned(),
+            date_format: "M月D日 ddd HH:mm".to_owned(),
             start_of_week: StartOfWeek::default(),
             updater: UpdaterSettings::default(),
             by_widget: SettingsByWidget::default(),
