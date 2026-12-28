@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type VirtualDesktops, WegTemporalItemsVisibility } from "@seelen-ui/lib/types";
-import { selectDockWindows } from "./dockWindows.ts";
+import { selectDockWindows, visibleDockWindows, mostRecentForeground } from "./dockWindows.ts";
 
 function workspace(id: string, windows: string[]) {
   return { id, name: null, icon: null, wallpaper: null, windows };
@@ -63,4 +63,14 @@ test("OnWorkspace keeps pinned windows of the dock's monitor only", () => {
 
   const result = selectDockWindows(windows, WegTemporalItemsVisibility.OnWorkspace, "monitor-a", pinned);
   assert.deepEqual(ids(result), ["1", "2"]);
+});
+
+test("occlusion ignores inactive-workspace fullscreen and minimized windows even when all app icons are shown", () => {
+  const apps = windows.map((w) => ({ ...w, isIconic: w.id === "1", lastForegroundAt: Number(w.id), isFullscreen: w.id === "2" }));
+  apps.push({ id: "5", monitor: "monitor-a", isIconic: false, lastForegroundAt: 1, isFullscreen: false });
+  const visible = visibleDockWindows(apps, "monitor-a", vd);
+  assert.deepEqual(ids(visible), ["5"]);
+  assert.equal(mostRecentForeground(visible)?.isFullscreen, false);
+  const pinned = visibleDockWindows(apps, "monitor-a", { ...vd, pinned: ["2"] });
+  assert.equal(mostRecentForeground(pinned)?.isFullscreen, true);
 });

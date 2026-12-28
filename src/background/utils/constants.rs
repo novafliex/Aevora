@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
-use seelen_core::resource::{ResourceId, WidgetId};
+use seelen_core::resource::WidgetId;
 use tauri::Manager;
 
 use crate::{app::get_app_handle, platform::paths};
@@ -154,10 +154,6 @@ impl SeelenCommon {
 
     pub fn widget_data_dir(&self, id: &WidgetId) -> PathBuf {
         let data_dir = SEELEN_COMMON.app_data_dir().join("data");
-        let folder = match &**id {
-            ResourceId::Local(id) => id.trim_start_matches("@").replace("/", "-"),
-            ResourceId::Remote(uuid) => uuid.to_string(),
-        };
-        data_dir.join(folder)
+        data_dir.join(id.legacy_data_dir_component())
     }
 }

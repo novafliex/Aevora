@@ -8,7 +8,7 @@
   import { settingsState } from "../state/settings.svelte.ts";
   import { styleToString } from "../utils.ts";
   import { createRemoteDataResolver } from "../remoteData.svelte.ts";
-  import { resolveScopes } from "libs/ui/svelte/utils/scopes.svelte.ts";
+  import { resolveScopes, retainScopes } from "libs/ui/svelte/utils/scopes.svelte.ts";
   import {
     compileSandboxed,
     evalSanboxed,
@@ -42,6 +42,7 @@
 
   let fetchedData = createRemoteDataResolver(() => self.remoteData ?? {});
 
+  $effect(() => retainScopes(self.scopes));
   const _scopeResult = $derived(resolveScopes(self.scopes, { userSourceName }));
   const fetching = $derived(_scopeResult.fetching);
   const scope = $derived.by(() => ({

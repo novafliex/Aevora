@@ -3,6 +3,8 @@ pub mod by_monitor;
 pub mod by_theme;
 pub mod by_wallpaper;
 pub mod by_widget;
+mod file_io;
+mod merge;
 pub mod settings_by_app;
 pub mod shortcuts;
 
@@ -10,9 +12,7 @@ pub use settings_by_app::*;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::Write;
 use std::path::Path;
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_alias::serde_alias;
@@ -30,6 +30,10 @@ use crate::{
         shortcuts::SluShortcutsSettings,
     },
 };
+
+use file_io::{SettingsFile, fallback_path, replace_files};
+
+static SETTINGS_FILE_GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 // ============== Fancy Toolbar Settings ==============
 
@@ -657,7 +661,25 @@ impl Settings {
         Ok(())
     }
 
+    /// Apply only caller-edited fields against the current settings. A
+    /// stale complete settings snapshot must not overwrite native changes.
+    /// Returns None when there is no effective edit.
+    pub fn merge_user_edit(&self, expected: &Self, desired: &Self) -> Result<Option<Self>> {
+        let current = serde_json::to_value(self)?;
+        let expected = serde_json::to_value(expected)?;
+        let desired = serde_json::to_value(desired)?;
+        let merged = merge::merge_value(Some(&expected), Some(&desired), Some(&current), "")?
+            .ok_or("Merged settings cannot be empty")?;
+        if merged == current {
+            return Ok(None);
+        }
+        let mut result: Self = serde_json::from_value(merged)?;
+        result.sanitize()?;
+        Ok(Some(result))
+    }
+
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {
+        let _guard = SETTINGS_FILE_GATE.lock().unwrap_or_else(|e| e.into_inner());
         let path = path.as_ref();
 
         let stem = path
@@ -722,19 +744,32 @@ impl Settings {
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
-        static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = SETTINGS_FILE_GATE.lock().unwrap_or_else(|e| e.into_inner());
         let path = path.as_ref();
         let mut main = serde_json::to_value(self)?;
-        let obj = main.as_object_mut().unwrap();
+        let obj = main.as_object_mut().ok_or("Expected settings object")?;
         obj.remove("shortcuts");
         obj.remove("byApp");
+        let mut files = Vec::new();
         if let (Some(parent), Some(stem)) = (path.parent(), path.file_stem()) {
             let stem = stem.to_string_lossy();
-            replace_setting(&parent.join(format!("{stem}_shortcuts.json")), &serde_json::to_vec_pretty(&self.shortcuts)?)?;
-            replace_setting(&parent.join(format!("{stem}_by_app.yml")), serde_yaml::to_string(&self.by_app)?.as_bytes())?;
+            files.push(SettingsFile {
+                path: parent.join(format!("{stem}_shortcuts.json")),
+                bytes: serde_json::to_vec_pretty(&self.shortcuts)?,
+                valid_backup: |bytes| serde_json::from_slice::<SluShortcutsSettings>(bytes).is_ok(),
+            });
+            files.push(SettingsFile {
+                path: parent.join(format!("{stem}_by_app.yml")),
+                bytes: serde_yaml::to_string(&self.by_app)?.into_bytes(),
+                valid_backup: |bytes| serde_yaml::from_slice::<AppsConfigurationList>(bytes).is_ok(),
+            });
         }
-        replace_setting(path, &serde_json::to_vec_pretty(&main)?)?;
+        files.push(SettingsFile {
+            path: path.to_owned(),
+            bytes: serde_json::to_vec_pretty(&main)?,
+            valid_backup: |bytes| serde_json::from_slice::<Settings>(bytes).is_ok(),
+        });
+        replace_files(files)?;
         Ok(())
     }
 
@@ -844,33 +879,4 @@ mod tests {
             WegTemporalItemsVisibility::All
         );
     }
-}
-
-fn fallback_path(path: &Path) -> std::path::PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(".last-good");
-    name.into()
-}
-
-fn replace_setting(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-        let tmp = path.with_extension(format!("{}.{}.tmp",std::process::id(),path.extension().unwrap_or_default().to_string_lossy()));
-        let mut file = File::create(&tmp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(tmp,path)
-    }
-    if let Ok(existing) = std::fs::read(path) {
-        if existing == bytes { return Ok(()); }
-        let valid = if path.extension().is_some_and(|e| e=="yml") {
-            serde_yaml::from_slice::<AppsConfigurationList>(&existing).is_ok()
-        } else if path.file_stem().unwrap_or_default().to_string_lossy().ends_with("_shortcuts") {
-            serde_json::from_slice::<SluShortcutsSettings>(&existing).is_ok()
-        } else {
-            serde_json::from_slice::<Settings>(&existing).is_ok()
-        };
-        if valid { replace(&fallback_path(path), &existing)?; }
-    }
-    replace(path,bytes)
 }

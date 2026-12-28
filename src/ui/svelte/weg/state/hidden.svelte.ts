@@ -1,9 +1,31 @@
+import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import { HideMode, WegAttentionReveal, WindowAttention } from "@seelen-ui/lib/types";
 import { mousePos, focused, interactables, virtualDesktops, widgetStatuses } from "./getters.svelte.ts";
 import { settingsState } from "./settings.svelte.ts";
 import { systemState } from "./system.svelte.ts";
 import { windowsState } from "./windows.svelte.ts";
 import { isThisWebviewFocused, isTouchPrimary } from "libs/ui/svelte/utils";
+import { ScopedFeed } from "libs/ui/svelte/utils/scopedFeed.ts";
+import { needsDockGlobalPointer } from "./pointerPolicy.ts";
+
+const needsGlobalPointer = $derived(needsDockGlobalPointer(settingsState.hideMode));
+const cursorFeed = new ScopedFeed<{ x: number; y: number }>({
+  subscribe: (onValue) => subscribe(SeelenEvent.GlobalMouseMove, ({ payload: [x, y] }) => onValue({ x, y })),
+  fetch: async () => {
+    const [x, y] = await invoke(SeelenCommand.GetMousePosition);
+    return { x, y };
+  },
+  onValue: (value) => { mousePos.value = value; },
+  onReset: () => {},
+  onError: (kind, error) => console.error(`Failed to ${kind} Dock pointer position`, error),
+});
+
+$effect.root(() => {
+  $effect(() => {
+    if (needsGlobalPointer) return cursorFeed.retain();
+    return undefined;
+  });
+});
 
 const isSwitchingWorkspace = $derived(virtualDesktops.value.switching);
 
@@ -21,6 +43,7 @@ const isRevealedByAttention = $derived.by(() => {
 
 // A transparent WebView can miss pointerleave when Windows switches the hit-test target.
 const pointerInBand = $derived.by(() => {
+  if (!needsGlobalPointer) return false;
   const {x,y}=mousePos.value;
   const r=settingsState.widgetRect.hitboxRect;
   return x>=r.left && x<r.right && y>=r.top && y<r.bottom;
@@ -50,22 +73,50 @@ export const dockIsDragging = {
 
 // Derive a scalar so frequent window/title updates cannot postpone the same deadline.
 const transition = $derived.by(() => {
-  if (isSwitchingWorkspace) return "pause";
-  const { hideMode } = settingsState;
-  // Avoid tracking mouse and window updates while the dock must stay visible.
-  if (hideMode === HideMode.Never || _isDraggingItem || isTouchPrimary.value) return "show-now";
+    if (isSwitchingWorkspace) return "pause";
+    const { hideMode, position } = settingsState;
+    const isMouseOverEdge = needsGlobalPointer && systemState.mouseAtEdge === position;
+    const activeWindow = interactables.value.find(w => w.id === focused.value?.id);
+    const fullscreen = activeWindow?.monitor === systemState.currentMonitor.id && activeWindow.isFullscreen;
+    const mediaPopupFocused = widgetStatuses.value.some(w =>
+      w.widgetId === "@seelen/media-popup" && w.webviewWindowId === focused.value?.id,
+    );
 
-  const focusedId = focused.value?.id;
-  const mediaPopupFocused = widgetStatuses.value.some(w =>
-    w.widgetId === "@seelen/media-popup" && w.webviewWindowId === focusedId
-  );
-  if (mediaPopupFocused) return "show-now";
+    let hidden = false;
+    let flush = false;
 
-  const activeWindow = interactables.value.find(w => w.id === focusedId);
-  if (activeWindow?.isFullscreen && activeWindow.monitor === systemState.currentMonitor.id) return "hide";
-  if (isThisWebviewFocused.value || systemState.mouseAtEdge === settingsState.position) return "show";
-  if (hideMode === HideMode.OnOverlap && !windowsState.isDockOverlapped) return "show";
-  return isRevealedByAttention ? "show" : "hide";
+    switch (hideMode) {
+      case HideMode.Never:
+        hidden = false;
+        flush = true;
+        break;
+      case HideMode.Always:
+        hidden = !isTouchPrimary.value && !isThisWebviewFocused.value && !isMouseOverEdge;
+        flush = isTouchPrimary.value;
+        break;
+      case HideMode.OnOverlap:
+        hidden = !isTouchPrimary.value &&
+          windowsState.isDockOverlapped &&
+          !isThisWebviewFocused.value &&
+          !isMouseOverEdge;
+        flush = isTouchPrimary.value;
+        break;
+    }
+
+    if (_isDraggingItem || mediaPopupFocused) {
+      hidden = false;
+      flush = true;
+    }
+
+    if (hidden && isRevealedByAttention) {
+      hidden = false;
+    }
+
+    if (fullscreen && hideMode !== HideMode.Never && !_isDraggingItem && !mediaPopupFocused) {
+      hidden = true;
+    }
+
+    return flush ? "show-now" : hidden ? "hide" : "show";
 });
 
 $effect.root(() => {

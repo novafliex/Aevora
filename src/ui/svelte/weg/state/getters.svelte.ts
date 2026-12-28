@@ -3,11 +3,11 @@ import type { UserAppWindowColors } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
 import { plugins } from "libs/ui/svelte/utils/widgetPlugins.svelte.ts";
 import { indexStartMenu } from "../appManagement/appIdentity.ts";
-import { getStartMenuItems } from "../appManagement/startMenu.ts";
+import { watchStartMenuItems } from "../appManagement/startMenu.ts";
 
 // Resolve shortcuts off the startup path. All Dock consumers use the same snapshot.
 let menuIndex = $state.raw(indexStartMenu([]));
-getStartMenuItems().then((items) => {
+watchStartMenuItems((items) => {
   menuIndex = indexStartMenu(items);
 });
 export const startMenu = {
@@ -40,9 +40,6 @@ subscribe(SeelenEvent.Notifications, notifications.setByPayload);
 export const mousePos = lazyRune(async () => {
   const [x, y] = await invoke(SeelenCommand.GetMousePosition);
   return { x, y };
-});
-subscribe(SeelenEvent.GlobalMouseMove, ({ payload: [x, y] }) => {
-  mousePos.value = { x, y };
 });
 
 export const settings = lazyRune(() => Settings.getAsync());

@@ -1,5 +1,8 @@
 import { invoke, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
 import { lazyRune } from "libs/ui/svelte/utils/LazyRune.svelte.ts";
+import type { UserAppWindowPreview } from "@seelen-ui/lib/types";
+import { ScopedFeed } from "libs/ui/svelte/utils/scopedFeed.ts";
+import { followWidgetFeed } from "libs/ui/svelte/utils/visibleFeed.ts";
 import { monitors } from "libs/ui/svelte/runes/monitors.svelte.ts";
 
 export const widget = Widget.getCurrent();
@@ -17,7 +20,15 @@ subscribe(SeelenEvent.UserAppWindowsChanged, ({ payload }) => {
 });
 
 export const previews = lazyRune(() => invoke(SeelenCommand.GetUserAppWindowsPreviews));
-subscribe(SeelenEvent.UserAppWindowsPreviewsChanged, previews.setByPayload);
+previews.value = {};
+const snapshots = new ScopedFeed<Record<string, UserAppWindowPreview>>({
+  subscribe: (onValue) => subscribe(SeelenEvent.UserAppWindowsPreviewsChanged, ({ payload }) => onValue(payload)),
+  fetch: () => invoke(SeelenCommand.GetUserAppWindowsPreviews),
+  onValue: (value) => { previews.value = value; },
+  onReset: () => { previews.value = {}; },
+  onError: (kind, error) => console.error(`Failed to ${kind} window snapshots`, error),
+});
+followWidgetFeed(widget, snapshots);
 
 export const focusedWinId = lazyRune(async () => (await invoke(SeelenCommand.GetFocusedApp)).id);
 subscribe(SeelenEvent.GlobalFocusChanged, (e) => {
@@ -31,7 +42,6 @@ await Promise.all([
   settings.init(),
   virtualDesktops.init(),
   windows.init(),
-  previews.init(),
   focusedWinId.init(),
   monitors.init(),
 ]);

@@ -184,7 +184,7 @@ pub fn lock_rasterization_scale_to_one(webview: &tauri::WebviewWindow) -> Result
 }
 
 /// Ask the runtime to manage idle memory without suspending scripts.
-pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: bool) {
+pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     imp::set_idle_memory_target(webview, low)
 }
 

@@ -13,11 +13,13 @@ on:
         type: string
 
 permissions:
-  actions: read
-  contents: write
+  contents: read
 
 jobs:
   attach:
+    permissions:
+      actions: read
+      contents: write
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
@@ -47,14 +49,20 @@ jobs:
           persist-credentials: false
       - name: Attach installer, matching sources, notices and checksums to the draft
         env:
+          BUILD_SHA: ${{ steps.source.outputs.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           dir=$(mktemp -d)
-          gh run download "$RUN_ID" --name Aevora-Windows-x64 --dir "$dir/build"
+          gh run download "$RUN_ID" --name "aevora-unsigned-windows-acceptance-$BUILD_SHA" --dir "$dir/build"
           shopt -s nullglob
           installers=("$dir"/build/*.exe)
           [[ ${#installers[@]} -eq 1 && -f "${installers[0]}" && ! -L "${installers[0]}" ]]
+          hash=$(sha256sum "${installers[0]}" | cut -d' ' -f1)
+          jq -e --arg sha "$BUILD_SHA" --arg run "$RUN_ID" --arg hash "$hash" --arg name "$(basename "${installers[0]}")" '
+            .commit == $sha and .workflowRun == $run and .installer == $name and
+            .unsigned == true and (.sha256 | ascii_downcase) == $hash
+          ' "$dir/build/acceptance-manifest.json"
           version=${TAG#v}
           cp "${installers[0]}" "$dir/Aevora-Setup-$version-x64.exe"
           git archive --prefix="Aevora-$version/" -o "$dir/Aevora-$version-source.tar.gz" HEAD

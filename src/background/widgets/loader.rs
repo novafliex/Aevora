@@ -1,14 +1,14 @@
 use std::{
     sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use seelen_core::{
     state::{Widget, WidgetInstanceMode, WidgetPreset, WidgetStatus},
-    system_state::WindowHandle,
+    system_state::{WindowHandle, WindowIdentity},
 };
 use tauri::{Emitter, Listener, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -16,15 +16,19 @@ use uuid::Uuid;
 
 use crate::{
     app::get_app_handle,
-    error::ResultLogExt,
+    error::{Result, ResultLogExt},
     get_tokio_handle,
-    platform::hook::{HookManager, WindowEvent},
+    platform::{
+        hook::{HookManager, WindowEvent},
+        window::Window,
+    },
     resources::RESOURCES,
     state::FULL_STATE,
     system_modules::monitors::MonitorManager,
     utils::lock_free::SyncHashMap,
     widgets::{
         WidgetWebviewLabel, flush_pending_trigger,
+        liveness_policy::{PongTracker, RetryBudget, TimeoutDecision, creation_retry_ready},
         manager::{GAME_MODE_ACTIVE, WIDGET_MANAGER},
         notify_widget_statuses_change,
         webview::{self, WidgetWebview},
@@ -47,6 +51,9 @@ const LIVENESS_PROVE_MAX_RETRIES: u8 = 5;
 const LIVENESS_MOUNT_GRACE_PERIOD: Duration = Duration::from_secs(60);
 // Grace period after session resume or soft_restart to let the webview finish reloading.
 const LIVENESS_RELOAD_GRACE_PERIOD: Duration = Duration::from_secs(10);
+const CREATION_RETRY_COOLDOWN: Duration = Duration::from_secs(2);
+
+type IdleMemoryUpdate = (tauri::WebviewWindow, Arc<AtomicBool>);
 /// Identifies a pod among the ones that shared its label over time.
 static NEXT_POD_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -176,13 +183,15 @@ pub struct WidgetPod {
     id: u64,
 
     window: Option<WidgetWebview>,
+    native_identity: Option<WindowIdentity>,
+    creation_failed_at: Option<Instant>,
     _status: WidgetStatus,
     owner_hwnd: Option<WindowHandle>,
 
     live: Arc<tokio::sync::Notify>,
     liveness_prove_handle: Option<tokio::task::JoinHandle<()>>,
+    liveness_listener: Option<tauri::EventId>,
     memory_visibility_subscription: Option<String>,
-    retries: Arc<AtomicU8>,
 }
 
 impl WidgetPod {
@@ -196,13 +205,19 @@ impl WidgetPod {
             source,
             id: NEXT_POD_ID.fetch_add(1, Ordering::Relaxed),
             window: None,
+            native_identity: None,
+            creation_failed_at: None,
             _status: WidgetStatus::Pending,
             owner_hwnd,
             live: Arc::new(tokio::sync::Notify::new()),
             liveness_prove_handle: None,
+            liveness_listener: None,
             memory_visibility_subscription: None,
-            retries: Arc::new(AtomicU8::new(0)),
         }
+    }
+
+    pub(super) fn identity(&self) -> u64 {
+        self.id
     }
 
     pub fn status(&self) -> &WidgetStatus {
@@ -210,9 +225,41 @@ impl WidgetPod {
     }
 
     pub fn hwnd(&self) -> Option<WindowHandle> {
-        webview::native_window(&self.window.as_ref()?.0)
-            .ok()
-            .map(|window| window.handle())
+        // Cache the HWND when the WebView is built. Tauri's HWND getter can
+        // wait on its main thread, so it must not run under a registry lock.
+        self.window_identity().map(|identity| identity.handle)
+    }
+
+    pub(super) fn window_identity(&self) -> Option<WindowIdentity> {
+        self.native_identity.filter(|identity| {
+            let window = Window::from(identity.handle);
+            window.is_window() && (identity.pid == 0 || window.process_id() == identity.pid)
+        })
+    }
+
+    pub(super) fn prepare_trigger(&mut self) -> Result<u64> {
+        if self.status() == &WidgetStatus::CrashedOnCreation {
+            if self.window.is_some()
+                || !creation_retry_ready(
+                    self.creation_failed_at,
+                    Instant::now(),
+                    CREATION_RETRY_COOLDOWN,
+                )
+            {
+                return Err("Widget creation failed; please retry in a moment".into());
+            }
+            // Explicit user retry, not an automatic retry loop. Give it a
+            // fresh identity so stale creations and queued actions cannot attach.
+            self.id = NEXT_POD_ID.fetch_add(1, Ordering::Relaxed);
+            self.creation_failed_at = None;
+            self.set_status(WidgetStatus::Pending);
+        }
+        Ok(self.id)
+    }
+
+    fn mark_creation_failed(&mut self) {
+        self.creation_failed_at = Some(Instant::now());
+        self.set_status(WidgetStatus::CrashedOnCreation);
     }
 
     pub fn set_status(&mut self, status: WidgetStatus) {
@@ -239,13 +286,17 @@ impl WidgetPod {
     }
 
     /// Reloads the pod's webview after releasing the registry locks (see `begin_soft_restart`).
-    pub fn request_soft_restart(label: &WidgetWebviewLabel) {
+    pub fn request_soft_restart(label: &WidgetWebviewLabel, pod_id: u64) {
         let webview = WIDGET_MANAGER
             .deployments
             .get(&label.widget_id, |deployment| {
                 deployment
                     .pods
-                    .get(label, |pod| pod.begin_soft_restart())
+                    .get(label, |pod| {
+                        (pod.id == pod_id)
+                            .then(|| pod.begin_soft_restart())
+                            .flatten()
+                    })
                     .flatten()
             })
             .flatten();
@@ -273,7 +324,12 @@ impl WidgetPod {
     }
 
     /// Returns whether the pod is ready to receive triggers.
-    fn attach(&mut self, window: WidgetWebview) -> bool {
+    fn attach(
+        &mut self,
+        window: WidgetWebview,
+        native_identity: Option<WindowIdentity>,
+    ) -> (bool, Option<IdleMemoryUpdate>) {
+        self.native_identity = native_identity;
         self.window = Some(window);
         // The webview can report its status before it gets attached here.
         if self.status() == &WidgetStatus::Creating {
@@ -282,50 +338,75 @@ impl WidgetPod {
             notify_widget_statuses_change();
         }
         self.start_liveness_prove();
-        self.track_idle_memory();
-        self.is_ready()
+        let memory = self.track_idle_memory();
+        (self.is_ready(), memory)
     }
 
     /// Keep frequently accessed desktop widgets responsive. Other hidden widgets
     /// can ask WebView2 to use less memory without suspending their scripts.
-    fn track_idle_memory(&mut self) {
+    fn track_idle_memory(&mut self) -> Option<IdleMemoryUpdate> {
         let widget_id = self.label.widget_id.as_str();
         if !widget_id.starts_with("@seelen/")
-            || matches!(widget_id, "@seelen/weg" | "@seelen/fancy-toolbar" | "@seelen/flyouts"
-                | "@seelen/task-switcher" | "@seelen/window-manager" | "@seelen/wallpaper-manager")
+            || matches!(
+                widget_id,
+                "@seelen/weg"
+                    | "@seelen/fancy-toolbar"
+                    | "@seelen/flyouts"
+                    | "@seelen/task-switcher"
+                    | "@seelen/window-manager"
+                    | "@seelen/wallpaper-manager"
+            )
         {
-            return;
+            return None;
         }
-        let Some(window) = &self.window else { return };
-        let Some(hwnd) = self.hwnd() else { return };
+        let window = self.window.as_ref()?;
+        let hwnd = self.hwnd()?;
         let webview = window.handle();
-        let initial_low = !webview.is_visible().unwrap_or(true);
-        let low = AtomicBool::new(initial_low);
-        webview::set_idle_memory_target(&webview, initial_low);
-        self.memory_visibility_subscription = Some(HookManager::subscribe(move |(event, origin)| {
-            if origin.handle() != hwnd
-                || !matches!(event, WindowEvent::Shown | WindowEvent::Hidden)
-            {
-                return;
-            }
-            let next = !origin.is_visible();
-            if low.swap(next, Ordering::AcqRel) != next {
-                webview::set_idle_memory_target(&webview, next);
-            }
-        }));
+        // Native visibility is a direct Win32 query, unlike the synchronous
+        // WebView dispatcher getter that may wait on the main message loop.
+        let low = Arc::new(AtomicBool::new(!Window::from(hwnd).is_visible()));
+        let hook_low = low.clone();
+        let hook_webview = webview.clone();
+        self.memory_visibility_subscription =
+            Some(HookManager::subscribe(move |(event, origin)| {
+                if origin.handle() != hwnd
+                    || !matches!(event, WindowEvent::Shown | WindowEvent::Hidden)
+                {
+                    return;
+                }
+                let next = !origin.is_visible();
+                if hook_low.swap(next, Ordering::AcqRel) != next {
+                    webview::set_idle_memory_target(&hook_webview, hook_low.clone());
+                }
+            }));
+        Some((webview, low))
     }
 
     fn start_liveness_prove(&mut self) {
-        if let Some(window) = &self.window {
-            let live = self.live.clone();
-            window.0.listen("internal::liveness-pong", move |_event| {
-                live.notify_waiters();
-            });
-        }
+        let Some(window) = &self.window else {
+            return;
+        };
+        let tracker = Arc::new(Mutex::new(PongTracker::default()));
+        let listener_tracker = tracker.clone();
+        let listener_live = self.live.clone();
+        self.liveness_listener = Some(window.0.listen("internal::liveness-pong", move |event| {
+            let Ok(token) = serde_json::from_str::<Option<String>>(event.payload()) else {
+                return;
+            };
+            if listener_tracker
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .accept(token.as_deref())
+            {
+                listener_live.notify_waiters();
+            }
+        }));
 
         let live = self.live.clone();
         let label = self.label.clone();
-        let retries = self.retries.clone();
+        let pod_id = self.id;
+        let native_hwnd = self.hwnd();
+        let webview = window.handle();
         let is_desktop = RESOURCES
             .widgets
             .read_sync(&self.label.widget_id, |_, widget| {
@@ -336,81 +417,100 @@ impl WidgetPod {
         let handle = get_tokio_handle().spawn(async move {
             let app = get_app_handle();
             let mut was_suspended = false;
-            let mount_deadline = tokio::time::Instant::now() + LIVENESS_MOUNT_GRACE_PERIOD;
-            let prove_interval = if is_desktop {
-                DESKTOP_LIVENESS_PROVE_INTERVAL
-            } else {
-                LIVENESS_PROVE_INTERVAL
-            };
+            let mut mount_deadline = tokio::time::Instant::now() + LIVENESS_MOUNT_GRACE_PERIOD;
+            let mut budget = RetryBudget::new(LIVENESS_PROVE_MAX_RETRIES);
+            let mut ping_sequence = 0u64;
+            let prove_interval = if is_desktop { DESKTOP_LIVENESS_PROVE_INTERVAL } else { LIVENESS_PROVE_INTERVAL };
+            let is_visible = || native_hwnd.map(|hwnd| Window::from(hwnd).is_visible())
+                .unwrap_or_else(|| webview.is_visible().unwrap_or(false));
 
             loop {
                 tokio::time::sleep(prove_interval).await;
+                if !is_current_pod(&label, pod_id) {
+                    break;
+                }
                 if !crate::platform::session::is_interactive() {
                     was_suspended = true;
                     continue;
                 }
-
-                // After session resume, reset state and wait for webview to finish reloading.
                 if was_suspended {
                     was_suspended = false;
-                    retries.store(0, Ordering::SeqCst);
+                    budget.reset();
+                    mount_deadline = tokio::time::Instant::now() + LIVENESS_MOUNT_GRACE_PERIOD;
                     tokio::time::sleep(LIVENESS_RELOAD_GRACE_PERIOD).await;
                     continue;
                 }
 
-                // `notify_waiters` only wakes futures that already exist: create it before the
-                // ping so a fast pong is not lost.
-                let pong = live.notified();
-                // Hidden WebViews do not need a liveness round-trip every 5 s; that ping kept
-                // idle WebView2 renderers and their timers awake. Check visibility first.
-                let visible = app
-                    .get_webview_window(&label.raw)
-                    .and_then(|window| window.is_visible().ok())
-                    .unwrap_or(false);
-                if !visible {
+                // Do not wake hidden renderers. Use the captured native
+                // window if available, and never look up a different pod by label.
+                if !is_visible() {
+                    budget.reset();
                     continue;
                 }
-                let _ = app.emit_to(&label.raw, "internal::liveness-ping", ());
+                if !is_current_pod(&label, pod_id) {
+                    break;
+                }
+
+                ping_sequence = ping_sequence.wrapping_add(1);
+                let token = format!("{pod_id}:{ping_sequence}");
+                tracker.lock().unwrap_or_else(|error| error.into_inner()).begin(token.clone());
+                let pong = live.notified();
+                if let Err(error) = app.emit_to(&label.raw, "internal::liveness-ping", &token) {
+                    log::debug!("Liveness ping could not be emitted for {label}: {error}");
+                }
 
                 tokio::select! {
                     _ = pong => {
-                        // Widget is healthy: reset consecutive failure counter.
-                        retries.store(0, Ordering::SeqCst);
+                        budget.reset();
                     }
                     _ = tokio::time::sleep(LIVENESS_PROVE_WAIT_TIMEOUT) => {
-                        if tokio::time::Instant::now() < mount_deadline && is_mounting(&label) {
-                            log::debug!("Liveness ping missed during the initial mount of {label}");
+                        tracker.lock().unwrap_or_else(|error| error.into_inner()).clear();
+                        if !is_current_pod(&label, pod_id) {
+                            break;
+                        }
+                        // The window may have been hidden or the session locked
+                        // during this probe. Neither is a liveness failure.
+                        if !crate::platform::session::is_interactive() {
+                            was_suspended = true;
                             continue;
                         }
-
-                        let attempt = retries.fetch_add(1, Ordering::SeqCst);
-                        log::warn!("Liveness prove failed for {label} (attempt {}/{LIVENESS_PROVE_MAX_RETRIES}), reloading webview.", attempt + 1);
-
-                        if attempt < LIVENESS_PROVE_MAX_RETRIES {
-                            WidgetPod::request_soft_restart(&label);
-                        } else {
-                            log::error!("Liveness prove failed for {label} too many times, giving up.");
-                            let lang = rust_i18n::locale();
-                            let widget_name = RESOURCES
-                                .widgets
-                                .read_async(&label.widget_id, |_, w| {
+                        if !is_visible() {
+                            budget.reset();
+                            continue;
+                        }
+                        let in_grace = tokio::time::Instant::now() < mount_deadline
+                            && is_mounting(&label, pod_id);
+                        match budget.timeout(in_grace) {
+                            TimeoutDecision::WaitForMount => {
+                                log::debug!("Liveness ping missed while {label} is mounting or restarting");
+                            }
+                            TimeoutDecision::Reload(attempt) => {
+                                log::warn!("Liveness prove failed for {label} (reload {attempt}/{LIVENESS_PROVE_MAX_RETRIES})");
+                                WidgetPod::request_soft_restart(&label, pod_id);
+                                mount_deadline = tokio::time::Instant::now() + LIVENESS_MOUNT_GRACE_PERIOD;
+                                tokio::time::sleep(LIVENESS_RELOAD_GRACE_PERIOD).await;
+                            }
+                            TimeoutDecision::GiveUp => {
+                                log::error!("Liveness prove failed for {label} too many times, giving up.");
+                                let lang = rust_i18n::locale();
+                                let widget_name = RESOURCES.widgets.read_async(&label.widget_id, |_, w| {
                                     w.metadata.display_name.get(&lang).to_string()
-                                })
-                                .await
-                                .unwrap_or_else(|| label.widget_id.to_string());
-                            app.dialog()
-                                .message(t!("widget_liveness.failed_description", widget_name = widget_name))
-                                .title(t!("widget_liveness.failed_title"))
-                                .kind(MessageDialogKind::Error)
-                                .buttons(MessageDialogButtons::Ok)
-                                .show(|_| {});
-                            break;
+                                }).await.unwrap_or_else(|| label.widget_id.to_string());
+                                if is_current_pod(&label, pod_id) {
+                                    app.dialog()
+                                        .message(t!("widget_liveness.failed_description", widget_name = widget_name))
+                                        .title(t!("widget_liveness.failed_title"))
+                                        .kind(MessageDialogKind::Error)
+                                        .buttons(MessageDialogButtons::Ok)
+                                        .show(|_| {});
+                                }
+                                break;
+                            }
                         }
                     }
                 }
             }
         });
-
         self.liveness_prove_handle = Some(handle);
     }
 }
@@ -421,9 +521,16 @@ impl Drop for WidgetPod {
         if let Some(handle) = self.liveness_prove_handle.take() {
             handle.abort();
         }
+        if let (Some(window), Some(listener)) = (&self.window, self.liveness_listener.take()) {
+            window.0.unlisten(listener);
+        }
         if let Some(id) = self.memory_visibility_subscription.take() {
             HookManager::unsubscribe(&id);
         }
+        // Request stale-action cleanup without ever taking the pending lock
+        // here, because the deployment/pod registry may still be locked.
+        super::schedule_widget_actions();
+        notify_widget_statuses_change();
     }
 }
 
@@ -437,11 +544,17 @@ pub struct WebviewCreation {
 
 impl WebviewCreation {
     pub fn execute(self) {
+        // A prior creation may take seconds. Skip queued work whose pod was
+        // disabled, replaced or cleared during that interval.
+        if self.with_pod(|_| ()).is_none() {
+            return;
+        }
         let window = match WidgetWebview::create(&self.definition, &self.label, self.owner_hwnd) {
             Ok(window) => window,
             Err(err) => {
                 log::error!("Failed to create webview {}: {err}", self.label);
-                self.with_pod(|pod| pod.set_status(WidgetStatus::CrashedOnCreation));
+                self.with_pod(|pod| pod.mark_creation_failed());
+                super::schedule_widget_actions();
                 return;
             }
         };
@@ -451,14 +564,29 @@ impl WebviewCreation {
             window.0.open_devtools();
         }
 
+        // Resolve the native HWND before taking deployment/pod locks. Tauri's
+        // HWND getter can wait on the main message loop.
+        let native_identity = webview::native_window(&window.0)
+            .ok()
+            .map(|native| native.id());
         let mut window = Some(window);
-        let ready = self.with_pod(|pod| pod.attach(window.take().expect("window already taken")));
+        let attached = self.with_pod(|pod| {
+            pod.attach(
+                window.take().expect("window already taken"),
+                native_identity,
+            )
+        });
         // The pod was removed or replaced while its webview was being built: the orphan
         // window is destroyed here, outside the registry locks.
         drop(window);
 
-        if ready == Some(true) {
-            flush_pending_trigger(&self.label);
+        if let Some((ready, memory)) = attached {
+            if let Some((webview, target)) = memory {
+                webview::set_idle_memory_target(&webview, target);
+            }
+            if ready {
+                flush_pending_trigger(&self.label);
+            }
         }
     }
 
@@ -516,14 +644,34 @@ fn watch_destruction(window: &WidgetWebview, label: WidgetWebviewLabel, pod_id: 
     });
 }
 
-fn is_mounting(label: &WidgetWebviewLabel) -> bool {
+fn is_current_pod(label: &WidgetWebviewLabel, pod_id: u64) -> bool {
     WIDGET_MANAGER
         .deployments
         .get(&label.widget_id, |deploy| {
             deploy
                 .pods
-                .get(label, |pod| pod.status() == &WidgetStatus::Mounting)
+                .get(label, |pod| pod.id == pod_id)
+                .unwrap_or(false)
         })
-        .flatten()
+        .unwrap_or(false)
+}
+
+fn is_mounting(label: &WidgetWebviewLabel, pod_id: u64) -> bool {
+    WIDGET_MANAGER
+        .deployments
+        .get(&label.widget_id, |deploy| {
+            deploy
+                .pods
+                .get(label, |pod| {
+                    pod.id == pod_id
+                        && matches!(
+                            pod.status(),
+                            WidgetStatus::Creating
+                                | WidgetStatus::Mounting
+                                | WidgetStatus::Restarting
+                        )
+                })
+                .unwrap_or(false)
+        })
         .unwrap_or(false)
 }

@@ -13,10 +13,7 @@ use std::{
     time::Duration,
 };
 
-use slu_ipc::{
-    messages::SvcAction,
-    taskbar_guard::{ATTACH_MESSAGE, DETACH_MESSAGE, HOOK_PROC},
-};
+use slu_ipc::taskbar_guard::{ATTACH_MESSAGE, DETACH_MESSAGE, HOOK_PROC};
 use slu_utils::checksums::calculate_sha256;
 use windows::{
     Win32::{
@@ -33,7 +30,7 @@ use windows::{
 use windows_core::Owned;
 
 use crate::{
-    cli::ServicePipe,
+    widgets::weg::SeelenWeg,
     error::{Result, ResultLogExt},
     utils::constants::SEELEN_COMMON,
     windows_api::WindowsApi,
@@ -198,10 +195,11 @@ pub fn detach_taskbar_guard() -> Result<()> {
     guard_tx
         .send(GuardCommand::Detach(tx))
         .map_err(|_| "Taskbar guard worker is not running")?;
-    match rx.recv() {
+    match rx.recv_timeout(Duration::from_secs(6)) {
         Ok(true) => Ok(()),
         Ok(false) => Err("Timed out waiting for native taskbar guard to detach".into()),
-        Err(_) => Err("Taskbar guard worker stopped before confirming detach".into()),
+        Err(mpsc::RecvTimeoutError::Timeout) => Err("Timed out waiting for taskbar guard worker".into()),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err("Taskbar guard worker stopped before confirming detach".into()),
     }
 }
 
@@ -240,7 +238,7 @@ fn run_worker(rx: mpsc::Receiver<GuardCommand>) {
                     match rx.try_recv() {
                         Ok(cmd) => cmd,
                         Err(mpsc::TryRecvError::Empty) => {
-                            ServicePipe::request(SvcAction::RestoreNativeTaskbar).log_error();
+                            SeelenWeg::restore_taskbar_if_desired().log_error();
                             continue;
                         }
                         Err(mpsc::TryRecvError::Disconnected) => break,
@@ -263,13 +261,22 @@ fn run_worker(rx: mpsc::Receiver<GuardCommand>) {
                     RetryState::Detach
                 };
                 load_logged_err = false;
-                let _ = done.send(detached);
+                // A caller can time out while Explorer is busy. If we
+                // eventually detach after its service restore, repeat the
+                // guarded restore so the just-removed subclass cannot have
+                // left the native taskbar hidden.
+                super::super::request_gate::report_guard_detach(done, detached, || {
+                    SeelenWeg::restore_taskbar_if_desired().log_error();
+                });
             }
         }
     }
 }
 
 fn attach_all(injection: &mut Option<Injection>, load_logged_err: &mut bool) -> bool {
+    if !SeelenWeg::should_hide_native_taskbar() {
+        return false;
+    }
     let handles = taskbar_windows();
     if handles.is_empty() {
         return false;
@@ -297,6 +304,9 @@ fn attach_all(injection: &mut Option<Injection>, load_logged_err: &mut bool) -> 
     let msg = Messages::get().attach;
     let mut all_attached = true;
     for hwnd in handles {
+        if !SeelenWeg::should_hide_native_taskbar() {
+            return false;
+        }
         match inj.track(hwnd) {
             Ok(true) => {
                 if !send(hwnd, msg, pid) {

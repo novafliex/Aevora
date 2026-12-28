@@ -24,36 +24,39 @@ runs:
   steps:
     - name: Setup Node.js
       if: inputs.node == 'true'
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
         node-version: 24
         cache: npm
 
-    - name: Setup Rust
-      uses: dtolnay/rust-toolchain@master
-      with:
-        toolchain: nightly-2026-05-22
-        components: ${{ inputs.rust-components }}
-        targets: ${{ inputs.rust-targets }}
-
-    - name: Add Rust targets
-      if: inputs.rust-targets != ''
+    - name: Setup pinned Rust toolchain
       shell: bash
+      env:
+        RUST_COMPONENTS: ${{ inputs.rust-components }}
+        RUST_TARGETS: ${{ inputs.rust-targets }}
       run: |
-        IFS=',' read -ra TARGETS <<< "${{ inputs.rust-targets }}"
-        for target in "${TARGETS[@]}"; do
-          rustup target add "$target"
-        done
+        set -euo pipefail
+        toolchain=$(sed -nE 's/^channel = "([^"]+)".*/\1/p' rust-toolchain.toml)
+        test -n "$toolchain"
+        rustup toolchain install "$toolchain" --profile minimal
+        if [[ -n "$RUST_COMPONENTS" ]]; then
+          IFS=',' read -ra components <<< "$RUST_COMPONENTS"
+          rustup component add --toolchain "$toolchain" "${components[@]}"
+        fi
+        if [[ -n "$RUST_TARGETS" ]]; then
+          IFS=',' read -ra targets <<< "$RUST_TARGETS"
+          rustup target add --toolchain "$toolchain" "${targets[@]}"
+        fi
+        rustup show active-toolchain
 
     - name: Cache Rust dependencies
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
-          ~/.cargo/bin/
           ~/.cargo/registry/index/
           ~/.cargo/registry/cache/
           ~/.cargo/git/db/
           target/
-        key: ${{ inputs.cache-key-prefix }}-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+        key: ${{ inputs.cache-key-prefix }}-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-${{ hashFiles('Cargo.lock') }}
         restore-keys: |
-          ${{ inputs.cache-key-prefix }}-${{ runner.os }}-
+          ${{ inputs.cache-key-prefix }}-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-

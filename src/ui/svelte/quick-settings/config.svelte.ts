@@ -1,71 +1,49 @@
 import { invoke, SeelenCommand } from "@seelen-ui/lib";
 
-export const QUICK_SECTIONS = ["toggles", "brightness", "audio", "battery", "links"] as const;
-export type QuickSection = (typeof QUICK_SECTIONS)[number];
-
-export interface QuickSettingsConfig {
-  version: 1;
-  order: QuickSection[];
-  enabled: Record<QuickSection, boolean>;
-}
+import { LatestSaveQueue } from "libs/ui/svelte/utils/latestSaveQueue.ts";
+import {
+  defaultQuickSettingsConfig,
+  normalizeQuickSettingsConfig,
+  resetQuickSettingsConfig,
+  type QuickSection,
+  type QuickSettingsConfig,
+} from "./configModel.ts";
+export { QUICK_SECTIONS, defaultQuickSettingsConfig, normalizeQuickSettingsConfig, type QuickSection } from "./configModel.ts";
 
 const STORAGE_FILE = "quick-settings.json";
-
-export function defaultQuickSettingsConfig(): QuickSettingsConfig {
-  return {
-    version: 1,
-    order: [...QUICK_SECTIONS],
-    enabled: { toggles: true, brightness: true, audio: true, battery: true, links: true },
-  };
-}
-
-export function normalizeQuickSettingsConfig(raw: unknown): QuickSettingsConfig {
-  const base = defaultQuickSettingsConfig();
-  if (!raw || typeof raw !== "object") return base;
-  const entry = raw as Record<string, any>;
-  const valid = new Set<string>(QUICK_SECTIONS);
-  const order: QuickSection[] = [];
-  if (Array.isArray(entry.order)) {
-    for (const item of entry.order) {
-      if (typeof item === "string" && valid.has(item) && !order.includes(item as QuickSection)) {
-        order.push(item as QuickSection);
-      }
-    }
-  }
-  for (const section of QUICK_SECTIONS) {
-    if (!order.includes(section)) order.push(section);
-  }
-  const enabled = { ...base.enabled };
-  for (const section of QUICK_SECTIONS) {
-    if (typeof entry.enabled?.[section] === "boolean") {
-      enabled[section] = entry.enabled[section];
-    }
-  }
-  return { version: 1, order, enabled };
-}
-
 let config = $state<QuickSettingsConfig>(defaultQuickSettingsConfig());
 let loaded = false;
+let loading = $state(false);
+let readError = $state<string | null>(null);
+let saveError = $state<string | null>(null);
+let saving = $state(false);
 
-async function save() {
-  try {
-    await invoke(SeelenCommand.WriteFile, {
-      filename: STORAGE_FILE,
-      content: JSON.stringify(config, null, 2) + "\n",
-    });
-  } catch (error) {
-    console.error("Failed to save quick settings config", error);
-  }
+const writer = new LatestSaveQueue<string>(
+  (content) => invoke(SeelenCommand.WriteFile, { filename: STORAGE_FILE, content }),
+  (status, error) => {
+    saving = status === "saving";
+    saveError = status === "error" ? String(error) : null;
+  },
+);
+
+function save() {
+  writer.submit(JSON.stringify(config, null, 2) + "\n");
 }
 
 export async function loadQuickSettingsConfig(): Promise<void> {
-  if (loaded) return;
-  loaded = true;
+  if (loaded || loading) return;
+  loading = true;
   try {
-    const text = await invoke(SeelenCommand.ReadFile, { filename: STORAGE_FILE });
-    config = normalizeQuickSettingsConfig(JSON.parse(text));
-  } catch {
-    config = defaultQuickSettingsConfig();
+    const text = await invoke(SeelenCommand.ReadFileIfExists, { filename: STORAGE_FILE });
+    config = text === null ? defaultQuickSettingsConfig() : normalizeQuickSettingsConfig(JSON.parse(text));
+    readError = null;
+    loaded = true;
+  } catch (error) {
+    // Keep the file untouched. Defaults remain usable for temporary system
+    // controls, but layout edits cannot replace unreadable/future data.
+    readError = String(error);
+  } finally {
+    loading = false;
   }
 }
 
@@ -86,15 +64,24 @@ class QuickSettingsConfigState {
     return config.enabled[section];
   }
 
+  get editable(): boolean { return !loading && !readError && loaded; }
+  get readError(): string | null { return readError; }
+  get saveError(): string | null { return saveError; }
+  get saving(): boolean { return saving; }
+  retryRead(): void { void loadQuickSettingsConfig(); }
+  retrySave(): void { writer.retry(); }
+
   toggle(section: QuickSection): void {
+    if (!this.editable) return;
     config = {
       ...config,
       enabled: { ...config.enabled, [section]: !config.enabled[section] },
     };
-    void save();
+    save();
   }
 
   move(section: QuickSection, delta: number): void {
+    if (!this.editable || !Number.isInteger(delta)) return;
     const order = [...config.order];
     const from = order.indexOf(section);
     if (from < 0) return;
@@ -103,12 +90,13 @@ class QuickSettingsConfigState {
     order.splice(from, 1);
     order.splice(to, 0, section);
     config = { ...config, order };
-    void save();
+    save();
   }
 
   reset(): void {
-    config = defaultQuickSettingsConfig();
-    void save();
+    if (!this.editable) return;
+    config = resetQuickSettingsConfig(config);
+    save();
   }
 }
 

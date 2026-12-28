@@ -15,6 +15,8 @@ pub enum ClientMessage {
 pub enum ServerMessage {
     /// The subscription is registered, events emitted from now on will be delivered.
     Ack { event: String },
+    /// The event is unknown or not allowed for this webview.
+    Denied { event: String },
 }
 
 /// Builds the `{"type":"event","event":...,"payload":...}` frame from an already serialized payload.
@@ -45,6 +47,17 @@ mod tests {
         assert_eq!(value["type"], "event");
         assert_eq!(value["event"], "media::waveform");
         assert_eq!(value["payload"]["samples"][0], 0.5);
+    }
+
+    #[test]
+    fn denied_subscription_is_an_explicit_control_message() {
+        let response = ServerMessage::Denied {
+            event: "user-changed".to_owned(),
+        };
+        assert_eq!(
+            serde_json::to_value(response).unwrap(),
+            serde_json::json!({"type": "denied", "event": "user-changed"})
+        );
     }
 
     #[test]

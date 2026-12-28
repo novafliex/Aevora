@@ -21,11 +21,29 @@ export const LAUNCH_LOCK_MS = 15_000;
 const pendingLaunches = new Map<string, number>();
 
 export function isLaunchPending(item: AppOrFileWegItem, now = Date.now()): boolean {
-  return (pendingLaunches.get(item.id) ?? 0) > now;
+  const expires = pendingLaunches.get(item.id);
+  if (expires === undefined) return false;
+  if (expires <= now) {
+    pendingLaunches.delete(item.id);
+    return false;
+  }
+  return true;
+}
+
+function pruneExpiredLaunches(now: number): void {
+  // A click already wakes the renderer; no permanent timer is needed to
+  // discard abandoned launches after their deadline.
+  for (const [id, expires] of pendingLaunches) {
+    if (expires <= now) pendingLaunches.delete(id);
+  }
 }
 
 export function mostRecentWindow(windows: readonly UserAppWindow[]): UserAppWindow | undefined {
-  return windows.toSorted((a, b) => b.lastForegroundAt - a.lastForegroundAt)[0];
+  let recent: UserAppWindow | undefined;
+  for (const window of windows) {
+    if (!recent || window.lastForegroundAt > recent.lastForegroundAt) recent = window;
+  }
+  return recent;
 }
 
 /** Brings a window to the front, restoring it first when needed. */
@@ -38,6 +56,8 @@ export async function launchOrActivate(
   windows: readonly UserAppWindow[],
   trayIcons: readonly SysTrayIcon[] = [],
 ) {
+  const now = Date.now();
+  pruneExpiredLaunches(now);
   const window = mostRecentWindow(windows);
   if (window) {
     pendingLaunches.delete(item.id);
@@ -45,14 +65,19 @@ export async function launchOrActivate(
     return;
   }
 
-  if (isLaunchPending(item)) return;
-  pendingLaunches.set(item.id, Date.now() + LAUNCH_LOCK_MS);
+  if (isLaunchPending(item, now)) return;
+  pendingLaunches.set(item.id, now + LAUNCH_LOCK_MS);
 
   // Alive in the system tray (WeChat, QQ Music...): ask the application to show the window it
   // is hiding instead of starting it again, most apps ignore a second start.
   if (trayIcons.length) {
     try {
-      const executable = executableOfItem(item) || trayIcons[0]!.executablePath;
+      const trayExecutables = new Set(trayIcons.map((icon) =>
+        (icon.executablePath ?? "").trim().toLowerCase().replaceAll("\\", "/")
+      ).filter(Boolean));
+      // A launcher can have a different executable than the resident tray app.
+      // Use the actual owner if all matching icons point to one executable.
+      const executable = trayExecutables.size === 1 ? [...trayExecutables][0]! : executableOfItem(item);
       const revealed = executable
         ? await invoke(SeelenCommand.WegRevealHiddenWindows, { exe: executable })
         : 0;
@@ -64,7 +89,11 @@ export async function launchOrActivate(
           id: trayIcons[0]!.sessionId,
           action: SystrayIconAction.LeftClick,
         });
+        return;
       }
+      // No window was revealed and the tray target was ambiguous: no launch
+      // happened. Let the next click use the newly updated tray snapshot.
+      pendingLaunches.delete(item.id);
       return;
     } catch (error) {
       console.error("Failed to reveal the hidden windows of " + item.displayName, error);

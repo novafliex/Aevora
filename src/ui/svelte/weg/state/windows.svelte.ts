@@ -1,4 +1,3 @@
-import { selectForegroundWindows } from "libs/ui/svelte/utils/foregroundWindows.ts";
 import { SeelenEvent, subscribe, Widget } from "@seelen-ui/lib";
 import { type FocusedApp, SeelenWegSide, type UserAppWindow, type UserAppWindowColors } from "@seelen-ui/lib/types";
 import { settingsState } from "./settings.svelte.ts";
@@ -14,7 +13,7 @@ import {
   widgetStatuses,
   windowsColors,
 } from "./getters.svelte.ts";
-import { selectDockWindows } from "./dockWindows.ts";
+import { mostRecentForeground, selectDockWindows, visibleDockWindows } from "./dockWindows.ts";
 
 export { focused, interactables, widgetStatuses, windowsColors };
 
@@ -43,16 +42,18 @@ const _dockWindows = $derived(
   ),
 );
 
-// Reconciliation needs every window. Display and stacking use the monitor/workspace subset.
 const allWindowsByApp = $derived(indexWindows(interactables.value));
 const dockWindowsByApp = $derived(indexWindows(_dockWindows));
 
-const foregroundWindows = $derived(selectForegroundWindows(interactables.value, widget.decoded.monitorId));
+const _visibleWindows = $derived(
+  visibleDockWindows(interactables.value, widget.decoded.monitorId, virtualDesktops.value),
+);
+
+const _topInteractableWindow = $derived(mostRecentForeground(_visibleWindows));
 
 const _currentMonitorMaximizedColors = $derived.by((): UserAppWindowColors | null => {
-  const { maximized } = foregroundWindows;
-  if (!maximized) return null;
-  return windowsColors.value[maximized.id] ?? null;
+  const maximized = mostRecentForeground(_visibleWindows.filter((window) => window.isZoomed));
+  return maximized ? windowsColors.value[maximized.id] ?? null : null;
 });
 
 const _isDockOverlapped = $derived.by(() => {
@@ -64,8 +65,8 @@ const _isDockOverlapped = $derived.by(() => {
 
   // Check if any interactable window overlaps with the hitbox
   const a = settingsState.widgetRect.hitboxRect;
-  for (const app of interactables.value) {
-    if (app.monitor !== widget.decoded.monitorId || app.isIconic || !app.rect) continue;
+  for (const app of _visibleWindows) {
+    if (!app.rect) continue;
     const b = app.rect;
 
     if (!(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom)) {
@@ -82,7 +83,7 @@ class WindowsState {
   }
 
   get topInteractableWindow() {
-    return foregroundWindows.top;
+    return _topInteractableWindow;
   }
 
   get delayedFocused(): FocusedApp | null {

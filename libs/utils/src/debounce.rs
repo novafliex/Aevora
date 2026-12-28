@@ -1,126 +1,121 @@
-use std::pin::Pin;
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::{self, Duration};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
+struct Pending<T> {
+    latest: Option<T>,
+    deadline: Option<Instant>,
+    flush: bool,
+    closed: bool,
+}
+
+/// A trailing-edge debouncer with a single replaceable pending value. A slow
+/// callback or high-frequency watcher cannot accumulate an unbounded channel
+/// of stale work. The callback runs outside the state lock.
 pub fn debounce<F, T>(closure: F, delay: Duration) -> Debounce<T>
 where
     F: Fn(T) + Send + Sync + 'static,
     T: Send + Sync + 'static,
 {
-    let (sender, receiver) = mpsc::channel();
-    let sender = Arc::new(Mutex::new(sender));
-    let debounce_config = Arc::new(Mutex::new(DebounceConfig {
-        closure: Box::pin(closure),
-        delay,
-    }));
-
-    let dup_debounce_config = debounce_config.clone();
-
-    Debounce {
-        sender: Some(sender),
-        thread: Some(std::thread::spawn(move || {
-            let debounce_config = dup_debounce_config;
-            let mut current_param = None; // The last parameter saved for execution
-            let mut last_call_time = None; // The last time a call was received
-
-            loop {
-                let result = if current_param.is_none() {
-                    receiver
-                        .recv()
-                        .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
-                } else {
-                    receiver.recv_timeout(debounce_config.lock().unwrap().delay)
-                };
-
-                let now = time::Instant::now();
-                match result {
-                    Ok(Some(param)) => {
-                        // New call received, save parameter and update last call time
-                        current_param = Some(param);
-                        last_call_time = Some(now);
-                    }
-                    Ok(None) => {
-                        // Terminate signal - execute pending param if any
-                        if let Some(param) = current_param.take() {
-                            let config = debounce_config.lock().unwrap();
-                            (*config.closure)(param);
+    let state = Arc::new((
+        Mutex::new(Pending {
+            latest: None,
+            deadline: None,
+            flush: false,
+            closed: false,
+        }),
+        Condvar::new(),
+    ));
+    let worker_state = state.clone();
+    let thread = std::thread::spawn(move || {
+        let (lock, wake) = &*worker_state;
+        loop {
+            let next = {
+                let mut pending = lock.lock().unwrap_or_else(|p| p.into_inner());
+                loop {
+                    if pending.latest.is_some() {
+                        let remaining = pending
+                            .deadline
+                            .map(|deadline| deadline.saturating_duration_since(Instant::now()))
+                            .unwrap_or_default();
+                        if pending.flush || pending.closed || remaining.is_zero() {
+                            pending.flush = false;
+                            pending.deadline = None;
+                            break pending.latest.take();
                         }
-                        last_call_time = None;
+                        pending = wake
+                            .wait_timeout(pending, remaining)
+                            .unwrap_or_else(|p| p.into_inner())
+                            .0;
+                    } else if pending.closed {
+                        return;
+                    } else {
+                        pending = wake.wait(pending).unwrap_or_else(|p| p.into_inner());
                     }
-                    Err(mpsc::RecvTimeoutError::Timeout) => {
-                        // Timeout occurred - check if enough time has passed since last call
-                        if let Some(param) = current_param.take() {
-                            let config = debounce_config.lock().unwrap();
-                            let should_execute = last_call_time.is_none()
-                                || now.duration_since(last_call_time.unwrap()) >= config.delay;
-
-                            if should_execute {
-                                (*config.closure)(param);
-                                last_call_time = None;
-                            } else {
-                                // Not enough time has passed, keep waiting
-                                current_param = Some(param);
-                            }
-                        }
-                    }
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            };
+            if let Some(value) = next {
+                // A failed callback cannot make future watcher callbacks panic
+                // or silently kill the scheduling thread.
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| closure(value)))
+                    .is_err()
+                {
+                    eprintln!("Debounced callback panicked");
                 }
             }
-        })),
-        debounce_config,
+        }
+    });
+    Debounce {
+        state,
+        delay,
+        _thread: thread,
     }
 }
 
-struct DebounceConfig<T> {
-    closure: Pin<Box<dyn Fn(T) + Send + Sync + 'static>>,
-    delay: Duration,
-}
-
-#[cfg(debug_assertions)]
-impl<T> Drop for DebounceConfig<T> {
-    fn drop(&mut self) {
-        println!("drop DebounceConfig {:?}", format!("{:p}", self));
-    }
-}
-
-#[allow(dead_code)]
 pub struct Debounce<T> {
-    sender: Option<Arc<Mutex<mpsc::Sender<Option<T>>>>>,
-    thread: Option<std::thread::JoinHandle<()>>,
-    debounce_config: Arc<Mutex<DebounceConfig<T>>>,
+    state: Arc<(Mutex<Pending<T>>, Condvar)>,
+    delay: Duration,
+    _thread: std::thread::JoinHandle<()>,
 }
 
 impl<T> Debounce<T> {
     pub fn call(&self, param: T) {
-        self.sender
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .send(Some(param))
-            .unwrap();
+        let (lock, wake) = &*self.state;
+        let mut pending = lock.lock().unwrap_or_else(|p| p.into_inner());
+        if pending.closed {
+            return;
+        }
+        pending.latest = Some(param);
+        pending.deadline = Instant::now().checked_add(self.delay);
+        wake.notify_one();
     }
+
+    /// Flush pending work promptly, but keep the debouncer usable.
     pub fn terminate(&self) {
-        self.sender
-            .as_ref()
-            .unwrap()
-            .lock()
-            .unwrap()
-            .send(None)
-            .unwrap();
+        let (lock, wake) = &*self.state;
+        let mut pending = lock.lock().unwrap_or_else(|p| p.into_inner());
+        if pending.latest.is_some() {
+            pending.flush = true;
+            wake.notify_one();
+        }
     }
 }
+
 impl<T> Drop for Debounce<T> {
     fn drop(&mut self) {
-        self.terminate();
-        #[cfg(debug_assertions)]
-        println!("drop Debounce {:?}", format!("{:p}", self));
+        let (lock, wake) = &*self.state;
+        let mut pending = lock.lock().unwrap_or_else(|p| p.into_inner());
+        pending.closed = true;
+        wake.notify_one();
+        // Do not join here: an owner may be dropping this from its callback
+        // or holding a lock the final flush needs. The worker exits after it
+        // processes the last pending value.
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::mpsc;
 
     #[test]
     fn it_works() {
@@ -195,5 +190,71 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(150));
         assert_eq!(*effect_run_times.lock().unwrap(), 1);
         assert_eq!(*param.lock().unwrap(), 4); // Last parameter
+    }
+    #[test]
+    fn slow_callback_coalesces_thousands_of_calls_into_one_pending_value() {
+        let (started_tx, started_rx) = mpsc::channel();
+        let (allow_tx, allow_rx) = mpsc::channel();
+        let allow_rx = Mutex::new(allow_rx);
+        let (result_tx, result_rx) = mpsc::channel();
+        let debouncer = debounce(
+            move |value| {
+                if value == 0 {
+                    started_tx.send(()).unwrap();
+                    allow_rx.lock().unwrap().recv().unwrap();
+                }
+                result_tx.send(value).unwrap();
+            },
+            Duration::from_secs(1),
+        );
+        debouncer.call(0);
+        debouncer.terminate();
+        started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        for value in 1..=10_000 {
+            debouncer.call(value);
+        }
+        debouncer.terminate();
+        allow_tx.send(()).unwrap();
+        assert_eq!(result_rx.recv_timeout(Duration::from_secs(2)).unwrap(), 0);
+        assert_eq!(
+            result_rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            10_000
+        );
+        assert!(result_rx.recv_timeout(Duration::from_millis(100)).is_err());
+    }
+
+    #[test]
+    fn drop_flushes_latest_value_and_then_releases_worker() {
+        let (tx, rx) = mpsc::channel();
+        let debouncer = debounce(
+            move |value| {
+                tx.send(value).unwrap();
+            },
+            Duration::from_secs(5),
+        );
+        debouncer.call(1);
+        debouncer.call(2);
+        drop(debouncer);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), 2);
+        assert!(rx.recv_timeout(Duration::from_secs(2)).is_err());
+    }
+    #[test]
+    fn a_panicking_callback_does_not_disable_subsequent_work() {
+        let (tx, rx) = mpsc::channel();
+        let debouncer = debounce(
+            move |value| {
+                tx.send(value).unwrap();
+                if value == 1 {
+                    panic!("synthetic callback failure");
+                }
+            },
+            Duration::from_secs(1),
+        );
+        debouncer.call(1);
+        debouncer.terminate();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), 1);
+        debouncer.call(2);
+        debouncer.terminate();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), 2);
     }
 }

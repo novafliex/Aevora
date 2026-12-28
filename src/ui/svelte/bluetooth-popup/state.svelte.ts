@@ -1,6 +1,7 @@
 import { invoke, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
 import { RadioDeviceKind } from "@seelen-ui/lib/types";
 import { locale } from "./i18n/index.ts";
+import { ScanLifecycle } from "./scanLifecycle.ts";
 import { lazyRune } from "libs/ui/svelte/utils/LazyRune.svelte.ts";
 
 let widget = Widget.getCurrent();
@@ -37,48 +38,25 @@ let selectedDeviceId = $state<string | null>(null);
 let loadingDeviceId = $state<string | null>(null);
 let loadingOperation = $state<BluetoothOperation | null>(null);
 
-let scanGeneration = 0;
+let visible = $state(widget.visible);
+const scanner = new ScanLifecycle(
+  (enabled) => invoke(enabled ? SeelenCommand.StartBluetoothScanning : SeelenCommand.StopBluetoothScanning),
+  (enabled) => { isScanning = enabled; },
+  (error) => console.error("Bluetooth discovery failed", error),
+);
 
-async function startScan() {
-  if (isScanning) return;
-  const generation = ++scanGeneration;
-  isScanning = true;
-  try {
-    await invoke(SeelenCommand.StartBluetoothScanning);
-    if (generation !== scanGeneration) {
-      // The panel closed while the scan request was in flight.
-      await invoke(SeelenCommand.StopBluetoothScanning).catch(() => {});
-      isScanning = false;
-    }
-  } catch (error) {
-    console.error("Failed to start Bluetooth scanning", error);
-    isScanning = false;
-  }
-}
-
-async function stopScan() {
-  scanGeneration += 1;
-  selectedDeviceId = null;
-  if (!isScanning) return;
-  try {
-    await invoke(SeelenCommand.StopBluetoothScanning);
-  } catch (error) {
-    console.error("Failed to stop Bluetooth scanning", error);
-  } finally {
-    isScanning = false;
-  }
-}
-
-widget.window.onFocusChanged((e) => {
-  if (e.payload) void startScan();
-  else void stopScan();
+widget.onVisibilityChange((next) => {
+  visible = next;
+  if (!next) selectedDeviceId = null;
 });
 
-// The panel is only allowed to scan while visible; closing it (Esc / outside click / hide)
-// stops the radio watcher tasks immediately.
-widget.onVisibilityChange((visible) => {
-  if (visible) void startScan();
-  else void stopScan();
+// A hover-opened panel may never gain focus. A visible panel may also lose
+// focus during pairing, so only visibility and radio state own the discovery.
+$effect.root(() => {
+  $effect(() => {
+    const enabled = radios.value.some((radio) => radio.kind === RadioDeviceKind.Bluetooth && radio.isEnabled);
+    void scanner.setDesired(visible && enabled);
+  });
 });
 
 class State {
@@ -92,9 +70,6 @@ class State {
 
   get isScanning() {
     return isScanning;
-  }
-  set isScanning(value: boolean) {
-    isScanning = value;
   }
 
   get selectedDeviceId() {

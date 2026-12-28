@@ -71,7 +71,7 @@ impl NativeWallpaperSystem for WindowsNativeWallpaper {
 
     fn wallpapers(&self) -> Result<Vec<(String, String)>> {
         let api = self.api()?;
-        let count = unsafe { api.GetMonitorDevicePathCount() }.unwrap_or_default();
+        let count = unsafe { api.GetMonitorDevicePathCount()? };
         Ok((0..count)
             .filter_map(|index| {
                 let monitor = take_pwstr(unsafe { api.GetMonitorDevicePathAt(index) }.ok()?);

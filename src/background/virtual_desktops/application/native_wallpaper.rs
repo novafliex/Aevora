@@ -7,25 +7,26 @@ use std::sync::LazyLock;
 
 use seelen_core::resource::{SluResource, WidgetId};
 use seelen_core::state::{Wallpaper, WallpaperKind};
-use slu_ipc::messages::SvcAction;
+use slu_ipc::{ServiceIpc, messages::SvcAction};
 
-use crate::cli::ServicePipe;
-use crate::error::{Result, ResultLogExt};
+use crate::error::Result;
+use crate::get_tokio_handle;
 use crate::platform::monitor::Monitor;
 use crate::resources::RESOURCES;
 use crate::state::FULL_STATE;
 use crate::utils::lock_free::TracedMutex;
 
-use super::VdManager;
+use super::{VdManager, latest_native_wallpaper::LatestRequest};
 
 /// Image formats the native wallpaper engine can display without extra codecs.
 const NATIVE_IMAGE_EXTENSIONS: [&str; 9] = [
     "jpg", "jpeg", "jfif", "png", "bmp", "dib", "gif", "tif", "tiff",
 ];
 
-/// Last request sent to the service, to not send the same one on every workspace event.
-static LAST_REQUEST: LazyLock<TracedMutex<Option<NativeWallpaperRequest>>> =
-    LazyLock::new(|| TracedMutex::new(None));
+/// One serialized worker per process; repeated requests are skipped only
+/// after successful service acknowledgement.
+static REQUESTS: LazyLock<TracedMutex<LatestRequest<NativeWallpaperRequest>>> =
+    LazyLock::new(|| TracedMutex::new(LatestRequest::default()));
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum NativeWallpaperRequest {
@@ -42,20 +43,32 @@ pub fn sync() {
         NativeWallpaperRequest::Restore
     };
 
-    {
-        let mut last = LAST_REQUEST.lock();
-        if last.as_ref() == Some(&request) {
-            return;
-        }
-        *last = Some(request.clone());
+    if !REQUESTS.lock().submit(request) {
+        return;
     }
-
-    log::trace!("Native wallpaper: {request:?}");
-    let action = match request {
-        NativeWallpaperRequest::Set(path) => SvcAction::SetNativeWallpaper { path },
-        NativeWallpaperRequest::Restore => SvcAction::RestoreNativeWallpaper,
-    };
-    ServicePipe::request(action).log_error();
+    get_tokio_handle().spawn(async {
+        loop {
+            let next = { REQUESTS.lock().next() };
+            let Some(request) = next else {
+                return;
+            };
+            log::trace!("Native wallpaper: {request:?}");
+            let action = match &request {
+                NativeWallpaperRequest::Set(path) => {
+                    SvcAction::SetNativeWallpaper { path: path.clone() }
+                }
+                NativeWallpaperRequest::Restore => SvcAction::RestoreNativeWallpaper,
+            };
+            let result = ServiceIpc::send(action).await;
+            let succeeded = result.is_ok();
+            if let Err(error) = result {
+                log::error!("Native wallpaper service request failed: {error:?}");
+            }
+            if !REQUESTS.lock().finish(request, succeeded) {
+                return;
+            }
+        }
+    });
 }
 
 fn is_wall_enabled_on_primary() -> bool {

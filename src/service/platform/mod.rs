@@ -18,10 +18,10 @@ pub fn prepare_process() -> Result<()> {
     imp::prepare_process()
 }
 
-/// Whether another instance of the service is already running in the current OS user session.
-/// When it is not, this process claims the instance until it exits.
-pub fn is_already_running() -> bool {
-    imp::is_already_running()
+/// Claim exclusive service ownership for this session. False means another
+/// instance owns the mutex; errors must never be treated as safe ownership.
+pub fn claim_service_instance() -> Result<bool> {
+    imp::claim_service_instance()
 }
 
 /// Blocks until the native shell is ready (5 seconds max), so the app is not launched before it.
@@ -37,4 +37,9 @@ pub fn minimize_console() {
 /// Per user local data folder of Seelen UI (logs, saved state).
 pub fn local_data_dir() -> Result<PathBuf> {
     Ok(imp::local_app_data()?.join(slu_ipc::identity::APP_ID))
+}
+
+/// Stable for the current Windows logon, not a potentially recycled session ID.
+pub fn logon_key() -> Result<String> {
+    imp::logon_key()
 }

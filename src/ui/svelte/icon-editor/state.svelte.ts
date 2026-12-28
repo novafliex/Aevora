@@ -24,7 +24,6 @@ let overlayImage = $state<HTMLImageElement | null>(null);
 let overlayX = $state(0);
 let overlayY = $state(0);
 let overlayScale = $state(1.0);
-let saving = $state(false);
 let drawMode = $state(false);
 let drawColor = $state("#ff0000");
 let brushSize = $state(10);
@@ -39,7 +38,6 @@ export function resetState() {
   overlayX = 0;
   overlayY = 0;
   overlayScale = 1.0;
-  saving = false;
   drawMode = false;
   drawColor = "#ff0000";
   brushSize = 10;
@@ -128,12 +126,6 @@ class EditorState {
   }
   set overlayScale(v: number) {
     overlayScale = v;
-  }
-  get saving() {
-    return saving;
-  }
-  set saving(v: boolean) {
-    saving = v;
   }
   get drawMode() {
     return drawMode;

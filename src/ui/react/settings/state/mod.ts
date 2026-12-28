@@ -1,24 +1,52 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import { batch, computed, effect, signal } from "@preact/signals";
 import { flushGlass } from "./glass.ts";
+import { SerialWorkQueue } from "libs/ui/svelte/utils/serialWorkQueue.ts";
 import { Modal } from "antd";
 import { monitors } from "./system";
 import { cloneDeep } from "lodash";
+import { applyLocalEdits } from "./settingsEdit.ts";
 import i18n from "../i18n";
-import { hasPermissionsChanges, restorePermissionsToLastSaved, savePermissions } from "./permissions";
+import { hasPermissionsChanges, restorePermissionsToLastSaved, savePermissions, permissionEditRevision } from "./permissions";
 
 export const DEFAULT_SETTINGS = await invoke(SeelenCommand.StateGetDefaultSettings);
 
-export const settings = signal(await invoke(SeelenCommand.StateGetSettings, { path: null }));
+const defaultMonitorConfig = await invoke(SeelenCommand.StateGetDefaultMonitorSettings);
+const initialRaw = await invoke(SeelenCommand.StateGetSettings, { path: null });
+type SettingsSnapshot = typeof initialRaw;
+
+// Monitor defaults are useful in the editor, but they are not user edits
+// unless a setting inside that synthetic monitor was actually changed.
+function displaySnapshot(snapshot: SettingsSnapshot): SettingsSnapshot {
+  const updated = { ...snapshot.monitorsV3 };
+  let changed = false;
+  for (const monitor of monitors.value) {
+    if (!updated[monitor.id]) {
+      updated[monitor.id] = cloneDeep(defaultMonitorConfig);
+      changed = true;
+    }
+  }
+  return changed ? { ...snapshot, monitorsV3: updated } : snapshot;
+}
+
+let serverBaseline = JSON.stringify(initialRaw);
+let settingsWriteActive = false;
+let resolvingConflict = false;
+export const settings = signal(displaySnapshot(initialRaw));
 const initialSettings = signal(JSON.stringify(settings.value));
+
+function acceptSnapshot(raw: SettingsSnapshot) {
+  const displayed = displaySnapshot(raw);
+  serverBaseline = JSON.stringify(raw);
+  batch(() => {
+    settings.value = displayed;
+    initialSettings.value = JSON.stringify(displayed);
+  });
+}
+
 subscribe(SeelenEvent.StateSettingsChanged, ({ payload }) => {
   const dirty = JSON.stringify(settings.peek()) !== initialSettings.peek();
-  if (!dirty) {
-    batch(() => {
-      settings.value = payload;
-      initialSettings.value = JSON.stringify(payload);
-    });
-  }
+  if (!dirty && !settingsWriteActive && !resolvingConflict) acceptSnapshot(payload);
 });
 
 export const language = computed(() => settings.value.language);
@@ -30,7 +58,45 @@ export const needRestart = signal(false);
 const bundledAppConfigs = await invoke(SeelenCommand.StateGetSettingsByApp);
 export const appsConfig = computed(() => [...bundledAppConfigs, ...settings.value.byApp]);
 
+function requestConflictResolution(error: unknown) {
+  if (resolvingConflict) return;
+  resolvingConflict = true;
+  async function resolve(keepEdits: boolean) {
+    try {
+      const raw = await invoke(SeelenCommand.StateGetSettings, { path: null });
+      const displayed = displaySnapshot(raw);
+      const base = JSON.parse(initialSettings.peek()) as SettingsSnapshot;
+      const draft = keepEdits ? applyLocalEdits(base, settings.peek(), displayed) : displayed;
+      serverBaseline = JSON.stringify(raw);
+      resolvingConflict = false;
+      batch(() => {
+        initialSettings.value = JSON.stringify(displayed);
+        settings.value = draft;
+      });
+    } catch (refreshError) {
+      resolvingConflict = false;
+      Modal.error({ title: "Error reloading settings", content: String(refreshError), centered: true });
+    }
+  }
+  const zh = i18n.language.startsWith("zh");
+  Modal.confirm({
+    title: zh ? "设置已在其他窗口修改" : "Settings changed in another window",
+    content: zh
+      ? `${String(error)}。可以保留本次编辑并重新保存，或重新加载已保存的设置（放弃未保存的设置编辑）。`
+      : `${String(error)}. Keep your edits and retry against current settings, or reload and discard unsaved settings edits.`,
+    okText: zh ? "保留我的修改" : "Keep my edits",
+    cancelText: zh ? "重新加载设置" : "Reload saved settings",
+    closable: false,
+    maskClosable: false,
+    keyboard: false,
+    centered: true,
+    onOk: () => resolve(true),
+    onCancel: () => resolve(false),
+  });
+}
+
 async function persist() {
+  if (resolvingConflict) return false;
   try {
     if (hasPermissionsChanges.value) {
       await savePermissions();
@@ -48,7 +114,7 @@ async function persist() {
     return true;
   }
 
-  const s = settings.value;
+  const s = cloneDeep(settings.peek());
 
   const referenced = new Set<string>();
   const wallConfig = s.byWidget["@seelen/wallpaper-manager"];
@@ -65,33 +131,64 @@ async function persist() {
     wallpaperCollections: s.wallpaperCollections.filter((c) => !c.hidden || referenced.has(c.id)),
   };
 
+  const expected = JSON.parse(serverBaseline) as SettingsSnapshot;
+  const displayBaseline = JSON.parse(initialSettings.peek()) as SettingsSnapshot;
+  const desired = applyLocalEdits(displayBaseline, cleaned, expected);
+  settingsWriteActive = true;
   try {
-    await invoke(SeelenCommand.StateWriteSettings, {
-      settings: cleaned,
-    });
+    let actual = await invoke(SeelenCommand.StateMergeSettings, { expected, settings: desired });
+    // The native writer can publish another change while this response is
+    // travelling. Prefer an authoritative refresh, keeping the merge result
+    // as a valid fallback if the refresh fails.
+    try {
+      actual = await invoke(SeelenCommand.StateGetSettings, { path: null });
+    } catch (error) {
+      console.error("Unable to refresh merged settings", error);
+    }
+    const displayed = displaySnapshot(actual);
+    const rebased = applyLocalEdits(s, settings.peek(), displayed);
+    serverBaseline = JSON.stringify(actual);
     batch(() => {
-      initialSettings.value = JSON.stringify(cleaned);
-      if (settings.peek() === s) settings.value = cleaned;
+      initialSettings.value = JSON.stringify(displayed);
+      settings.value = rebased;
     });
     return true;
   } catch (error) {
-    Modal.error({
-      title: "Error on Save",
-      content: String(error),
-      centered: true,
-    });
+    if (String(error).includes("Settings changed concurrently")) {
+      requestConflictResolution(error);
+    } else {
+      Modal.error({
+        title: "Error on Save",
+        content: String(error),
+        centered: true,
+      });
+    }
     return false;
+  } finally {
+    settingsWriteActive = false;
   }
 }
 
-let writes = Promise.resolve(true);
+const writes = new SerialWorkQueue();
 export function saveSettings() {
   clearTimeout(autoSaveTimer);
-  writes = writes.then(async () => {
+  autoSaveTimer = undefined;
+  return writes.enqueue(async () => {
     await flushGlass();
     return persist();
+  }).catch((error) => {
+    Modal.error({ title: "Error on Save", content: String(error), centered: true });
+    return false;
   });
-  return writes;
+}
+
+/** Explicit close/restart must not discard edits made during an older save. */
+export async function saveSettingsUntilClean(): Promise<boolean> {
+  do {
+    if (!(await saveSettings())) return false;
+    await flushGlass();
+  } while (hasChanges.value);
+  return true;
 }
 
 let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -99,30 +196,23 @@ let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
 // Aevora: settings auto-save shortly after any change; the header no longer needs explicit save.
 effect(() => {
   void settings.value;
-  if (!hasChanges.value) return;
+  void permissionEditRevision.value;
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  if (!hasChanges.value) return;
   autoSaveTimer = setTimeout(() => {
     autoSaveTimer = undefined;
     void saveSettings();
   }, 450);
 });
 
-const defaultMonitorConfig = await invoke(SeelenCommand.StateGetDefaultMonitorSettings);
 effect(() => {
   const current = settings.peek();
-  const baseline = JSON.parse(initialSettings.peek()) as typeof current;
-  const updated = { ...current.monitorsV3 };
-  let changed = false;
-  for (const monitor of monitors.value) {
-    if (!updated[monitor.id]) {
-      updated[monitor.id] = cloneDeep(defaultMonitorConfig);
-      baseline.monitorsV3[monitor.id] ??= cloneDeep(defaultMonitorConfig);
-      changed = true;
-    }
-  }
-  if (changed) batch(() => {
-    settings.value = { ...current, monitorsV3: updated };
-    initialSettings.value = JSON.stringify(baseline);
+  const baseline = JSON.parse(initialSettings.peek()) as SettingsSnapshot;
+  const updated = displaySnapshot(current);
+  const updatedBaseline = displaySnapshot(baseline);
+  if (updated !== current || updatedBaseline !== baseline) batch(() => {
+    settings.value = updated;
+    initialSettings.value = JSON.stringify(updatedBaseline);
   });
 });
 

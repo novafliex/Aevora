@@ -24,15 +24,18 @@ impl SeelenLogger {
     const MAX_LOG_SIZE: u64 = 5 * 1024 * 1024; // 5MB
 
     pub fn init() -> Result<()> {
-        let logs_folder = paths::local_data_dir()?.join(slu_ipc::identity::APP_ID).join("logs");
+        let logs_folder = paths::local_data_dir()?
+            .join(slu_ipc::identity::APP_ID)
+            .join("logs");
         std::fs::create_dir_all(&logs_folder)?;
 
         let log_path = logs_folder.join("Aevora.log");
+        let mut rotation_error = None;
         if log_path.exists() {
             let metadata = std::fs::metadata(&log_path)?;
             if metadata.len() > Self::MAX_LOG_SIZE {
                 let bak_path = logs_folder.join("Aevora.log.bak");
-                std::fs::rename(&log_path, &bak_path)?;
+                rotation_error = std::fs::rename(&log_path, &bak_path).err();
             }
         }
 
@@ -49,7 +52,11 @@ impl SeelenLogger {
             .chain(fern::log_file(log_path)?);
 
         let dispatch = fern::Dispatch::new()
-            .level(if cfg!(feature = "fliex-local") { log::LevelFilter::Info } else { log::LevelFilter::Trace })
+            .level(if cfg!(feature = "fliex-local") {
+                log::LevelFilter::Info
+            } else {
+                log::LevelFilter::Trace
+            })
             .level_for("tao", log::LevelFilter::Error)
             .level_for("os_info", log::LevelFilter::Error)
             .level_for("notify", log::LevelFilter::Error)
@@ -98,6 +105,9 @@ impl SeelenLogger {
         );
 
         dispatch.apply()?;
+        if let Some(error) = rotation_error {
+            log::warn!("Could not rotate app log; appending to existing file: {error}");
+        }
         register_panic_hook();
         Ok(())
     }

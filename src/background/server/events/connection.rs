@@ -4,6 +4,7 @@ use salvo::{
     prelude::*,
     websocket::{Message, WebSocket, WebSocketUpgrade},
 };
+use seelen_core::handlers::SeelenEvent;
 use uuid::Uuid;
 
 use super::{
@@ -114,17 +115,15 @@ async fn handle_client_message(
 
     match message {
         ClientMessage::Subscribe { event } => {
-            if !trusted && (event.starts_with("clipboard::") || event.starts_with("session::")
-                || event.starts_with("user::") || matches!(event.as_str(),
-                "notifications" | "network-hotspot-changed" | "user-changed" | "wlan-scanned")) {
-                return Ok(());
-            }
-            if !EVENTS_HUB.subscribe(connection, &event) {
-                log::debug!("Webview tried to subscribe to unknown event: {event}");
-                return Ok(());
-            }
-            let ack = serde_json::to_string(&ServerMessage::Ack { event })?;
-            ws.send(Message::text(ack)).await?;
+            let response = if (!trusted && !SeelenEvent::external_widget_allowed(&event))
+                || !EVENTS_HUB.subscribe(connection, &event)
+            {
+                // Do not leave a denied SDK subscription waiting forever for an ack.
+                ServerMessage::Denied { event }
+            } else {
+                ServerMessage::Ack { event }
+            };
+            ws.send(Message::text(serde_json::to_string(&response)?)).await?;
         }
         ClientMessage::Unsubscribe { event } => {
             EVENTS_HUB.unsubscribe(connection, &event);

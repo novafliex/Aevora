@@ -1,19 +1,21 @@
-﻿use std::{
+use std::{
     collections::{HashMap, VecDeque},
     time::{Duration, Instant},
 };
 
 use seelen_core::{
     rect::Rect,
-    system_state::{LiveWindowPreviewState, WindowHandle, WindowPreviewTarget},
+    system_state::{LiveWindowPreviewState, WindowHandle, WindowIdentity, WindowPreviewTarget},
 };
 use windows::Win32::{
     Foundation::{HWND, RECT},
     Graphics::Dwm::*,
-    UI::WindowsAndMessaging::{IsWindow, IsWindowVisible},
+    UI::WindowsAndMessaging::IsWindowVisible,
 };
 
-use crate::{error::Result, utils::lock_free::TracedMutex, windows_api::WindowsApi};
+use crate::{
+    error::Result, platform::window::Window, utils::lock_free::TracedMutex, windows_api::WindowsApi,
+};
 
 const CANCEL_TTL: Duration = Duration::from_secs(30);
 const MAX_CANCELLED: usize = 128;
@@ -51,7 +53,11 @@ impl LivePreviewManager {
         }
         // Covers this owner too: a hidden destination keeps no surfaces.
         state.owners.retain(|window, _| is_visible(*window));
-        if !is_visible(owner) {
+        if !is_visible(owner)
+            || !crate::platform::session::is_interactive()
+            || crate::platform::session::is_locked()
+        {
+            state.owners.remove(&owner);
             return Ok(LiveWindowPreviewState::default());
         }
 
@@ -71,6 +77,20 @@ impl LivePreviewManager {
             if target.id.handle == owner {
                 continue;
             }
+            let Ok(source) = Window::try_from(&target.id) else {
+                continue;
+            };
+            let source_id = source.id();
+            if source_id.is_handle_only() {
+                continue;
+            }
+            if entry
+                .thumbnails
+                .get(&source_id.handle)
+                .is_some_and(|thumbnail| thumbnail.source != source_id)
+            {
+                entry.thumbnails.remove(&source_id.handle);
+            }
             let layout = ThumbnailLayout {
                 destination: target.rect,
                 clip: target.clip,
@@ -83,7 +103,7 @@ impl LivePreviewManager {
                     thumbnail
                 }
                 std::collections::hash_map::Entry::Vacant(slot) => {
-                    match LiveThumbnail::register(owner, target.id.handle, layout) {
+                    match LiveThumbnail::register(owner, source_id, layout) {
                         Ok(thumbnail) => slot.insert(thumbnail),
                         Err(_) => continue,
                     }
@@ -107,6 +127,14 @@ impl LivePreviewManager {
     pub fn refresh_source(&self, source: WindowHandle) {
         let mut state = self.state.lock();
         for (owner, preview) in &mut state.owners {
+            if preview
+                .thumbnails
+                .get(&source)
+                .is_some_and(|thumbnail| !thumbnail.source_is_current())
+            {
+                preview.thumbnails.remove(&source);
+                continue;
+            }
             if let Some(thumbnail) = preview.thumbnails.get_mut(&source)
                 && is_visible(*owner)
                 && !crate::platform::session::is_locked()
@@ -178,17 +206,17 @@ impl PreviewOwner {
 
 struct LiveThumbnail {
     handle: isize,
-    source: WindowHandle,
+    source: WindowIdentity,
     layout: ThumbnailLayout,
     last: Option<(Rect, Rect, u8)>,
 }
 impl LiveThumbnail {
     fn register(
         owner: WindowHandle,
-        source: WindowHandle,
+        source: WindowIdentity,
         layout: ThumbnailLayout,
     ) -> Result<Self> {
-        let handle = unsafe { DwmRegisterThumbnail(HWND(owner as _), HWND(source as _))? };
+        let handle = unsafe { DwmRegisterThumbnail(HWND(owner as _), HWND(source.handle as _))? };
         Ok(Self {
             handle,
             source,
@@ -196,12 +224,15 @@ impl LiveThumbnail {
             last: None,
         })
     }
+    fn source_is_current(&self) -> bool {
+        Window::try_from(&self.source).is_ok()
+    }
     fn refresh(&mut self) -> Result<()> {
-        if !unsafe { IsWindow(Some(HWND(self.source as _))) }.as_bool() {
-            return Err("Preview source has closed".into());
+        if !self.source_is_current() {
+            return Err("Preview source has closed or changed identity".into());
         }
         let size = unsafe { DwmQueryThumbnailSourceSize(self.handle)? };
-        let bounds = source_bounds(self.source, size.cx, size.cy);
+        let bounds = source_bounds(self.source.handle, size.cx, size.cy);
         let key = self
             .layout
             .resolve(&bounds)
@@ -260,7 +291,9 @@ fn bounded_targets(targets: Vec<WindowPreviewTarget>) -> Vec<WindowPreviewTarget
                 .clip
                 .as_ref()
                 .is_some_and(|clip| intersect_rects(&target.rect, clip).is_none())
-            || selected.iter().any(|entry| entry.id == target.id)
+            || selected
+                .iter()
+                .any(|entry| entry.id.handle == target.id.handle)
         {
             continue;
         }
@@ -596,7 +629,11 @@ mod tests {
                 clip: None,
             });
             targets.push(WindowPreviewTarget {
-                id: WindowIdentity::from_handle(hwnd),
+                id: WindowIdentity {
+                    handle: hwnd,
+                    pid: 42,
+                    process_created_at: 1,
+                },
                 rect: rect.clone(),
                 clip: None,
             });
@@ -655,4 +692,3 @@ mod tests {
         assert!(cover_crop(&destination, &Rect::default()).is_none());
     }
 }
-

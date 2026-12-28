@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod commands;
+mod custom_icon_files;
 mod emitters;
 pub mod icon_extractor;
 mod system_icon_pack;
@@ -22,7 +23,7 @@ use uuid::Uuid;
 use crate::{
     app::emit_to_webviews,
     error::{Result, ResultLogExt},
-    state::FULL_STATE,
+    state::StateManager,
     utils::{constants::SEELEN_COMMON, date_based_hex_id, lock_free::TracedMutex},
 };
 
@@ -95,10 +96,15 @@ impl ResourceManager {
                 widget.metadata.internal.bundled =
                     path.starts_with(SEELEN_COMMON.bundled_widgets_path());
 
-                // A local override must never assume the identity of a privileged system widget.
+                // A local override must never claim the system widget namespace,
+                // including aliases of legacy data folder names.
                 if !widget.metadata.internal.bundled
-                    && (widget.id.to_string().starts_with("@seelen/")
-                        || matches!(widget.loader, seelen_core::state::WidgetLoader::Internal | seelen_core::state::WidgetLoader::InternalReact))
+                    && (widget.id.uses_reserved_data_namespace()
+                        || matches!(
+                            widget.loader,
+                            seelen_core::state::WidgetLoader::Internal
+                                | seelen_core::state::WidgetLoader::InternalReact
+                        ))
                 {
                     return Err("Reserved widget identity or internal loader".into());
                 }
@@ -345,8 +351,7 @@ impl ResourceManager {
         };
 
         std::thread::spawn(move || {
-            FULL_STATE.rcu(move |state| {
-                let mut state = state.cloned();
+            if let Err(error) = StateManager::update_settings(move |state| {
                 match kind {
                     ResourceKind::Theme => {
                         let theme_id = ThemeId::from(id.clone());
@@ -385,14 +390,15 @@ impl ResourceManager {
                     }
                     _ => {}
                 }
-                state
-            });
+                Ok(true)
+            }) {
+                log::error!("Failed to activate resource: {error}");
+                return;
+            }
 
             for plugin_id in plugin_events {
                 emit_to_webviews(SeelenEvent::PluginEnabled, plugin_id);
             }
-
-            FULL_STATE.load().write_settings().log_error();
         });
     }
 }

@@ -1,7 +1,7 @@
 use slu_ipc::messages::SvcAction;
 use tauri::{AppHandle, Emitter, Wry};
 
-use seelen_core::state::shortcuts::resolve_shortcuts;
+use seelen_core::{handlers::SeelenEvent, state::shortcuts::resolve_shortcuts};
 
 use crate::{
     APP_HANDLE,
@@ -43,6 +43,13 @@ pub(crate) fn emit_to_webviews_with_json(
         return;
     }
 
+    // Private events have no legacy Tauri receivers. Avoid serializing
+    // potentially large snapshots when the authenticated hub has no listeners.
+    let public = SeelenEvent::external_widget_allowed(event);
+    if !public && !crate::server::events::EVENTS_HUB.has_listeners(event) {
+        return;
+    }
+
     // serialized once and shared by both transports
     let payload = match encode() {
         Ok(payload) => payload,
@@ -53,8 +60,13 @@ pub(crate) fn emit_to_webviews_with_json(
     };
 
     crate::server::events::EVENTS_HUB.publish(event, &payload);
-    // kept for backward compatibility with widgets listening via the tauri api
-    get_app_handle().emit_str(event, payload).log_error();
+    // Keep the legacy Tauri transport only for public events. A global Tauri
+    // listener is not authenticated by the websocket policy, and even a
+    // targeted Tauri emit may reach listeners registered with Any.
+    // Built-in consumers of private events use the authenticated SDK subscribe().
+    if public {
+        get_app_handle().emit_str(event, payload).log_error();
+    }
 }
 
 pub struct SeelenUI {}
@@ -63,6 +75,7 @@ pub struct SeelenUI {}
 impl SeelenUI {
     /// this fn prepares the app loading assets and settings in memory parallelly
     pub async fn pre_start() -> Result<()> {
+        crate::utils::asset_scope::restrict_private_assets()?;
         Migrations::run_all()?;
 
         let webview_check = tokio::task::spawn(async {
@@ -98,7 +111,7 @@ impl SeelenUI {
 
         if crate::aevora_tray::is_aevora_desktop_active() {
             if state.is_weg_enabled() {
-                SeelenWeg::hide_native_taskbar();
+                SeelenWeg::queue_native_taskbar_hide();
             }
         } else {
             // Tray-resident by default: keep the native Windows desktop untouched
@@ -148,7 +161,7 @@ impl SeelenUI {
         let restore_result = if state.is_weg_enabled()
             && crate::aevora_tray::is_aevora_desktop_active()
         {
-            SeelenWeg::hide_native_taskbar();
+            SeelenWeg::queue_native_taskbar_hide();
             Ok(())
         } else if crate::aevora_tray::is_aevora_desktop_active() {
             SeelenWeg::restore_native_taskbar()

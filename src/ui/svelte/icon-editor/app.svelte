@@ -4,6 +4,8 @@
   import { t } from "./i18n";
   import { editorState, resetState } from "./state.svelte";
   import CanvasRenderer from "./CanvasRenderer.svelte";
+  import { onDestroy } from "svelte";
+  import { LatestImageRequest } from "./imageRequest.ts";
 
   const CANVAS_SIZE = 512;
 
@@ -11,18 +13,64 @@
   let imageCanvas = $state<HTMLCanvasElement>();
   let drawCanvas = $state<HTMLCanvasElement>();
   let fileInput: HTMLInputElement;
+  let errorMessage = $state("");
+  let imageLoading = $state(false);
+  // Independent of resetState(): a trigger for another entry must not unlock
+  // an older pending save or allow its completion to hide the newer editor.
+  let submitting = $state(false);
+  const imageRequests = new LatestImageRequest();
+  onDestroy(() => imageRequests.cancel());
 
   $effect(() => {
     Widget.self.ready();
   });
 
-  function loadImageFromUrl(url: string) {
+  function failImageLoad(generation: number, error: unknown) {
+    if (!imageRequests.finish(generation)) return;
+    imageLoading = false;
+    errorMessage = String(error);
+  }
+
+  function loadImageBlob(blob: Blob, generation: number, reset: boolean) {
+    if (!imageRequests.isCurrent(generation)) return;
+    const url = URL.createObjectURL(blob);
     const img = new Image();
+    imageRequests.addCleanup(generation, () => {
+      img.onload = null;
+      img.onerror = null;
+      URL.revokeObjectURL(url);
+    });
     img.onload = () => {
-      resetState();
+      if (!imageRequests.finish(generation)) return;
+      imageLoading = false;
+      if (reset) resetState();
       editorState.overlayImage = img;
     };
+    img.onerror = () => failImageLoad(generation, "Cannot decode the selected image.");
     img.src = url;
+  }
+
+  function loadExistingIcon(path: string, generation: number, reset: boolean) {
+    imageLoading = true;
+    const controller = new AbortController();
+    imageRequests.addCleanup(generation, () => controller.abort());
+    fetch(convertFileSrc(path), { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Cannot load icon (${response.status}).`);
+        return response.blob();
+      })
+      .then((blob) => loadImageBlob(blob, generation, reset))
+      .catch((error) => {
+        if (!controller.signal.aborted) failImageLoad(generation, error);
+      });
+  }
+
+  function loadSelectedFile(file: File) {
+    if (submitting) return;
+    const generation = imageRequests.begin();
+    errorMessage = "";
+    imageLoading = true;
+    loadImageBlob(file, generation, true);
   }
 
   function clearDraw() {
@@ -36,65 +84,64 @@
   });
 
   function handleReset() {
+    if (submitting) return;
+    const generation = imageRequests.begin();
+    imageLoading = false;
+    errorMessage = "";
     resetState();
     clearDraw();
-    const entry = editorState.entry;
-    if (!entry?.icon) return;
-    const path = entry.icon.base ?? entry.icon.light ?? entry.icon.dark;
-    if (!path) return;
-    fetch(convertFileSrc(path))
-      .then((r) => r.blob())
-      .then((blob) => {
-        const img = new Image();
-        img.onload = () => {
-          editorState.overlayImage = img;
-        };
-        img.src = URL.createObjectURL(blob);
-      });
+    const icon = editorState.entry?.icon;
+    const path = icon?.base ?? icon?.light ?? icon?.dark;
+    if (path) loadExistingIcon(path, generation, false);
   }
 
   $effect(() => {
-    const entry = editorState.entry;
-    if (!entry) return;
-    const icon = entry.icon;
-    if (!icon) return;
-    const path = icon.base ?? icon.light ?? icon.dark;
-    if (!path) return;
-    // Fetch as blob to avoid tainting the canvas with the asset:// cross-origin URL
-    fetch(convertFileSrc(path))
-      .then((r) => r.blob())
-      .then((blob) => loadImageFromUrl(URL.createObjectURL(blob)));
+    const icon = editorState.entry?.icon;
+    const path = icon?.base ?? icon?.light ?? icon?.dark;
+    const generation = imageRequests.begin();
+    imageLoading = false;
+    errorMessage = "";
+    // Fetch as blob to avoid tainting the canvas with the asset:// cross-origin URL.
+    if (path) loadExistingIcon(path, generation, false);
+    return () => imageRequests.cancel();
   });
 
   function onFileChange(e: Event) {
-    const file = (e.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    loadImageFromUrl(URL.createObjectURL(file));
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) loadSelectedFile(file);
   }
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
     const file = e.dataTransfer?.files?.[0];
     if (!file || !file.type.startsWith("image/")) return;
-    loadImageFromUrl(URL.createObjectURL(file));
+    loadSelectedFile(file);
   }
 
   async function deleteCustomIcon() {
-    if (!editorState.entry || editorState.saving) return;
-    editorState.saving = true;
+    const entry = editorState.entry;
+    if (!entry || submitting) return;
+    submitting = true;
+    errorMessage = "";
     try {
-      await invoke(SeelenCommand.DeleteUserCustomAppIcon, { entry: editorState.entry });
-      Widget.getCurrent().hide();
+      await invoke(SeelenCommand.DeleteUserCustomAppIcon, { entry });
+      if (editorState.entry === entry) Widget.getCurrent().hide();
+    } catch (error) {
+      if (editorState.entry === entry) errorMessage = String(error);
     } finally {
-      editorState.saving = false;
+      submitting = false;
     }
   }
 
   async function save() {
-    if (!bgCanvas || !imageCanvas || !drawCanvas || !editorState.entry || editorState.saving) {
+    const entry = editorState.entry;
+    if (!bgCanvas || !imageCanvas || !drawCanvas || !entry || submitting || imageLoading) {
       return;
     }
-    editorState.saving = true;
+    submitting = true;
+    errorMessage = "";
     try {
       const temp = document.createElement("canvas");
       temp.width = CANVAS_SIZE;
@@ -109,12 +156,14 @@
 
       await invoke(SeelenCommand.RegisterUserCustomAppIcon, {
         iconBase64,
-        entry: editorState.entry,
+        entry,
       });
 
-      Widget.getCurrent().hide();
+      if (editorState.entry === entry) Widget.getCurrent().hide();
+    } catch (error) {
+      if (editorState.entry === entry) errorMessage = String(error);
     } finally {
-      editorState.saving = false;
+      submitting = false;
     }
   }
 </script>
@@ -263,17 +312,20 @@
     </div>
   </div>
 
+  {#if errorMessage}
+    <div class="editor-error" role="alert">{errorMessage}</div>
+  {/if}
   <div class="action-buttons">
     <button
       data-skin="default"
       onclick={deleteCustomIcon}
-      disabled={!editorState.entry || editorState.saving}
+      disabled={!editorState.entry || submitting}
     >
       {$t("delete")}
     </button>
-    <button data-skin="default" onclick={handleReset}>{$t("reset")}</button>
-    <button data-skin="solid" onclick={save} disabled={!editorState.entry || editorState.saving}>
-      {editorState.saving ? $t("saving") : $t("save")}
+    <button data-skin="default" onclick={handleReset} disabled={submitting}>{$t("reset")}</button>
+    <button data-skin="solid" onclick={save} disabled={!editorState.entry || submitting || imageLoading}>
+      {submitting ? $t("saving") : $t("save")}
     </button>
   </div>
 </div>
@@ -376,6 +428,15 @@
     align-items: center;
     gap: var(--spacing-s);
     flex-wrap: wrap;
+  }
+
+  .editor-error {
+    font-size: 0.8rem;
+    color: var(--system-accent-color);
+    overflow-wrap: anywhere;
+    max-height: 4em;
+    overflow: auto;
+    flex-shrink: 0;
   }
 
   .action-buttons {

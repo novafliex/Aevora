@@ -4,8 +4,10 @@
 mod cli;
 mod error;
 mod logger;
+mod logging_policy;
 mod modules;
 mod platform;
+mod state_backup;
 #[cfg(windows)]
 mod windows_api;
 
@@ -65,12 +67,15 @@ pub fn exit(code: u32) {
 
 pub fn setup() -> Result<()> {
     platform::prepare_process()?;
-    ServiceIpc::start(crate::cli::processing::process_action)?;
+    ServiceIpc::start_with_replies(crate::cli::processing::process_action)?;
     // suspend/resume and end of session (shutdown, logoff, package update) listeners
     LifecycleManager::instance();
 
     let app_just_launched = if !AppIpc::can_stablish_connection() {
         platform::wait_for_native_shell();
+        // Recover any taskbar state left by an interrupted service in this
+        // logon before a newly launched Aevora takes ownership again.
+        log_error!(TaskbarManager::instance().restore());
         // A rejected launch gets no startup grace, so the monitor retries it right away.
         AppManager::instance()
             .launch_app()
@@ -86,8 +91,9 @@ pub fn setup() -> Result<()> {
 
 /// Restores what the service changed on the system: native taskbar, wallpaper and shortcuts.
 fn cleanup() {
-    log_error!(TaskbarManager::instance().restore());
-    log_error!(NativeWallpaperManager::instance().restore());
+    EXITING.store(true, std::sync::atomic::Ordering::SeqCst);
+    log_error!(TaskbarManager::instance().stop_and_restore());
+    log_error!(NativeWallpaperManager::instance().stop_and_restore());
     HotkeysManager::instance().stop();
 }
 
@@ -99,8 +105,13 @@ async fn main() {
 
     if let Err(err) = SluServiceLogger::init() {
         let fallback = std::env::temp_dir().join("aevora-service-logger-error.log");
-        let _ = std::fs::write(&fallback, format!("Failed to initialize logger: {err:?}"));
-        std::process::exit(1);
+        let message = format!(
+            "Failed to initialize logger: {err:?}; continuing service recovery and CLI handling"
+        );
+        let _ = std::fs::write(&fallback, &message);
+        eprintln!("{message}");
+        // A sharing violation or full disk must not prevent STOP/uninstall
+        // or native desktop recovery from running.
     }
 
     if let Err(err) = handle_console_client().await {
@@ -112,9 +123,16 @@ async fn main() {
         log::warn!("Exit Seelen UI or legacy Aevora before starting Aevora Service.");
         return;
     }
-    if platform::is_already_running() {
-        println!("Aevora Service is already running");
-        return;
+    match platform::claim_service_instance() {
+        Ok(true) => {}
+        Ok(false) => {
+            println!("Aevora Service is already running");
+            return;
+        }
+        Err(error) => {
+            log::error!("Cannot claim exclusive service ownership: {error:?}");
+            std::process::exit(1);
+        }
     }
 
     ASYNC_RUNTIME_HANDLE

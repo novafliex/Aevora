@@ -1,4 +1,7 @@
-use slu_ipc::messages::{IpcResponse, SvcAction};
+use slu_ipc::{
+    messages::{IpcResponse, SvcAction},
+    service_reply::ServiceReply,
+};
 
 use crate::{
     error::Result,
@@ -10,7 +13,8 @@ use crate::{
 
 async fn _process_action(command: SvcAction) -> Result<()> {
     match command {
-        SvcAction::Stop => crate::exit(0),
+        // Stop is handled by process_action: the response attempt must precede exit.
+        SvcAction::Stop => return Err("Stop requires a deferred reply".into()),
         // -----------------------------------------------------------------------
         SvcAction::SetStartup(enabled) => StartupManager::instance().set_run_on_logon(enabled)?,
         SvcAction::ShowWindow { window, state } => {
@@ -59,10 +63,16 @@ async fn _process_action(command: SvcAction) -> Result<()> {
     Ok(())
 }
 
-pub async fn process_action(command: SvcAction) -> IpcResponse {
+pub async fn process_action(command: SvcAction) -> ServiceReply {
     log::trace!("Processing action: {:?}", command);
-    match _process_action(command).await {
+    if matches!(command, SvcAction::Stop) {
+        // Disable watchdog recovery immediately; allow the bounded reply
+        // attempt to finish before service cleanup can terminate the process.
+        crate::EXITING.store(true, std::sync::atomic::Ordering::SeqCst);
+        return ServiceReply::after_response(IpcResponse::Success, || crate::exit(0));
+    }
+    ServiceReply::new(match _process_action(command).await {
         Ok(()) => IpcResponse::Success,
         Err(err) => IpcResponse::Err(err.to_string()),
-    }
+    })
 }

@@ -72,6 +72,7 @@
             <input
               type="checkbox"
               checked={quickSettingsConfig.isEnabled(section)}
+              disabled={!quickSettingsConfig.editable}
               onchange={() => quickSettingsConfig.toggle(section)}
             />
             <span>{sectionLabel(section)}</span>
@@ -80,7 +81,7 @@
             <button
               data-skin="transparent"
               onclick={() => quickSettingsConfig.move(section, -1)}
-              disabled={quickSettingsConfig.order.indexOf(section) === 0}
+              disabled={!quickSettingsConfig.editable || quickSettingsConfig.order.indexOf(section) === 0}
               title={L("上移", "Move up")}
             >
               <Icon iconName="AiOutlineArrowUp" />
@@ -88,7 +89,7 @@
             <button
               data-skin="transparent"
               onclick={() => quickSettingsConfig.move(section, 1)}
-              disabled={quickSettingsConfig.order.indexOf(section) === QUICK_SECTIONS.length - 1}
+              disabled={!quickSettingsConfig.editable || quickSettingsConfig.order.indexOf(section) === QUICK_SECTIONS.length - 1}
               title={L("下移", "Move down")}
             >
               <Icon iconName="AiOutlineArrowDown" />
@@ -96,7 +97,7 @@
           </div>
         </div>
       {/each}
-      <button class="qs-reset-button" data-skin="default" onclick={() => quickSettingsConfig.reset()}>
+      <button class="qs-reset-button" data-skin="default" disabled={!quickSettingsConfig.editable} onclick={() => quickSettingsConfig.reset()}>
         {L("恢复默认排列", "Reset layout")}
       </button>
     </div>
@@ -119,6 +120,18 @@
         {L("控制中心暂无启用项，点击下方自定义按钮开启功能。", "Nothing enabled. Use Customize to enable features.")}
       </div>
     {/if}
+  {/if}
+
+  {#if quickSettingsConfig.readError}
+    <div class="qs-error" role="alert">
+      {L("控制中心配置无法读取，原文件已保留。", "Control Center configuration could not be read; the original file is preserved.")}
+      <button data-skin="transparent" onclick={() => quickSettingsConfig.retryRead()}>{L("重试读取", "Retry read")}</button>
+    </div>
+  {:else if quickSettingsConfig.saveError}
+    <div class="qs-error" role="alert">
+      {L("控制中心布局未保存。", "Control Center layout was not saved.")}
+      <button data-skin="transparent" onclick={() => quickSettingsConfig.retrySave()}>{L("重试保存", "Retry save")}</button>
+    </div>
   {/if}
 
   <div class="quick-settings-footer">

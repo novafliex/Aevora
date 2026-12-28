@@ -202,7 +202,9 @@ export function isSameOrNested(candidate, container) {
   const b = normalizedForCompare(container);
   if (a === b) return true;
   const rel = path.relative(b, a);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  // Only a complete parent segment escapes the container. Names such as
+  // '..backup' are valid children and must still trigger overlap checks.
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 function pathKey(relPath) {

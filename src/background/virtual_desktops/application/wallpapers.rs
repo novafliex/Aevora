@@ -16,23 +16,18 @@ use crate::get_tokio_handle;
 use crate::state::{FULL_STATE, StateEvent, StateManager};
 use crate::system_modules::monitors::MonitorManager;
 
+use super::wallpaper_rotation::{ChangeDirection, distinct_index, manual_queue, sequential_index};
 use crate::virtual_desktops::domain::VirtualDesktopEvent;
 
 /// Tracks the current wallpaper index for each collection
 static COLLECTION_INDICES: LazyLock<Arc<RwLock<HashMap<Uuid, usize>>>> =
     LazyLock::new(|| Arc::new(RwLock::new(HashMap::new())));
 
-static MANUAL_CHANGE_SENDER: OnceLock<mpsc::UnboundedSender<ChangeDirection>> = OnceLock::new();
+static MANUAL_CHANGE_SENDER: OnceLock<mpsc::Sender<ChangeDirection>> = OnceLock::new();
 
 /// Notifies the rotation loop that settings changed, so a new interval is applied
 /// to the current rotation period instead of waiting for it to end.
 static SETTINGS_CHANGED: LazyLock<Notify> = LazyLock::new(Notify::new);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ChangeDirection {
-    Next,
-    Previous,
-}
 
 pub struct WorkspaceWallpapersManager;
 impl WorkspaceWallpapersManager {
@@ -43,8 +38,10 @@ impl WorkspaceWallpapersManager {
         Self::update_workspace_wallpapers_internal(manager);
 
         // Start rotation loop
-        let (tx, rx) = mpsc::unbounded_channel();
-        MANUAL_CHANGE_SENDER.set(tx).ok();
+        let (tx, rx) = manual_queue();
+        if MANUAL_CHANGE_SENDER.set(tx).is_err() {
+            return;
+        }
         get_tokio_handle().spawn(async move {
             Self::rotation_loop(rx).await.log_error();
         });
@@ -72,6 +69,16 @@ impl WorkspaceWallpapersManager {
 
     /// Handle settings changes
     fn on_settings_changed() {
+        let state = FULL_STATE.load();
+        let existing: std::collections::HashSet<_> = state
+            .settings
+            .wallpaper_collections
+            .iter()
+            .map(|collection| collection.id)
+            .collect();
+        COLLECTION_INDICES
+            .write()
+            .retain(|id, _| existing.contains(id));
         let vd_manager = super::VdManager::instance();
         Self::update_workspace_wallpapers_internal(vd_manager);
         super::VdManager::send(VirtualDesktopEvent::StateChanged);
@@ -149,28 +156,15 @@ impl WorkspaceWallpapersManager {
         let mut indices = COLLECTION_INDICES.write();
         let current_index = indices.get(collection_id).copied().unwrap_or(0);
 
+        let len = collection.wallpapers.len();
         let new_index = if randomize {
-            let mut rng = rand::rng();
-            loop {
-                let random_index = rng.random_range(0..collection.wallpapers.len());
-                if random_index != current_index {
-                    break random_index;
-                }
-            }
+            distinct_index(current_index, len, rand::rng().random_range(0..len - 1))
         } else {
-            match direction {
-                ChangeDirection::Next => (current_index + 1) % collection.wallpapers.len(),
-                ChangeDirection::Previous => {
-                    if current_index == 0 {
-                        collection.wallpapers.len() - 1
-                    } else {
-                        current_index - 1
-                    }
-                }
-            }
+            sequential_index(current_index, len, direction)
         };
-
-        indices.insert(*collection_id, new_index);
+        if let Some(new_index) = new_index {
+            indices.insert(*collection_id, new_index);
+        }
     }
 
     /// Update wallpapers for all workspaces
@@ -227,7 +221,7 @@ impl WorkspaceWallpapersManager {
     }
 
     /// Main rotation loop
-    async fn rotation_loop(mut rx: mpsc::UnboundedReceiver<ChangeDirection>) -> Result<()> {
+    async fn rotation_loop(mut rx: mpsc::Receiver<ChangeDirection>) -> Result<()> {
         let mut period_start = Instant::now();
         loop {
             if !FULL_STATE.load().is_widget_enabled(&WidgetId::known_wall()) {
@@ -253,6 +247,8 @@ impl WorkspaceWallpapersManager {
                         log::trace!("Manual wallpaper change triggered: {:?}", direction);
                         Self::update_all_wallpapers(direction);
                         period_start = Instant::now();
+                    } else {
+                        return Ok(());
                     }
                 }
                 _ = SETTINGS_CHANGED.notified() => {}
@@ -263,7 +259,7 @@ impl WorkspaceWallpapersManager {
     /// Manually advance to next wallpaper
     pub fn next() {
         if let Some(sender) = MANUAL_CHANGE_SENDER.get()
-            && let Err(e) = sender.send(ChangeDirection::Next)
+            && let Err(e) = sender.try_send(ChangeDirection::Next)
         {
             log::warn!("Failed to send next wallpaper command: {}", e);
         }
@@ -272,7 +268,7 @@ impl WorkspaceWallpapersManager {
     /// Manually go to previous wallpaper
     pub fn previous() {
         if let Some(sender) = MANUAL_CHANGE_SENDER.get()
-            && let Err(e) = sender.send(ChangeDirection::Previous)
+            && let Err(e) = sender.try_send(ChangeDirection::Previous)
         {
             log::warn!("Failed to send previous wallpaper command: {}", e);
         }

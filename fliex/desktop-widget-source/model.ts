@@ -26,7 +26,7 @@ export function cardRect(card: Card, screen: {
   } as const;
   const [x, y, width, height] = cards[card];
   const l = (screen.availLeft ?? 0) + Math.max(0, Math.min(x, w - width));
-  const t = Math.max(screen.availTop ?? 0, Math.min(y, (screen.availTop ?? 0) + h - height));
+  const t = (screen.availTop ?? 0) + Math.max(0, Math.min(y, h - height));
   return {
     left: Math.round(l * dpr), top: Math.round(t * dpr),
     right: Math.round((l + Math.min(w, width)) * dpr), bottom: Math.round((t + Math.min(h, height)) * dpr),

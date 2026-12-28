@@ -145,7 +145,11 @@ remoteData:
 
 For each key, the toolbar `fetch()`es `url` (with the given `requestInit`, if any), parses the response as JSON or text
 depending on `Content-Type`, and injects the result under that key into the script scope — so the example above makes a
-`weather` variable available inside `template`. If `updateIntervalSeconds` is set, the fetch repeats on that interval.
+`weather` variable available inside `template`. The URL remains subject to the application's content-security policy.
+A positive `updateIntervalSeconds` repeats the fetch after the previous request completes (minimum one second, capped
+at the browser's maximum timer delay); requests never overlap. Each request has a 30-second abort deadline. Removing or
+changing the item aborts pending work, clears its cached values and cancels timers. Reserved prototype-related keys are not
+accepted. A zero or absent interval fetches only once.
 
 ---
 

@@ -1,5 +1,9 @@
-pub mod native_wallpaper;
+pub mod latest_native_wallpaper;
+mod native_wallpaper;
 mod storage;
+
+pub(super) fn flush_storage_on_exit() -> crate::error::Result<()> { storage::flush_save() }
+mod wallpaper_rotation;
 mod wallpapers;
 
 use std::collections::HashMap;

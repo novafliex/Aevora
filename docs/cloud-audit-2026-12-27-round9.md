@@ -1,0 +1,17 @@
+# Aevora cloud audit — round 9 (2026-12-27)
+
+Continuation at `3d1218a7`. Focus: snapshot/live window previews, hidden WebView state and late-window identity races. Existing preview visuals, DWM fallback and application actions are retained.
+
+| Commit | Finding and change | Evidence |
+| --- | --- | --- |
+| `c5855966` | Private events with no authenticated subscribers still serialized their payload; preview updates cloned the entire base64 snapshot map even when no viewer was listening. Skip both the expensive clone and serialization in that case. | Existing private event policy and subscriber lifetime tests; source-level idle work removal. No process-tree measurement. |
+| `498dfdfd` | The persistent Dock subscribed to all snapshot bytes even though its old embedded preview component was no longer referenced; separate preview popup subscribed permanently after first fallback. Remove the unreachable component and redundant Dock subscription, scope popup fallback to actual visible use, and scope task-switcher/workspaces preview caches to visibility with a short hide-fade grace. | New pure visibility feed test covers hidden, reopen during fade, release and disposal; 141 frontend tests pass, zero Svelte diagnostics and production UI build succeeds. |
+| `0c4333ff`, `054c6785` | Delayed captures keyed solely by recyclable HWND could publish a stale preview under a different window's identity. Combine process-scoped identity and registration generation, check before/after capture and encode, publish colors/snapshot atomically only into the current entry, and cap pending capture queue at 128. Verify map identity before returning cached previews. | Pure capture ticket generation regression, native host integration remains Windows-only. |
+| `13b501bc`, `597f4dfe` | Live thumbnail requests previously validated only tracked handles at the command boundary and cached surfaces by recyclable handle. Validate full identity for modern requests, bind DWM registration to the actual source identity, remove invalidated surfaces, avoid duplicates by handle, and explicitly release native previews when the interactive session pauses. | The actual live DWM module and all five native geometry/target tests cross-typechecked for x86_64-pc-windows-msvc against real windows-rs and seelen-core, in a focused harness using substitute app window/session/lock helpers. Actual compositor/suspend behavior awaits Windows validation. |
+
+## Windows acceptance pending
+
+- Cold open Dock with many apps, then open preview popup with live DWM, fallback-only, performance mode, quick re-trigger, scroll, hide and reopen. Verify titles/close/activate/media functions and no missing/corrupted snapshots; assess process tree and idle resources with the established sampler.
+- Open task switcher/workspace viewer with many windows, switch and close repeatedly; verify fade quality and responsive fresh snapshots. Check the actual WebView memory/CPU and event traffic after each hides.
+- Rapidly close/reopen applications, recycle HWNDs within/among processes, and lock/unlock or switch users during capture; no old screenshot belongs to a new app, no unmanaged source escapes current identity checks, DWM relationships released. Check fallback for minimized and unsupported windows.
+- Windows native full build, new installer and process tree measurements remain pending. Fewer copies, listeners and queued captures are code-level findings, not measured savings.

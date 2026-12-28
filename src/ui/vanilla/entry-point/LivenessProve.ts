@@ -2,10 +2,11 @@ import { webviewInfo } from "./_tauri";
 import { emitTo, listen } from "@tauri-apps/api/event";
 
 // important in case of unexpected crash like Out of Memory
-listen<string>(
+void listen<string | null>(
   "internal::liveness-ping",
-  () => {
-    emitTo(webviewInfo.rawLabel, "internal::liveness-pong");
+  ({ payload }) => {
+    void emitTo(webviewInfo.rawLabel, "internal::liveness-pong", payload)
+      .catch((error) => console.error("Failed to acknowledge liveness probe", error));
   },
   {
     target: {
@@ -13,4 +14,4 @@ listen<string>(
       label: webviewInfo.rawLabel,
     },
   },
-);
+).catch((error) => console.error("Failed to register liveness probe listener", error));

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     session::SessionManager,
-    state::{AppSettings, FULL_STATE},
+    state::{FULL_STATE, StateManager},
     utils::constants::SEELEN_COMMON,
 };
 
@@ -173,16 +173,21 @@ fn download_and_apply(data: serde_json::Value) -> crate::error::Result<()> {
     // Skip writing if the downloaded settings match what's already on disk.
     // Otherwise the write bumps local mtime, making the next reconcile think
     // local is newer and triggering an upload → download loop.
-    let current = serde_json::to_value(&FULL_STATE.load().settings).ok();
-    let incoming = serde_json::to_value(&settings).ok();
-    if current.is_some() && current == incoming {
-        log::trace!("Cloud backup matches local settings; skipping write.");
-        return Ok(());
+    let mut applied = false;
+    StateManager::update_settings(|state| {
+        let current = serde_json::to_value(&state.settings)?;
+        let incoming = serde_json::to_value(&settings)?;
+        if current == incoming {
+            log::trace!("Cloud backup matches local settings; skipping write.");
+            return Ok(false);
+        }
+        state.settings = settings;
+        applied = true;
+        Ok(true)
+    })?;
+    if applied {
+        log::info!("Cloud backup downloaded and applied to local settings");
     }
-
-    FULL_STATE.store(std::sync::Arc::new(AppSettings { settings }));
-    FULL_STATE.load().write_settings()?;
-    log::info!("Cloud backup downloaded and applied to local settings");
     Ok(())
 }
 

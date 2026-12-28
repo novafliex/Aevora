@@ -12,7 +12,8 @@
   import { FileIcon, Icon } from "libs/ui/svelte/components/Icon/index.ts";
   import { activatePlayer } from "libs/ui/music/activation";
   import { chooseSource, formatTime, linesAt, loadLyrics, loadPrefs, savePrefs, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sameSource, trackKey, storeLyrics, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
-  import { getQqLyrics } from "libs/ui/music/local-source";
+  import { getQqLyrics, supportsQqLocalLyrics } from "libs/ui/music/local-source";
+  import { mediaPlaybackSample, playbackPositionMs, timelineChanged, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import { players } from "../../state/getters.svelte";
   import { dockStateActions } from "../../state/items.svelte";
@@ -25,10 +26,10 @@
   let prefs = $state(loadPrefs());
   let session = $state<MediaPlayer | null>(null);
   let stale = $state(false);
-  let basePosition = $state(0);
-  let timestamp = $state(Date.now());
+  let playbackAnchor = $state.raw<PlaybackAnchor | null>(null);
   let wallTime = $state(Date.now());
   let seekPosition = $state<number | null>(null);
+  let seekingTrackKey: string | null = null;
   let error = $state("");
   let lyricRevision = $state(0);
   let grace: ReturnType<typeof setTimeout> | undefined;
@@ -52,34 +53,37 @@
     } else { clearTimeout(grace); grace = undefined; session = next; stale = false; }
   });
   $effect(() => {
-    const player = session;
-    if (!player) return;
-    basePosition = Number(player.timeline.position) / 1e6;
-    timestamp = Date.now(); wallTime = timestamp; seekPosition = null;
+    const sample = mediaPlaybackSample(session, !!session?.playing && !stale);
+    const time = Date.now();
+    const previous = untrack(() => playbackAnchor);
+    const next = updatePlaybackAnchor(previous, sample, time);
+    if (next !== previous) { playbackAnchor = next; wallTime = time; }
+    if (timelineChanged(previous, sample)) seekPosition = null;
   });
   $effect(() => {
-    if (!session?.playing || stale || !screen.active || dockShouldBeHidden.value) return;
+    const anchor = playbackAnchor;
+    if (!anchor?.sample.playing || !screen.active || dockShouldBeHidden.value) return;
     const lines = prefs.mode === "song" ? [] : lyrics;
-    const start = timestamp - basePosition - prefs.offset;
-    let timer: ReturnType<typeof setTimeout>;
-    function tick() { wallTime = Date.now(); const at = wallTime - start; const next = lines[linesAt(lines, at) + 1]?.at; timer = setTimeout(tick, Math.max(16, Math.min(500, next === undefined ? 500 : next - at))); }
+    const offset = prefs.offset;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const time = Date.now();
+      wallTime = time;
+      const playback = playbackPositionMs(anchor, time);
+      if (anchor.endMs > anchor.startMs && playback >= anchor.endMs) return;
+      const at = playback + offset;
+      const next = lines[linesAt(lines, at) + 1]?.at;
+      timer = setTimeout(tick, Math.max(16, Math.min(500, next === undefined ? 500 : next - at)));
+    };
     tick(); return () => clearTimeout(timer);
   });
   const duration = $derived(Math.max(0, Number(session?.timeline.end || 0) / 1e6));
-  const position = $derived(seekPosition ?? Math.max(0, Math.min(duration, basePosition + (session?.playing && !stale ? wallTime - timestamp : 0))));
-  $effect(() => {
-    if (!session?.playing) return;
-    const refresh = () => { if (!session?.playing) return; timestamp = Date.now(); wallTime = timestamp; };
-    const onVisibility = () => { if (!document.hidden) refresh(); };
-    document.addEventListener("visibilitychange", onVisibility);
-    const unsubscribe = listen<boolean>("fliex-suspended", ({ payload }) => { if (!payload) refresh(); });
-    return () => { document.removeEventListener("visibilitychange", onVisibility); void unsubscribe.then(fn => fn()); };
-  });
+  const position = $derived(seekPosition ?? playbackPositionMs(playbackAnchor, wallTime));
   const lyrics = $derived.by(() => { lyricRevision; return loadLyrics(session); });
   const lyricRequestKey = $derived(session && prefs.mode !== "song" ? trackKey(session) : "");
   $effect(() => {
     const key = lyricRequestKey, player = untrack(() => session);
-    if (!key || !player || loadLyrics(player).length) return;
+    if (!key || !player || !screen.active || dockShouldBeHidden.value || !supportsQqLocalLyrics(player) || loadLyrics(player).length) return;
     let canceled = false, timer: ReturnType<typeof setTimeout> | undefined;
     async function request(retry: boolean) {
       const text = await getQqLyrics(player!);
@@ -93,10 +97,21 @@
   const title = $derived(showLyrics ? lyrics[lyricIndex]?.text || session?.title : session?.title);
   const subtitle = $derived(showLyrics ? session?.title : session?.author);
   const cover = $derived(session?.thumbnail ? convertFileSrc(session.thumbnail) : null);
-  function beginSeek(e: Event) { seekPosition = Number((e.currentTarget as HTMLInputElement).value); }
+  function beginSeek(e: Event) {
+    if (!session) return;
+    const key = trackKey(session);
+    seekingTrackKey ??= key;
+    if (seekingTrackKey === key) seekPosition = Number((e.currentTarget as HTMLInputElement).value);
+  }
+  function cancelSeek() { seekingTrackKey = null; seekPosition = null; }
   async function endSeek(e: Event) {
     const target = session;
-    if (!target || stale || !target.availableControls.seek) return;
+    const key = seekingTrackKey;
+    seekingTrackKey = null;
+    if (!target || stale || !target.availableControls.seek || (key && trackKey(target) !== key)) {
+      seekPosition = null;
+      return;
+    }
     const requested = Number((e.currentTarget as HTMLInputElement).value);
     seekPosition = requested;
     try { await invoke(SeelenCommand.MediaSeek, { id: target.umid, position: Math.round(requested * 1e6) }); } catch (e) { error = String(e); seekPosition = null; }
@@ -140,7 +155,7 @@
         <div class="music-subline"><span class="music-artist">{subtitle || session.owner.name}</span><span class="music-time">{formatTime(position)} / {formatTime(duration)}</span></div>
       </button>
     </div>
-    <input class="music-progress" type="range" aria-label="Playback position" min="0" max={duration||1} step="100" value={position} disabled={stale||!session.availableControls.seek||!duration} style:--progress={duration?(position/duration)*100+"%":"0%"} oninput={beginSeek} onchange={endSeek}/>
+    <input class="music-progress" type="range" aria-label="Playback position" min="0" max={duration||1} step="100" value={position} disabled={stale||!session.availableControls.seek||!duration} style:--progress={duration?(position/duration)*100+"%":"0%"} oninput={beginSeek} onchange={endSeek} onpointercancel={cancelSeek}/>
     <div class="music-controls" class:stale>
       {#if stale}<button disabled>◀</button><button disabled>Ⅱ</button><button disabled>▶</button>{:else}<MediaTransport {session}/>{/if}
     </div>

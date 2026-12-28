@@ -18,7 +18,7 @@
   $effect(() => {
     if (!ticking) return;
     now = Date.now();
-    const timer = setInterval(() => { now = Date.now(); }, 500);
+    const timer = setInterval(() => { now = Date.now(); }, 250);
     return () => clearInterval(timer);
   });
 

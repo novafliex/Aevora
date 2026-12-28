@@ -67,12 +67,22 @@ impl MediaPlayersManager {
             MediaPlayersSysEvent::PlayersChanged { ids } => manager.sync_players(ids),
             MediaPlayersSysEvent::PropertiesChanged { id } => manager.refresh_properties(&id),
             MediaPlayersSysEvent::PlaybackChanged { id } => {
-                if let Some(playing) = manager.platform.is_playing(&id).ok_logged() {
-                    manager.update_player(&id, |player| player.playing = playing);
-                }
-                if let Some(controls) = manager.platform.available_controls(&id).ok_logged() {
-                    manager.update_player(&id, |player| player.available_controls = controls);
-                }
+                let playing = manager.platform.is_playing(&id).ok_logged();
+                let controls = manager.platform.available_controls(&id).ok_logged();
+                // A pause/resume can arrive without a separate TimelineChanged event.
+                // Refresh the native position with the playback state before broadcasting.
+                let timeline = manager.platform.timeline(&id).ok_logged();
+                manager.update_player(&id, |player| {
+                    if let Some(playing) = playing {
+                        player.playing = playing;
+                    }
+                    if let Some(controls) = controls {
+                        player.available_controls = controls;
+                    }
+                    if let Some(timeline) = timeline {
+                        player.timeline = timeline;
+                    }
+                });
                 manager.update_recommended_player();
             }
             MediaPlayersSysEvent::TimelineChanged { id } => {

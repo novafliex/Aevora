@@ -2,7 +2,8 @@
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { Icon } from "libs/ui/svelte/components/Icon";
   import { brightnessIcon } from "libs/ui/utils";
-  import { throttle } from "lodash";
+  import { onDestroy } from "svelte";
+  import { createControlWriter } from "libs/ui/svelte/utils/controlWriter.ts";
   import type { PhysicalMonitor } from "@seelen-ui/lib/types";
 
   interface Props {
@@ -16,13 +17,15 @@
   let currentBrightness = $state(monitor.brightness ?? 0);
   let isDragging = $state(false);
 
+  const writer = createControlWriter(100,
+    (id, brightness) => invoke(SeelenCommand.SetMonitorBrightness, { id, brightness }),
+    (id, error) => { console.error(error); if (monitor.id === id) currentBrightness = monitor.brightness ?? 0; },
+  );
+  onDestroy(() => writer.flushAndDispose());
   $effect(() => {
-    if (!isDragging) currentBrightness = monitor.brightness ?? 0;
+    const actual = monitor.brightness ?? 0;
+    if (!isDragging && !writer.isPending(monitor.id)) currentBrightness = actual;
   });
-
-  const setBrightnessThrottled = throttle((id: string, brightness: number) => {
-    invoke(SeelenCommand.SetMonitorBrightness, { id, brightness });
-  }, 100);
 </script>
 
 <div class="brightness">
@@ -34,9 +37,11 @@
     value={currentBrightness}
     onpointerdown={() => (isDragging = true)}
     onpointerup={() => (isDragging = false)}
+    onpointercancel={() => (isDragging = false)}
+    onblur={() => (isDragging = false)}
     oninput={(e) => {
       currentBrightness = Number(e.currentTarget.value);
-      setBrightnessThrottled(monitor.id, currentBrightness);
+      writer.set(monitor.id, currentBrightness);
     }}
     min={0}
     max={100}

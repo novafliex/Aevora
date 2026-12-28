@@ -376,6 +376,10 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         state_write_settings(settings: Settings),
+    StateMergeSettings =
+        @webview()
+        @fallible()
+        state_merge_settings(expected: Settings, settings: Settings) -> Settings,
     StateGetSettingsByApp = state_get_settings_by_app() -> Vec<AppConfig> ,
     StateGetThemes = state_get_themes() -> Vec<std::sync::Arc<Theme>>,
     StateGetPlugins = state_get_plugins() -> Vec<std::sync::Arc<Plugin>>,
@@ -507,6 +511,11 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         set_widget_permissions(permissions: std::collections::HashMap<WidgetId, std::collections::HashMap<WidgetPerm, WidgetPermState>>),
+
+    SetWidgetPermissionsIfUnchanged =
+        @webview()
+        @fallible()
+        set_widget_permissions_if_unchanged(expected: std::collections::HashMap<WidgetId, std::collections::HashMap<WidgetPerm, WidgetPermState>>, permissions: std::collections::HashMap<WidgetId, std::collections::HashMap<WidgetPerm, WidgetPermState>>),
 
     // User
     GetUser = get_user() -> User,

@@ -1,6 +1,8 @@
 use crate::error::Result;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::{fs, io::Read};
+
+const MAX_LYRIC_BYTES: u64 = 1024 * 1024;
 
 fn normalize(text: &str) -> String {
     text.chars()
@@ -34,10 +36,23 @@ pub fn read_qq_cache(id: &str, title: &str, artist: &str, duration: u64) -> Resu
     let Some(dir) = cache_directory() else {
         return Ok(None);
     };
+    read_qq_cache_in_dir(&dir, title, artist, duration)
+}
+
+fn read_qq_cache_in_dir(
+    dir: &Path,
+    title: &str,
+    artist: &str,
+    duration: u64,
+) -> Result<Option<String>> {
     let wanted_title = normalize(title);
     let wanted_artist = normalize(artist);
+    if wanted_title.is_empty() || wanted_artist.is_empty() {
+        return Ok(None);
+    }
+    let canonical_dir = dir.canonicalize()?;
     let mut matches = Vec::new();
-    for entry in fs::read_dir(dir)?.flatten() {
+    for entry in fs::read_dir(&canonical_dir)?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(stem) = name.strip_suffix("_qm.lrc") else {
             continue;
@@ -55,8 +70,23 @@ pub fn read_qq_cache(id: &str, title: &str, artist: &str, duration: u64) -> Resu
         if seconds.abs_diff(duration) > 4 {
             continue;
         }
-        let path = entry.path();
-        if !path.is_file() || entry.metadata()?.len() > 1024 * 1024 {
+        // A cache entry is not an authorization to follow an arbitrary link.
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() || file_type.is_symlink() {
+            continue;
+        }
+        let Ok(path) = entry.path().canonicalize() else {
+            continue;
+        };
+        if path.parent() != Some(canonical_dir.as_path()) {
+            continue;
+        }
+        let Ok(metadata) = fs::metadata(&path) else {
+            continue;
+        };
+        if !metadata.is_file() || metadata.len() > MAX_LYRIC_BYTES {
             continue;
         }
         matches.push((seconds.abs_diff(duration), path));
@@ -72,5 +102,90 @@ pub fn read_qq_cache(id: &str, title: &str, artist: &str, duration: u64) -> Resu
     {
         return Ok(None);
     }
-    Ok(fs::read_to_string(source).ok())
+    Ok(read_bounded_lyric(source))
+}
+
+fn read_bounded_lyric(source: &Path) -> Option<String> {
+    let file = fs::File::open(source).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_LYRIC_BYTES {
+        return None;
+    }
+    // Recheck the opened file, and limit the actual read even if another process
+    // grows it after metadata was collected.
+    let mut text = String::new();
+    file.take(MAX_LYRIC_BYTES + 1)
+        .read_to_string(&mut text)
+        .ok()?;
+    (text.len() <= MAX_LYRIC_BYTES as usize).then_some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new() -> Self {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let path = std::env::temp_dir().join(format!(
+                "aevora-lyric-test-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn bounded_cache_lookup_skips_oversized_and_ambiguous_entries() {
+        let root = TempDir::new();
+        let valid = root.0.join("Artist - Title - 180 - fixture_qm.lrc");
+        let fixture = "[00:01.00]synthetic test line";
+        fs::write(&valid, fixture).unwrap();
+        let oversized = root.0.join("Artist - Title - 180 - oversized_qm.lrc");
+        fs::write(&oversized, vec![b'x'; MAX_LYRIC_BYTES as usize + 1]).unwrap();
+        assert_eq!(
+            read_qq_cache_in_dir(&root.0, "Title", "Artist", 180)
+                .unwrap()
+                .as_deref(),
+            Some(fixture)
+        );
+        assert!(read_bounded_lyric(&oversized).is_none());
+        fs::write(root.0.join("Artist - Title - 180 - other_qm.lrc"), fixture).unwrap();
+        assert!(
+            read_qq_cache_in_dir(&root.0, "Title", "Artist", 180)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            read_qq_cache_in_dir(&root.0, "!!!", "Artist", 180)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cache_entry_symlink_cannot_read_an_outside_file() {
+        let root = TempDir::new();
+        let cache = root.0.join("cache");
+        fs::create_dir(&cache).unwrap();
+        let outside = root.0.join("unrelated.txt");
+        fs::write(&outside, "synthetic outside fixture").unwrap();
+        std::os::unix::fs::symlink(&outside, cache.join("Artist - Title - 180 - linked_qm.lrc"))
+            .unwrap();
+        assert!(
+            read_qq_cache_in_dir(&cache, "Title", "Artist", 180)
+                .unwrap()
+                .is_none()
+        );
+    }
 }

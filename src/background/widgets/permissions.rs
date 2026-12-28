@@ -10,6 +10,11 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 pub use seelen_core::state::WidgetPerm;
 
+use super::permission_snapshot::{
+    commit_snapshot, commit_snapshot_if_unchanged, enqueue_permission_request,
+    existing_dialog_decision,
+};
+
 use crate::{
     app::{emit_to_webviews, get_app_handle},
     error::{Result, ResultLogExt},
@@ -38,8 +43,11 @@ pub static WIDGET_PERMISSIONS: LazyLock<PermissionsManager> = LazyLock::new(|| {
 /// Permission dialogs are shown one at a time by a dedicated thread, so no lock is held
 /// while waiting for the user. Requests queued behind a dialog re-check the stored
 /// decision first, so spamming a command can't open more than one dialog for it.
-static DIALOG_QUEUE: LazyLock<mpsc::Sender<DialogRequest>> = LazyLock::new(|| {
-    let (tx, rx) = mpsc::channel::<DialogRequest>();
+// Cap pending requests so a widget cannot indefinitely grow the queue while
+// a user decides on an existing prompt.
+const MAX_PENDING_DIALOGS: usize = 64;
+static DIALOG_QUEUE: LazyLock<mpsc::SyncSender<DialogRequest>> = LazyLock::new(|| {
+    let (tx, rx) = mpsc::sync_channel::<DialogRequest>(MAX_PENDING_DIALOGS);
     spawn_named_thread("Permission Dialogs", move || {
         for request in rx {
             // a panic must not kill the queue: that request is denied (and not
@@ -81,10 +89,9 @@ impl PermissionsManager {
         }
     }
 
-    fn save(&self) -> Result<()> {
-        let json = serde_json::to_vec_pretty(&*self.data.lock())?;
+    fn write_snapshot(&self, permissions: &WidgetPermissions) -> Result<()> {
+        let json = serde_json::to_vec_pretty(permissions)?;
         atomic_write_file(&self.path, &json)?;
-        Self::send(PermissionsEvent::Changed);
         Ok(())
     }
 
@@ -93,20 +100,44 @@ impl PermissionsManager {
     }
 
     /// Replaces all stored decisions (used by the settings app to review them).
-    pub fn set_all(&self, mut permissions: WidgetPermissions) -> Result<()> {
-        retain_installed_widgets(&mut permissions);
-        *self.data.lock() = permissions;
-        self.save()
+    pub fn set_all(&self, permissions: WidgetPermissions) -> Result<()> {
+        self.set_all_if_unchanged(None, permissions)
+    }
+
+    fn set_all_if_unchanged(
+        &self,
+        expected: Option<&WidgetPermissions>,
+        mut permissions: WidgetPermissions,
+    ) -> Result<()> {
+        {
+            let mut data = self.data.lock();
+            retain_installed_widgets(&mut permissions);
+            commit_snapshot_if_unchanged(
+                &mut *data,
+                expected,
+                permissions,
+                || "Widget permissions changed; reload and retry".into(),
+                |candidate| self.write_snapshot(candidate),
+            )?;
+        }
+        Self::send(PermissionsEvent::Changed);
+        Ok(())
     }
 
     /// Drops the decisions of widgets that are no longer installed, so a widget
     /// installed later with the same id has to ask again.
     pub fn remove_uninstalled_widgets(&self) -> Result<()> {
-        let removed = retain_installed_widgets(&mut self.data.lock());
-        if removed {
-            self.save()?;
-        }
-        Ok(())
+        let result = {
+            let mut data = self.data.lock();
+            if !retain_installed_widgets(&mut data) {
+                return Ok(());
+            }
+            // Removing grants must fail closed even on a disk error: a
+            // reinstalled widget cannot use an old in-memory permission.
+            self.write_snapshot(&data)
+        };
+        Self::send(PermissionsEvent::Changed);
+        result
     }
 
     /// Returns `Some(true)` if previously allowed, `Some(false)` if denied, `None` if unknown.
@@ -119,26 +150,55 @@ impl PermissionsManager {
         }
     }
 
-    fn persist_decision(&self, widget_id: WidgetId, command: WidgetPerm, granted: bool) {
+    fn persist_decision(
+        &self,
+        widget_id: WidgetId,
+        command: WidgetPerm,
+        granted: bool,
+    ) -> Result<bool> {
         let state = if granted {
             WidgetPermState::Allowed
         } else {
             WidgetPermState::Denied
         };
-        let mut data = self.data.lock();
-        data.entry(widget_id).or_default().insert(command, state);
+        {
+            let mut data = self.data.lock();
+            // A widget can be uninstalled while its dialog is open. Never
+            // publish a new grant for an identity that is no longer installed.
+            if RESOURCES.widgets.read_sync(&widget_id, |_, _| ()).is_none() {
+                return Err("Permission request widget is no longer installed".into());
+            }
+            let existing = data
+                .get(&widget_id)
+                .and_then(|perms| perms.get(&command))
+                .map(|state| *state == WidgetPermState::Allowed);
+            if let Some(effective) = existing_dialog_decision(existing, granted) {
+                return Ok(effective);
+            }
+            let mut candidate = data.clone();
+            candidate
+                .entry(widget_id)
+                .or_default()
+                .insert(command, state);
+            commit_snapshot(&mut *data, candidate, |candidate| {
+                self.write_snapshot(candidate)
+            })?;
+        }
+        Self::send(PermissionsEvent::Changed);
+        Ok(granted)
     }
 
     /// Main entry point. Grants permission immediately for bundled widgets.
     /// For third-party widgets checks the stored decision or prompts the user.
     pub fn request(&self, widget_id: &WidgetId, command: WidgetPerm) -> Result<()> {
-        // Bundled widgets always have permission.
-        if RESOURCES
+        // Bundled widgets always have permission; unknown identities never do.
+        match RESOURCES
             .widgets
             .read_sync(widget_id, |_, w| w.metadata.internal.bundled)
-            .unwrap_or(false)
         {
-            return Ok(());
+            Some(true) => return Ok(()),
+            Some(false) => {}
+            None => return Err("Permission request widget is not installed".into()),
         }
 
         // Fast path: decision already recorded.
@@ -149,13 +209,14 @@ impl PermissionsManager {
         // Slow path: queue a dialog and wait for the user's answer.
         // If the dialog thread is gone (panicked), deny by default.
         let (reply, answer) = mpsc::channel();
-        DIALOG_QUEUE
-            .send(DialogRequest {
+        enqueue_permission_request(
+            &DIALOG_QUEUE,
+            DialogRequest {
                 widget_id: widget_id.clone(),
                 command: command.clone(),
                 reply,
-            })
-            .map_err(|_| "Permission dialog queue is not available.")?;
+            },
+        )?;
         let granted = answer
             .recv()
             .map_err(|_| "Permission dialog closed without an answer.")?;
@@ -171,12 +232,11 @@ impl PermissionsManager {
         }
 
         let lang = rust_i18n::locale();
-        let widget_name = RESOURCES
-            .widgets
-            .read_sync(widget_id, |_, w| {
-                w.metadata.display_name.get(&lang).to_string()
-            })
-            .unwrap_or_else(|| widget_id.to_string());
+        let Some(widget_name) = RESOURCES.widgets.read_sync(widget_id, |_, w| {
+            w.metadata.display_name.get(&lang).to_string()
+        }) else {
+            return false;
+        };
 
         let message = t!(
             "widget_permissions.request_description",
@@ -192,9 +252,13 @@ impl PermissionsManager {
             .buttons(MessageDialogButtons::YesNo)
             .blocking_show();
 
-        self.persist_decision(widget_id.clone(), command.clone(), granted);
-        self.save().log_error();
-        granted
+        match self.persist_decision(widget_id.clone(), command.clone(), granted) {
+            Ok(effective) => effective,
+            Err(error) => {
+                log::error!("Could not persist widget permission decision: {error}");
+                false
+            }
+        }
     }
 
     fn decision_to_result(granted: bool, widget_id: &WidgetId, command: &WidgetPerm) -> Result<()> {
@@ -283,6 +347,21 @@ impl crate::tauri_handlers::Handlers {
             );
         }
         get_manager().set_all(permissions)
+    }
+
+    pub fn set_widget_permissions_if_unchanged(
+        webview: tauri::WebviewWindow,
+        expected: WidgetPermissions,
+        permissions: WidgetPermissions,
+    ) -> Result<()> {
+        let label = WidgetWebviewLabel::try_from_raw(webview.label())
+            .map_err(|_| "Permission denied: caller is not a widget webview.")?;
+        if label.widget_id != WidgetId::known_settings() {
+            return Err(
+                "Permission denied: only the settings app can edit widget permissions.".into(),
+            );
+        }
+        get_manager().set_all_if_unchanged(Some(&expected), permissions)
     }
 }
 

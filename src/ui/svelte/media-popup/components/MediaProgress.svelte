@@ -1,56 +1,64 @@
 <script lang="ts">
   import { getPlaybackClock } from "../state.svelte";
+  const screen = getPlaybackClock();
+
   import type { MediaPlayer } from "@seelen-ui/lib/types";
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { nanosecondsToPlayingTime } from "libs/ui/utils";
-  import { throttle } from "lodash";
+  import { onDestroy, untrack } from "svelte";
+  import { createControlWriter } from "libs/ui/svelte/utils/controlWriter.ts";
+  import { trackKey } from "libs/ui/music/policy";
+  import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
 
   interface Props {
     session: MediaPlayer;
   }
 
   let { session }: Props = $props();
-  const clock = getPlaybackClock();
 
   const NS_PER_SECOND = 1_000_000_000;
   const NS_PER_MS = 1_000_000;
 
   let isSeeking = $state(false);
   let seekingPositionSeconds = $state(0);
+  let seekingTrackKey: string | null = null;
 
-  // The backend only pushes a new `timeline.position` when it changes on the OS side
-  // (which happens infrequently), so while playing we interpolate locally using the
-  // elapsed wall-clock time since the last snapshot instead of freezing the display.
-  let basePosition = $state(0);
-  let baseTimestamp = $state(Date.now());
+  let anchor = $state.raw<PlaybackAnchor | null>(null);
 
   $effect(() => {
-    basePosition = session.timeline.position;
-    baseTimestamp = Date.now();
+    const sample = mediaPlaybackSample(session);
+    const timestamp = Date.now();
+    const previous = untrack(() => anchor);
+    const next = updatePlaybackAnchor(previous, sample, timestamp);
+    if (next !== previous) anchor = next;
   });
 
-  // A new snapshot can arrive between ticks. Never interpolate backwards.
-  const livePosition = $derived(
-    session.playing ? basePosition + Math.max(0, clock.now - baseTimestamp) * NS_PER_MS : basePosition,
-  );
+  const livePosition = $derived(playbackPositionMs(anchor, screen.now) * NS_PER_MS);
 
   const position = $derived(
-    isSeeking ? seekingPositionSeconds * NS_PER_SECOND : Math.min(livePosition, session.timeline.end),
+    isSeeking ? seekingPositionSeconds * NS_PER_SECOND : livePosition,
   );
 
-  const onSeek = throttle((positionSeconds: number) => {
-    const position = Math.round(positionSeconds * NS_PER_SECOND);
-    invoke(SeelenCommand.MediaSeek, { id: session.umid, position }).catch(console.error);
-  }, 200);
+  const writer = createControlWriter(200, (key, positionSeconds) => {
+    const [id, track] = JSON.parse(key) as [string, string];
+    // A queued scrub must not be sent to a newly selected source or song.
+    if (trackKey(session) !== track) return Promise.resolve();
+    return invoke(SeelenCommand.MediaSeek, { id, position: Math.round(positionSeconds * NS_PER_SECOND) });
+  }, (_key, error) => console.error(error));
+  onDestroy(() => writer.flushAndDispose());
 
   function onSeekInput(e: Event & { currentTarget: HTMLInputElement }) {
+    const track = trackKey(session);
+    seekingTrackKey ??= track;
+    if (seekingTrackKey !== track) return;
     isSeeking = true;
     seekingPositionSeconds = Number(e.currentTarget.value);
-    onSeek(seekingPositionSeconds);
+    writer.set(JSON.stringify([session.umid, track]), seekingPositionSeconds);
   }
 
   function onSeekCommit() {
     isSeeking = false;
+    seekingTrackKey = null;
   }
 </script>
 
@@ -66,6 +74,8 @@
     value={Math.round(position / NS_PER_SECOND)}
     oninput={onSeekInput}
     onchange={onSeekCommit}
+    onpointercancel={onSeekCommit}
+    onblur={onSeekCommit}
   />
   <span class="media-session-time">{nanosecondsToPlayingTime(session.timeline.end)}</span>
 </div>

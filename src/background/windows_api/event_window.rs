@@ -159,7 +159,9 @@ impl BgWindowProc {
     fn refresh_interactive_state() {
         let Some(active_session) = slu_ipc::app::current_interactive_session_id() else {
             // no active session, assume lock screen
-            session::set_interactive(false);
+            if session::set_interactive(false) {
+                Self::release_previews_when_paused();
+            }
             return;
         };
 
@@ -174,6 +176,9 @@ impl BgWindowProc {
         );
 
         let previous = session::set_interactive(is_interactive);
+        if previous && !is_interactive {
+            Self::release_previews_when_paused();
+        }
         if !previous && is_interactive {
             // reload all pods webviews on session resume; the reloads run after the registry
             // locks are released (they hop to the main thread and can stall there).
@@ -194,6 +199,16 @@ impl BgWindowProc {
                 }
             });
         }
+    }
+
+    fn release_previews_when_paused() {
+        // DWM teardown must not block the OS session message thread. Do not
+        // race a quick unlock by clearing previews after the session resumed.
+        std::thread::spawn(|| {
+            if !session::is_interactive() {
+                crate::system_modules::app_previews::clear_native_previews();
+            }
+        });
     }
 
     unsafe extern "system" fn window_proc(

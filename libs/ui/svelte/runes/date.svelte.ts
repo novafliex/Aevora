@@ -1,35 +1,29 @@
 import moment from "moment";
-import { createSubscriber } from "svelte/reactivity";
+import { AlignedTicker } from "./alignedTicker.ts";
 
 const momentJsLangMap: Record<string, string> = { no: "nb" };
+
+let _date = $state(Date.now());
 
 let _dateLang = $state("en");
 let _dateFormat = $state("ddd D MMM, hh:mm A");
 
-function createClock(period: number) {
-  return createSubscriber((update) => {
-    // Align every tick to wall time so separate monitors do not drift apart.
-    function schedule() {
-      return setTimeout(tick, period - (Date.now() % period));
-    }
+const updatesEverySecond = $derived(_dateFormat.includes("ss"));
 
-    function tick() {
-      update();
-      timer = schedule();
-    }
+let active = $state(false);
+let consumers = 0;
+const ticker = new AlignedTicker({
+  now: Date.now,
+  schedule: (callback, delay) => setTimeout(callback, delay),
+  clear: (handle) => clearTimeout(handle),
+}, (time) => { _date = time; });
 
-    let timer = schedule();
-    return () => clearTimeout(timer);
+$effect.root(() => {
+  $effect(() => {
+    if (!active) return;
+    ticker.start(updatesEverySecond ? 1000 : 60_000);
+    return () => ticker.stop();
   });
-}
-
-const trackSecond = createClock(1000);
-const trackMinute = createClock(60000);
-
-const _date = $derived.by(() => {
-  if (_dateFormat.includes("ss")) trackSecond();
-  else trackMinute();
-  return Date.now();
 });
 
 const _formatedDate = $derived.by(() => {
@@ -39,6 +33,19 @@ const _formatedDate = $derived.by(() => {
 });
 
 class DateState {
+  retain(): () => void {
+    if (++consumers === 1) active = true;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--consumers === 0) {
+        active = false;
+        ticker.stop();
+      }
+    };
+  }
+
   get date() {
     return _date;
   }

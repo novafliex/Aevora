@@ -11,16 +11,29 @@
 //! gate around the native taskbar hide/restore and widget deployment checks this
 //! module, making the tray icon the single source of truth for the active desktop.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, atomic::{AtomicBool, Ordering}};
+
+#[path = "desktop_switch.rs"]
+mod desktop_switch;
+use desktop_switch::{DesktopSwitchState, SwitchError};
 
 use crate::error::{Result, ResultLogExt};
 
 static AEVORA_DESKTOP_ACTIVE: AtomicBool = AtomicBool::new(false);
+static DESKTOP_EXITING: AtomicBool = AtomicBool::new(false);
+static DESKTOP_SWITCH: Mutex<DesktopSwitchState> = Mutex::new(DesktopSwitchState::new());
 
 /// Whether the Aevora desktop is active (`false` = native Windows desktop, the
 /// default while Aevora idles in the notification area).
 pub fn is_aevora_desktop_active() -> bool {
-    AEVORA_DESKTOP_ACTIVE.load(Ordering::Acquire)
+    !DESKTOP_EXITING.load(Ordering::Acquire) && AEVORA_DESKTOP_ACTIVE.load(Ordering::Acquire)
+}
+
+/// Stop accepting new taskbar-hide intents before the service stop ACK
+/// handshake begins; do not block Tauri's main exit callback on a transition.
+pub fn begin_exit() {
+    DESKTOP_EXITING.store(true, Ordering::Release);
+    AEVORA_DESKTOP_ACTIVE.store(false, Ordering::Release);
 }
 
 /// Switches the active desktop: `true` shows the Aevora desktop (hides the
@@ -29,32 +42,54 @@ pub fn is_aevora_desktop_active() -> bool {
 ///
 /// No-op when the requested state is already active.
 pub fn set_aevora_desktop(active: bool) -> Result<()> {
-    if AEVORA_DESKTOP_ACTIVE
-        .compare_exchange(!active, active, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
-        return Ok(());
+    let mut switch = DESKTOP_SWITCH.lock().unwrap_or_else(|error| error.into_inner());
+    if DESKTOP_EXITING.load(Ordering::Acquire) {
+        return Err("Aevora is exiting".into());
     }
-
-    crate::aevora_desktop::sync_menu_hook().log_error();
-    if active {
-        crate::widgets::weg::SeelenWeg::hide_native_taskbar();
-        crate::widgets::manager::WIDGET_MANAGER.resume_all()?;
-        // Widgets come up asynchronously; adopt the classic layout once they are on screen
-        // (native clock replaces the WebView renderer when this is the first adoption).
-        std::thread::spawn(crate::native_ui::adopt_classic_layout_when_ready);
-    } else {
-        crate::widgets::manager::WIDGET_MANAGER.suspend_all();
-        crate::widgets::weg::SeelenWeg::restore_native_taskbar()?;
-    }
-
-    log::info!(
-        "Desktop switched: {}",
-        if active { "Aevora" } else { "Windows" }
+    let result = switch.transition(
+        &AEVORA_DESKTOP_ACTIVE,
+        active,
+        || -> Result<()> {
+            crate::aevora_desktop::sync_menu_hook().log_error();
+            if crate::state::FULL_STATE.load().is_weg_enabled() {
+                crate::widgets::weg::SeelenWeg::hide_native_taskbar()?;
+            } else {
+                // No Dock: keep a usable native Windows taskbar.
+                crate::widgets::weg::SeelenWeg::restore_native_taskbar()?;
+            }
+            if DESKTOP_EXITING.load(Ordering::Acquire) {
+                return Err("Aevora is exiting".into());
+            }
+            crate::widgets::manager::WIDGET_MANAGER.resume_all()?;
+            Ok(())
+        },
+        || {
+            crate::aevora_desktop::sync_menu_hook().log_error();
+            crate::widgets::manager::WIDGET_MANAGER.suspend_all();
+            crate::widgets::weg::SeelenWeg::restore_native_taskbar()
+        },
     );
+    drop(switch);
     #[cfg(windows)]
     imp::notify_state_changed();
-    Ok(())
+    match result {
+        Ok(changed) => {
+            if changed {
+                log::info!("Desktop switched: {}", if active { "Aevora" } else { "Windows" });
+                if active {
+                    crate::native_ui::schedule_classic_layout_adoption();
+                }
+            }
+            Ok(())
+        }
+        Err(SwitchError::Restore(error)) => Err(error),
+        Err(SwitchError::Activate { cause, rollback }) => {
+            if let Some(rollback) = rollback {
+                return Err(format!("Aevora activation failed: {cause}; Windows taskbar recovery also failed: {rollback}").into());
+            }
+            Err(cause)
+        }
+    }
 }
 
 /// Starts the tray icon message loop on its own thread. Idempotent; safe to call
@@ -67,6 +102,7 @@ pub fn start() -> Result<()> {
 
 /// Removes the tray icon and stops the message loop (app exit cleanup).
 pub fn shutdown() {
+    begin_exit();
     #[cfg(windows)]
     imp::shutdown();
 }

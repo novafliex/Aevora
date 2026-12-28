@@ -152,6 +152,7 @@ required. Maintainer build/deploy helper details are in [`fliex/README.md`](flie
 
 - [Architecture overview](docs/architecture.md)
 - [Branding, licensing & compatibility identifiers](docs/aevora-brand.md)
+- [Windows acceptance checklist and unsigned test build workflow (中文)](docs/windows-acceptance-2026-12-27.md)
 - [Performance measurements & methodology](docs/performance.md)
 - [Repository audit report & verification status](docs/audit-report.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md) · [Notice](NOTICE) · [License](LICENSE)

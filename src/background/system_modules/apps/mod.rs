@@ -38,10 +38,14 @@ fn get_manager() -> &'static UserAppsManager {
 
         AppPreviewsManager::subscribe(|event| match event {
             PreviewsEvent::Captured { .. } | PreviewsEvent::Cleaned { .. } => {
-                emit_to_webviews(
-                    SeelenEvent::UserAppWindowsPreviewsChanged,
-                    AppPreviewsManager::instance().shared_previews(),
-                );
+                // Preview bytes are private and only useful to a subscribed
+                // visible consumer. Do not even clone the full cache when idle.
+                if crate::server::events::EVENTS_HUB.has_listeners(SeelenEvent::UserAppWindowsPreviewsChanged) {
+                    emit_to_webviews(
+                        SeelenEvent::UserAppWindowsPreviewsChanged,
+                        AppPreviewsManager::instance().previews(),
+                    );
+                }
             }
             PreviewsEvent::ColorsUpdated { .. } => {
                 emit_to_webviews(
@@ -62,11 +66,13 @@ impl crate::tauri_handlers::Handlers {
         opacity: u8,
     ) -> Result<seelen_core::system_state::LiveWindowPreviewState> {
         request_widget_permission(&webview, WidgetPerm::ManageAppWindows)?;
-        if targets
-            .iter()
-            .any(|target| !get_manager().contains_win(&Window::from(target.id.handle)))
-        {
-            return Err("A preview source is no longer tracked".into());
+        for target in &targets {
+            // Validate a process-scoped identity, not just the handle that may
+            // have been recycled after the popup requested its preview.
+            let window = Window::try_from(&target.id)?;
+            if !get_manager().contains_win(&window) {
+                return Err("A preview source is no longer tracked".into());
+            }
         }
         let sources: Vec<_> = targets.iter().map(|target| target.id).collect();
         let status = AppPreviewsManager::instance().update_live(
@@ -78,7 +84,7 @@ impl crate::tauri_handlers::Handlers {
         if status.visible {
             for hwnd in sources {
                 if !status.live.contains(&hwnd) {
-                    AppPreviewsManager::instance().refresh_fallback(hwnd.handle);
+                    AppPreviewsManager::instance().refresh_fallback(hwnd);
                 }
             }
         }

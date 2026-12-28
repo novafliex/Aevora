@@ -1,16 +1,16 @@
-use std::{
-    io::{BufRead, Write},
-    time::Duration,
-};
+use std::{io::Write, time::Duration};
 
 use interprocess::local_socket::{
     GenericFilePath, ListenerOptions, Name, ToFsName,
     traits::{Stream as _, StreamCommon as _, tokio::Stream as _},
 };
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter};
+use tokio::io::{AsyncWriteExt, BufReader, BufWriter};
 
 use crate::{
-    AsyncIpcListener, AsyncIpcStream, IpcStream, Platform, domain::IpcSystem, error::Result,
+    AsyncIpcListener, AsyncIpcStream, IpcStream, Platform,
+    domain::IpcSystem,
+    error::Result,
+    frame::{read_frame_async, read_frame_blocking, validate_payload_size},
     messages::IpcResponse,
 };
 
@@ -79,21 +79,18 @@ fn endpoint_name(path: &str) -> Result<Name<'_>> {
 
 /// Reads data from an async IPC stream with timeout
 pub async fn read_from_ipc_stream(stream: &AsyncIpcStream) -> Result<Vec<u8>> {
-    let mut reader = BufReader::new(stream);
-    let mut buf = Vec::new();
-
-    tokio::time::timeout(IPC_TIMEOUT, async {
-        reader.read_until(END_OF_TRANSMISSION_BLOCK, &mut buf).await
-    })
+    let reader = BufReader::new(stream);
+    Ok(tokio::time::timeout(
+        IPC_TIMEOUT,
+        read_frame_async(reader, END_OF_TRANSMISSION_BLOCK),
+    )
     .await
-    .map_err(|_| crate::error::Error::Timeout("Failed to read from IPC stream".to_string()))??;
-
-    buf.pop();
-    Ok(buf)
+    .map_err(|_| crate::error::Error::Timeout("Failed to read from IPC stream".to_string()))??)
 }
 
 /// Writes data to an async IPC stream with timeout
 pub async fn write_to_ipc_stream(stream: &AsyncIpcStream, buf: &[u8]) -> Result<()> {
+    validate_payload_size(buf)?;
     let mut writter = BufWriter::new(stream);
 
     tokio::time::timeout(IPC_TIMEOUT, async {
@@ -123,16 +120,14 @@ pub fn send_to_ipc_stream_blocking(stream: &IpcStream, buf: &[u8]) -> Result<Ipc
 }
 
 fn exchange_blocking(stream: &IpcStream, buf: &[u8]) -> Result<IpcResponse> {
+    validate_payload_size(buf)?;
     let mut writter = std::io::BufWriter::new(stream);
     writter.write_all(buf)?;
     writter.write_all(&[END_OF_TRANSMISSION_BLOCK])?;
     writter.flush()?;
 
-    let mut reader = std::io::BufReader::new(stream);
-    let mut buf = Vec::new();
-    reader.read_until(END_OF_TRANSMISSION_BLOCK, &mut buf)?;
-    buf.pop();
-
+    let reader = std::io::BufReader::new(stream);
+    let buf = read_frame_blocking(reader, END_OF_TRANSMISSION_BLOCK)?;
     IpcResponse::from_bytes(&buf)
 }
 

@@ -96,14 +96,34 @@ impl crate::tauri_handlers::Handlers {
     pub fn state_write_settings(webview: WebviewWindow, mut settings: Settings) -> Result<()> {
         request_widget_permission(&webview, WidgetPerm::ModifyConfiguration)?;
         settings.sanitize()?;
-        FULL_STATE.rcu(move |state| {
-            let mut state = state.cloned();
-            state.settings = settings.clone();
-            state
-        });
-        FULL_STATE.load().write_settings()?;
+        StateManager::update_settings(move |state| {
+            state.settings = settings;
+            Ok(true)
+        })?;
         crate::backups::application::on_settings_saved();
         Ok(())
+    }
+
+    pub fn state_merge_settings(
+        webview: WebviewWindow,
+        expected: Settings,
+        settings: Settings,
+    ) -> Result<Settings> {
+        request_widget_permission(&webview, WidgetPerm::ModifyConfiguration)?;
+        let mut actual = None;
+        let mut changed = false;
+        StateManager::update_settings(|state| {
+            if let Some(merged) = state.settings.merge_user_edit(&expected, &settings)? {
+                state.settings = merged;
+                changed = true;
+            }
+            actual = Some(state.settings.clone());
+            Ok(changed)
+        })?;
+        if changed {
+            crate::backups::application::on_settings_saved();
+        }
+        actual.ok_or_else(|| "Settings merge produced no snapshot".into())
     }
 
     pub fn state_get_settings_by_app() -> Vec<AppConfig> {
@@ -135,7 +155,9 @@ impl crate::tauri_handlers::Handlers {
     }
 
     pub fn state_add_icon_to_custom_icon_pack(_icon: IconPackEntry) -> Result<()> {
-        todo!()
+        // Keep the legacy SDK command callable, but do not panic the host for
+        // an operation which has no implementation in this version.
+        Err("Adding an icon through this legacy command is not supported".into())
     }
 
     pub fn state_get_performance_mode() -> PerformanceMode {

@@ -6,12 +6,13 @@ use crate::{
     AsyncIpcStream, Platform,
     app::current_session_id,
     common::{
-        IPC, connect, connect_async, listen, read_from_ipc_stream, send_to_ipc_stream,
+        IPC, IPC_TIMEOUT, connect, connect_async, listen, read_from_ipc_stream, send_to_ipc_stream,
         send_to_ipc_stream_blocking, send_with_retry, write_to_ipc_stream,
     },
     domain::IpcSystem,
     error::Result,
     messages::{IpcResponse, SvcAction},
+    service_reply::ServiceReply,
 };
 
 pub struct ServiceIpc {
@@ -38,6 +39,17 @@ impl ServiceIpc {
         R: Future<Output = IpcResponse> + Send + Sync,
         F: Fn(SvcAction) -> R + Send + Sync + 'static,
     {
+        Self::start_with_replies(move |action| {
+            let response = cb(action);
+            async move { ServiceReply::new(response.await) }
+        })
+    }
+
+    pub fn start_with_replies<R, F>(cb: F) -> Result<()>
+    where
+        R: Future<Output = ServiceReply> + Send + Sync,
+        F: Fn(SvcAction) -> R + Send + Sync + 'static,
+    {
         let listener = listen(&Self::path())?;
 
         tokio::spawn(async move {
@@ -62,7 +74,7 @@ impl ServiceIpc {
 
     async fn process_connection<F, R>(stream: &AsyncIpcStream, cb: Arc<F>) -> Result<()>
     where
-        R: Future<Output = IpcResponse> + Send + Sync,
+        R: Future<Output = ServiceReply> + Send + Sync,
         F: Fn(SvcAction) -> R + Send + Sync + 'static,
     {
         let data = read_from_ipc_stream(stream).await?;
@@ -72,12 +84,23 @@ impl ServiceIpc {
 
         let action = SvcAction::from_bytes(&data)?;
         log::trace!("IPC command received: {action:?}");
-        Self::response_to_client(stream, cb(action).await).await?;
+        cb(action)
+            .await
+            .deliver(|response| Self::response_to_client(stream, response))
+            .await?;
         Ok(())
     }
 
     async fn response_to_client(stream: &AsyncIpcStream, res: IpcResponse) -> Result<()> {
         write_to_ipc_stream(stream, &res.to_bytes()?).await
+    }
+
+    /// Probe both the connection and its empty-frame acknowledgement without
+    /// spawning a blocking thread or letting connect exceed the IPC timeout.
+    pub async fn is_ready() -> bool {
+        tokio::time::timeout(IPC_TIMEOUT, Self::try_send(&[]))
+            .await
+            .is_ok_and(|result| result.is_ok_and(|response| response.ok().is_ok()))
     }
 
     pub async fn send(message: SvcAction) -> Result<()> {

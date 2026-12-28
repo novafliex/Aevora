@@ -1,5 +1,8 @@
+pub(crate) mod save_gate;
+pub mod asset_scope;
 pub mod bond;
 pub mod constants;
+pub(crate) mod coalesced_worker;
 pub mod discord;
 pub mod event_manager;
 pub mod integrity;

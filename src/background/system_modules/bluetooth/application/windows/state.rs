@@ -4,6 +4,7 @@ use std::sync::{
 };
 
 use arc_swap::ArcSwapOption;
+use parking_lot::Mutex;
 use seelen_core::system_state::{
     BluetoothDevice as SerializableBluetoothDevice, DevicePairingAnswer, DevicePairingNeededAction,
 };
@@ -83,8 +84,7 @@ pub struct BluetoothState {
     init_state: AtomicU8,
 
     // Discovery/scanning enumerators (unpaired devices)
-    discovery_classic_enumerator: ArcSwapOption<DeviceEnumerator>,
-    discovery_le_enumerator: ArcSwapOption<DeviceEnumerator>,
+    discovery: Mutex<Option<(DeviceEnumerator, DeviceEnumerator)>>,
 
     // Pairing state
     pending_pair_requests: SyncHashMap<DeviceId, PendingPairRequest>,
@@ -114,8 +114,7 @@ impl BluetoothState {
             classic_enumerator: ArcSwapOption::from(None),
             le_enumerator: ArcSwapOption::from(None),
             init_state: AtomicU8::new(INIT_PENDING),
-            discovery_classic_enumerator: ArcSwapOption::from(None),
-            discovery_le_enumerator: ArcSwapOption::from(None),
+            discovery: Mutex::new(None),
             pending_pair_requests: SyncHashMap::new(),
         }
     }
@@ -126,7 +125,12 @@ impl BluetoothState {
         }
         if self
             .init_state
-            .compare_exchange(INIT_PENDING, INIT_RUNNING, Ordering::AcqRel, Ordering::Acquire)
+            .compare_exchange(
+                INIT_PENDING,
+                INIT_RUNNING,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
             .is_err()
         {
             return Ok(());
@@ -267,56 +271,45 @@ impl BluetoothState {
     /// Uses GetDeviceSelectorFromPairingState(false) which automatically turns on system scanning
     pub fn start_scanning(&self) -> Result<()> {
         self.ensure_initialized()?;
-        // If already scanning, do nothing
-        if self.discovery_classic_enumerator.load().is_some()
-            || self.discovery_le_enumerator.load().is_some()
-        {
-            return Ok(());
+        let mut discovery = self.discovery.lock();
+        if discovery.is_none() {
+            *discovery = Some(Self::create_discovery()?);
         }
+        Ok(())
+    }
 
-        // Start scanning for unpaired classic Bluetooth devices
+    // Do not publish a half-started watcher pair. On any error the local
+    // enumerators drop, stopping the classic watcher if LE startup failed.
+    fn create_discovery() -> Result<(DeviceEnumerator, DeviceEnumerator)> {
         let classic_selector = BluetoothDevice::GetDeviceSelectorFromPairingState(false)?;
-        let discovery_classic_enumerator =
-            DeviceEnumerator::new(classic_selector.to_string(), |event| {
-                handle_device_event(event, BluetoothDeviceType::Classic)
-            })?;
+        let classic = DeviceEnumerator::new(classic_selector.to_string(), |event| {
+            handle_device_event(event, BluetoothDeviceType::Classic)
+        })?;
+        classic.start()?;
 
-        discovery_classic_enumerator.start()?;
-        self.discovery_classic_enumerator
-            .store(Some(Arc::new(discovery_classic_enumerator)));
-
-        // Start scanning for unpaired Bluetooth LE devices
         let le_selector = BluetoothLEDevice::GetDeviceSelectorFromPairingState(false)?;
-        let discovery_le_enumerator = DeviceEnumerator::new(le_selector.to_string(), |event| {
+        let le = DeviceEnumerator::new(le_selector.to_string(), |event| {
             handle_device_event(event, BluetoothDeviceType::LowEnergy)
         })?;
-
-        discovery_le_enumerator.start()?;
-        self.discovery_le_enumerator
-            .store(Some(Arc::new(discovery_le_enumerator)));
-
-        Ok(())
+        le.start()?;
+        Ok((classic, le))
     }
 
-    /// Stop scanning for unpaired Bluetooth devices
+    /// Stop scanning for unpaired Bluetooth devices.
     pub fn stop_scanning(&self) -> Result<()> {
-        // Discovery enumerators are automatically stopped via Drop trait
-        self.discovery_classic_enumerator.store(None);
-        self.discovery_le_enumerator.store(None);
+        *self.discovery.lock() = None;
         Ok(())
     }
 
-    /// Restart discovery if it was already active. The discovery watchers don't
-    /// reliably resume finding devices on their own after the Bluetooth radio is
-    /// turned off and back on, so recreate them from scratch when that happens.
+    /// Restart only a still-active scan. Serialize with the popup's stop
+    /// request so a late radio notification cannot reopen hidden discovery.
     pub fn restart_scanning_if_active(&self) -> Result<()> {
-        if self.discovery_classic_enumerator.load().is_none()
-            && self.discovery_le_enumerator.load().is_none()
-        {
-            return Ok(());
+        let mut discovery = self.discovery.lock();
+        if discovery.is_some() {
+            *discovery = None;
+            *discovery = Some(Self::create_discovery()?);
         }
-        self.stop_scanning()?;
-        self.start_scanning()
+        Ok(())
     }
 
     /// Prepares a device for pairing by setting up event handlers and creating the pending request.

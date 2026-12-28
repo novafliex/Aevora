@@ -65,18 +65,23 @@ pub fn is_ignored_entry(path: &Path) -> bool {
             // Cache
             ".cache",
             "cache",
-            "Cache",
             // Windows system
-            "$RECYCLE.BIN",
-            "System Volume Information",
-            "WindowsApps",
-            "MicrosoftEdgeBackups",
+            "$recycle.bin",
+            "system volume information",
+            "windowsapps",
+            "microsoftedgebackups",
         ])
     });
 
     path.file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|name| IGNORED.contains(name))
+        .is_some_and(|name| {
+            if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+                IGNORED.contains(name.to_ascii_lowercase().as_str())
+            } else {
+                IGNORED.contains(name)
+            }
+        })
 }
 
 pub fn is_ignored_file(path: &Path) -> bool {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getPlaybackClock } from "../state.svelte";
+  const screen = getPlaybackClock();
   const tr=(zh:string,en:string)=>navigator.language.startsWith("zh")?zh:en;
   import { onMount, untrack } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
@@ -6,36 +8,29 @@
   import { FileIcon } from "libs/ui/svelte/components/Icon";
   import { activatePlayer } from "libs/ui/music/activation";
   import { chooseSource, loadPrefs, savePrefs, loadLyrics, storeLyrics, linesAt, trackKey, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
-  import {getQqLyrics} from "libs/ui/music/local-source";
+  import {getQqLyrics, supportsQqLocalLyrics} from "libs/ui/music/local-source";
+  import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import MediaProgress from "./MediaProgress.svelte";
-  import { getPlaybackClock, globalState } from "../state.svelte";
-  const screen = getPlaybackClock();
+  import { globalState } from "../state.svelte";
   let prefs=$state(loadPrefs());
   let revision=$state(0);
   let message=$state("");
   const selected=$derived(chooseSource(globalState.sessions,prefs));
-  let pos=$state(0);
-  let stamp=$state(Date.now());
-  let now=$state(Date.now());
-  $effect(()=>{pos=Number(selected?.timeline.position || 0)/1e6;stamp=Date.now();now=stamp});
-  const current=$derived(Math.min(Number(selected?.timeline.end||0)/1e6,pos+(selected?.playing?now-stamp:0)));
-  const requestKey=$derived(selected?trackKey(selected):"");
-  // Timeline updates replace the session object without changing the stored lines.
-  const lines = $derived.by(() => {
-    revision;
-    return requestKey ? untrack(() => loadLyrics(selected)) : [];
-  });
-  const followLines = $derived(screen.active && selected?.playing && lines.length > 0);
+  let anchor = $state.raw<PlaybackAnchor | null>(null);
   $effect(() => {
-    if (!followLines) return;
-    now = Date.now();
-    const timer = setInterval(() => { now = Date.now(); }, 250);
-    return () => clearInterval(timer);
+    const sample = mediaPlaybackSample(selected);
+    const time = Date.now();
+    const previous = untrack(() => anchor);
+    const next = updatePlaybackAnchor(previous, sample, time);
+    if (next !== previous) anchor = next;
   });
+  const current = $derived(playbackPositionMs(anchor, screen.now));
+  const lines=$derived.by(()=>{revision;return loadLyrics(selected)});
+  const requestKey=$derived(selected?trackKey(selected):"");
   $effect(()=>{
     const key=requestKey,player=untrack(()=>selected);
-    if(!key||!player||lines.length)return;
+    if(!key||!player||!screen.active||!supportsQqLocalLyrics(player)||loadLyrics(player).length)return;
     let canceled=false;
     let timer:ReturnType<typeof setTimeout>|undefined;
     async function request(retry:boolean){

@@ -2,6 +2,8 @@
 //! reached through `crate::platform`.
 
 mod application;
+
+pub(crate) fn flush_storage_on_exit() -> crate::error::Result<()> { application::flush_storage_on_exit() }
 pub mod cli;
 mod domain;
 

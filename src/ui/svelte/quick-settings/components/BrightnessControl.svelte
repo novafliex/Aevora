@@ -3,44 +3,51 @@
   import { Icon } from "libs/ui/svelte/components/Icon";
   import { state as appState } from "../state.svelte";
   import { brightnessIcon } from "libs/ui/utils";
-  import { throttle } from "lodash";
+  import { onDestroy, untrack } from "svelte";
+  import { createControlWriter } from "libs/ui/svelte/utils/controlWriter.ts";
   import { t } from "../i18n";
 
   const isZh = navigator.language.toLowerCase().startsWith("zh");
   const L = (zh: string, en: string) => (isZh ? zh : en);
 
   const supported = $derived(
-    appState.monitors.filter((monitor) => monitor.brightness !== null && monitor.brightness !== undefined),
+    appState.monitors.filter((monitor) => typeof monitor.brightness === "number" && Number.isFinite(monitor.brightness) && monitor.brightness >= 0 && monitor.brightness <= 100),
   );
 
   let localValues = $state<Record<string, number>>({});
   let errorMessage = $state<string | null>(null);
 
-  $effect(() => {
-    const next: Record<string, number> = {};
-    for (const monitor of appState.monitors) {
-      if (monitor.brightness !== null && monitor.brightness !== undefined) {
-        next[monitor.id] = monitor.brightness as number;
-      }
-    }
-    localValues = next;
-  });
-
-  const setBrightnessThrottled = throttle((id: string, brightness: number) => {
-    invoke(SeelenCommand.SetMonitorBrightness, { id, brightness }).catch((error) => {
+  const writer = createControlWriter(120,
+    (id, brightness) => invoke(SeelenCommand.SetMonitorBrightness, { id, brightness }),
+    (id, error) => {
       console.error(error);
+      const actual = supported.find((monitor) => monitor.id === id)?.brightness;
+      if (actual !== null && actual !== undefined) localValues = { ...localValues, [id]: actual };
       errorMessage = L(
         `亮度调节失败（${error instanceof Error ? error.message : String(error)}）。该显示器可能不支持 DDC/CI 或硬件控制。`,
         `Brightness failed: ${error instanceof Error ? error.message : String(error)}`,
       );
-    });
-  }, 120);
+    },
+  );
+  onDestroy(() => writer.flushAndDispose());
+
+  $effect(() => {
+    const next: Record<string, number> = {};
+    for (const monitor of supported) {
+      const actual = monitor.brightness ?? 0;
+      next[monitor.id] = writer.isPending(monitor.id)
+        ? untrack(() => localValues[monitor.id] ?? actual)
+        : actual;
+    }
+    localValues = next;
+  });
 
   function onInput(id: string, raw: string) {
     const value = Math.max(0, Math.min(100, Number(raw)));
+    if (!Number.isFinite(value)) return;
     localValues = { ...localValues, [id]: value };
     errorMessage = null;
-    setBrightnessThrottled(id, value);
+    writer.set(id, value);
   }
 
   function openDisplaySettings() {

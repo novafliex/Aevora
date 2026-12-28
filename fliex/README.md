@@ -45,7 +45,11 @@ default (or pass `-out <path>`):
 .\fliex\sample.ps1 -label idle -seconds 60 -step 5
 ```
 
-GPU values come from Windows GPU performance counters and are sampled snapshots, not exact averages.
+GPU values come from Windows GPU performance counters and are sampled snapshots, not exact averages. The CSV
+retains previously observed child processes until their exact identities exit, reports departed and unmatched
+processes, and marks incomplete CPU/I/O delta intervals. Missing memory, thread, handle or GPU counters remain blank
+rather than appearing as zero. Summed working set can count shared pages in multiple processes; compare private
+bytes as well. See the [Windows acceptance checklist](../docs/windows-acceptance-2026-12-27.md).
 
 ## Optional Widget Sources
 

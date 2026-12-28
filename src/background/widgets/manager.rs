@@ -1,5 +1,5 @@
 use std::sync::{
-    LazyLock,
+    LazyLock, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 
@@ -17,7 +17,7 @@ use crate::{
         monitors::MonitorManager,
         power::{PowerEvent, PowerManager},
     },
-    utils::lock_free::SyncHashMap,
+    utils::{coalesced_worker::CoalescedWorker, lock_free::SyncHashMap},
     widgets::{
         WidgetWebviewLabel,
         loader::{WebviewCreation, WidgetDeployment},
@@ -27,9 +27,15 @@ use crate::{
 pub static WIDGET_MANAGER: LazyLock<WidgetManager> = LazyLock::new(WidgetManager::create);
 pub static GAME_MODE_ACTIVE: AtomicBool = AtomicBool::new(false);
 
+static RECONCILE_WORKER: CoalescedWorker =
+    CoalescedWorker::new("SLU - Widget reconciliation", reconcile_webviews, || {
+        log::error!("Widget reconciliation worker panicked")
+    });
+
 pub struct WidgetManager {
     /// group of widgets instances by widget resource id
     pub deployments: SyncHashMap<WidgetId, WidgetDeployment>,
+    registry_update_gate: Mutex<()>,
 }
 
 impl WidgetManager {
@@ -59,15 +65,8 @@ impl WidgetManager {
 
         Self {
             deployments: SyncHashMap::new(),
+            registry_update_gate: Mutex::new(()),
         }
-    }
-
-    pub fn is_ready(&self, label: &WidgetWebviewLabel) -> bool {
-        self.deployments
-            .get(&label.widget_id, |deploy| {
-                deploy.pods.any(|(key, pod)| key == label && pod.is_ready())
-            })
-            .unwrap_or(false)
     }
 
     pub fn set_status(&self, label: &WidgetWebviewLabel, status: WidgetStatus) {
@@ -80,7 +79,8 @@ impl WidgetManager {
 
     pub fn suspend_all(&self) {
         GAME_MODE_ACTIVE.store(true, Ordering::Release);
-        crate::native_ui::set_visibility(crate::widgets::aevora_engine::Visibility::Fullscreen).log_error();
+        crate::native_ui::set_visibility(crate::widgets::aevora_engine::Visibility::Fullscreen)
+            .log_error();
         self.deployments.for_each(|(_, deploy)| {
             deploy.pods.clear();
         });
@@ -88,75 +88,82 @@ impl WidgetManager {
 
     pub fn resume_all(&self) -> Result<()> {
         GAME_MODE_ACTIVE.store(false, Ordering::Release);
-        crate::native_ui::set_visibility(crate::widgets::aevora_engine::Visibility::Visible).log_error();
+        crate::native_ui::set_visibility(crate::widgets::aevora_engine::Visibility::Visible)
+            .log_error();
         self.reconcile()
     }
 
     pub fn reconcile(&self) -> Result<()> {
-        // remove deleted resources
-        self.deployments
-            .retain(|(key, _)| RESOURCES.widgets.contains_sync(key));
+        // Registration remains synchronous for immediate widget triggers. Make
+        // its settings read and registry changes one ordered operation.
+        {
+            let _guard = self
+                .registry_update_gate
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            self.deployments
+                .retain(|(key, _)| RESOURCES.widgets.contains_sync(key));
 
-        let mut filtered = Vec::new();
-        RESOURCES.widgets.iter_sync(|k, w| {
-            if w.loader != WidgetLoader::Legacy {
-                filtered.push((k.clone(), w.clone()));
-            }
-            true
-        });
+            let mut filtered = Vec::new();
+            RESOURCES.widgets.iter_sync(|k, w| {
+                if w.loader != WidgetLoader::Legacy {
+                    filtered.push((k.clone(), w.clone()));
+                }
+                true
+            });
 
-        let state = FULL_STATE.load();
-        for (id, widget) in filtered {
-            if crate::native_ui::should_suppress_legacy_widget(&id.to_string()) {
-                self.deployments.remove(&id);
-                continue;
-            }
-            if !state.is_widget_enabled(&id) {
-                self.deployments.remove(&id);
-                continue;
-            }
-
-            if !self.deployments.contains_key(&id) {
+            let state = FULL_STATE.load();
+            for (id, widget) in filtered {
+                if crate::native_ui::should_suppress_legacy_widget(&id.to_string())
+                    || !state.is_widget_enabled(&id)
+                {
+                    self.deployments.remove(&id);
+                    continue;
+                }
                 self.deployments
-                    .upsert(id.clone(), WidgetDeployment::new(widget));
+                    .get_or_insert(id, || WidgetDeployment::new(widget), |_| ());
             }
         }
 
-        // lazy creation of webviews to reduce startup time
-        std::thread::spawn(|| {
-            fn reconcile(deployment: &WidgetDeployment) -> Vec<WebviewCreation> {
-                deployment.reconcile();
-                if deployment.definition.lazy || GAME_MODE_ACTIVE.load(Ordering::Acquire) {
-                    return Vec::new();
-                }
-                deployment.start_all_webviews()
-            }
-
-            // More visual widgets load first
-            for priority in [
-                WidgetId::known_wall(),
-                WidgetId::known_toolbar(),
-                WidgetId::known_weg(),
-            ] {
-                let creations = WIDGET_MANAGER
-                    .deployments
-                    .get(&priority, |deployment| reconcile(deployment))
-                    .unwrap_or_default();
-                for creation in creations {
-                    creation.execute();
-                }
-            }
-
-            // All other widgets
-            let mut creations = Vec::new();
-            WIDGET_MANAGER.deployments.for_each(|(_, deployment)| {
-                creations.extend(reconcile(deployment));
-            });
-            for creation in creations {
-                creation.execute();
-            }
-        });
-
+        // Build WebView2 instances outside registry locks. Burst settings /
+        // monitor notifications share one transient worker and one pending pass.
+        RECONCILE_WORKER.request()?;
         Ok(())
+    }
+}
+
+fn reconcile_webviews() {
+    fn reconcile(deployment: &WidgetDeployment) -> Vec<WebviewCreation> {
+        deployment.reconcile();
+        if deployment.definition.lazy || GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+            return Vec::new();
+        }
+        deployment.start_all_webviews()
+    }
+
+    // More visual widgets load first, and are not scanned again below.
+    let priorities = [
+        WidgetId::known_wall(),
+        WidgetId::known_toolbar(),
+        WidgetId::known_weg(),
+    ];
+    for priority in &priorities {
+        let creations = WIDGET_MANAGER
+            .deployments
+            .get(priority, |deployment| reconcile(deployment))
+            .unwrap_or_default();
+        for creation in creations {
+            creation.execute();
+        }
+    }
+
+    let mut creations = Vec::new();
+    WIDGET_MANAGER.deployments.for_each(|(id, deployment)| {
+        if !priorities.contains(id) {
+            creations.extend(reconcile(deployment));
+        }
+    });
+    for creation in creations {
+        creation.execute();
     }
 }
