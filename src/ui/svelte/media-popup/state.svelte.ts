@@ -1,7 +1,14 @@
 import { invoke, SeelenCommand, SeelenEvent, Settings, subscribe, Widget } from "@seelen-ui/lib";
 import type { MediaDevice, MediaPlayer } from "@seelen-ui/lib/types";
+import { createContext } from "svelte";
 import { locale } from "./i18n/index.ts";
 import { lazyRune } from "libs/ui/svelte/utils/LazyRune.svelte.ts";
+
+// All players in the popup share visibility events and one clock while playing.
+export const [getPlaybackClock, setPlaybackClock] = createContext<{
+  readonly active: boolean;
+  readonly now: number;
+}>();
 
 let widget = Widget.getCurrent();
 

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { activity } from "libs/ui/music/activity.svelte";
-  const screen = activity();
   const tr=(zh:string,en:string)=>navigator.language.startsWith("zh")?zh:en;
   import { onMount, untrack } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
@@ -11,7 +9,8 @@
   import {getQqLyrics} from "libs/ui/music/local-source";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import MediaProgress from "./MediaProgress.svelte";
-  import { globalState } from "../state.svelte";
+  import { getPlaybackClock, globalState } from "../state.svelte";
+  const screen = getPlaybackClock();
   let prefs=$state(loadPrefs());
   let revision=$state(0);
   let message=$state("");
@@ -20,13 +19,23 @@
   let stamp=$state(Date.now());
   let now=$state(Date.now());
   $effect(()=>{pos=Number(selected?.timeline.position || 0)/1e6;stamp=Date.now();now=stamp});
-  $effect(()=>{if(!screen.active||!selected?.playing)return;const timer=setInterval(()=>{if(!document.hidden)now=Date.now()},250);return ()=>clearInterval(timer)});
   const current=$derived(Math.min(Number(selected?.timeline.end||0)/1e6,pos+(selected?.playing?now-stamp:0)));
-  const lines=$derived.by(()=>{revision;return loadLyrics(selected)});
   const requestKey=$derived(selected?trackKey(selected):"");
+  // Timeline updates replace the session object without changing the stored lines.
+  const lines = $derived.by(() => {
+    revision;
+    return requestKey ? untrack(() => loadLyrics(selected)) : [];
+  });
+  const followLines = $derived(screen.active && selected?.playing && lines.length > 0);
+  $effect(() => {
+    if (!followLines) return;
+    now = Date.now();
+    const timer = setInterval(() => { now = Date.now(); }, 250);
+    return () => clearInterval(timer);
+  });
   $effect(()=>{
     const key=requestKey,player=untrack(()=>selected);
-    if(!key||!player||loadLyrics(player).length)return;
+    if(!key||!player||lines.length)return;
     let canceled=false;
     let timer:ReturnType<typeof setTimeout>|undefined;
     async function request(retry:boolean){

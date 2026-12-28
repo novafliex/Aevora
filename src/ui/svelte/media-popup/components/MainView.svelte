@@ -1,10 +1,26 @@
 <script lang="ts">
-  import { globalState } from "../state.svelte";
+  import { activity } from "libs/ui/music/activity.svelte";
+  import { globalState, setPlaybackClock } from "../state.svelte";
   import { t } from "../i18n";
   import VolumeControl from "./VolumeControl.svelte";
   import MediaDevice from "./MediaDevice.svelte";
   import MediaPlayer from "./MediaPlayer.svelte";
   import MusicDetail from "./MusicDetail.svelte";
+
+  const screen = activity();
+  let now = $state(Date.now());
+  setPlaybackClock({
+    get active() { return screen.active; },
+    get now() { return now; },
+  });
+
+  const ticking = $derived(screen.active && globalState.sessions.some(session => session.playing));
+  $effect(() => {
+    if (!ticking) return;
+    now = Date.now();
+    const timer = setInterval(() => { now = Date.now(); }, 500);
+    return () => clearInterval(timer);
+  });
 
   function setViewDeviceId(id: string) {
     globalState.selectedDeviceId = id;

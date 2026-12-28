@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { activity } from "libs/ui/music/activity.svelte";
-  const screen = activity();
-
+  import { getPlaybackClock } from "../state.svelte";
   import type { MediaPlayer } from "@seelen-ui/lib/types";
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { nanosecondsToPlayingTime } from "libs/ui/utils";
@@ -12,6 +10,7 @@
   }
 
   let { session }: Props = $props();
+  const clock = getPlaybackClock();
 
   const NS_PER_SECOND = 1_000_000_000;
   const NS_PER_MS = 1_000_000;
@@ -24,26 +23,15 @@
   // elapsed wall-clock time since the last snapshot instead of freezing the display.
   let basePosition = $state(0);
   let baseTimestamp = $state(Date.now());
-  let now = $state(Date.now());
 
-  // reset state
   $effect(() => {
     basePosition = session.timeline.position;
-    const timestamp = Date.now();
-    baseTimestamp = timestamp;
-    now = timestamp;
+    baseTimestamp = Date.now();
   });
 
-  $effect(() => {
-    if (!screen.active || !session.playing) return;
-    const interval = setInterval(() => {
-      now = Date.now();
-    }, 500);
-    return () => clearInterval(interval);
-  });
-
+  // A new snapshot can arrive between ticks. Never interpolate backwards.
   const livePosition = $derived(
-    session.playing ? basePosition + (now - baseTimestamp) * NS_PER_MS : basePosition,
+    session.playing ? basePosition + Math.max(0, clock.now - baseTimestamp) * NS_PER_MS : basePosition,
   );
 
   const position = $derived(
