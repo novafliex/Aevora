@@ -9,7 +9,7 @@ import { LuExternalLink, LuRefreshCw, LuRotateCcw, LuShield, LuUndo2 } from "rea
 
 import { EnvConfig } from "../shared/config/infra.ts";
 import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
-import { needRestart, saveSettingsUntilClean, settings } from "../../state/mod.ts";
+import { manageSettings, needRestart, saveSettingsUntilClean, settings } from "../../state/mod.ts";
 import { autostart } from "../../state/system.ts";
 import { onboardingOpen, openWindowsSettings } from "../../state/appearance.ts";
 import { startup } from "../shared/tauri/infra.ts";
@@ -51,8 +51,27 @@ export function System() {
     patchPerformanceMode(patch);
   }
 
+  async function manage(action: "backup" | "folder" | "reset" | "reload") {
+    try {
+      if (action === "reload") {
+        if (await saveSettingsUntilClean()) window.location.reload();
+        return;
+      }
+      const result = await manageSettings(action);
+      if (action === "folder") {
+        await invoke(SeelenCommand.OpenFile, { path: result });
+        return;
+      }
+      message.success((action === "backup" ? label("备份已保存至 ", "Backup saved to ")
+        : label("已恢复默认值，原配置备份于 ", "Defaults restored. Backup saved to ")) + result);
+    } catch (error) {
+      message.error(String(error));
+    }
+  }
+
   async function exportConfig() {
     try {
+      if (!(await saveSettingsUntilClean())) return;
       const saved = (await call("aevora_settings_export")) === true;
       if (saved) message.success(label("配置已导出", "Settings exported"));
     } catch (error) {
@@ -88,6 +107,9 @@ export function System() {
 
   return (
     <>
+      <div className="systemIdentity">
+        <strong>Aevora</strong><span>v{EnvConfig.version}</span>
+      </div>
       <SettingsGroup>
         <SettingsSubGroup label={label("启动与语言", "Startup & language")}>
           <SettingsOption
@@ -150,8 +172,9 @@ export function System() {
       </SettingsGroup>
 
       <SettingsGroup>
-        <SettingsSubGroup label={label("性能模式", "Performance mode")}>
+        <SettingsSubGroup label={label("Aevora 性能模式", "Aevora performance mode")}>
           <SettingsOption
+            description={label("仅调整 Aevora 的资源使用。", "Only affects Aevora resource use.")}
             label={t("general.performance_mode.plugged")}
             action={
               <Select
@@ -195,8 +218,8 @@ export function System() {
           <SettingsOption
             label={label("导出配置", "Export settings")}
             description={label(
-              "将当前 settings.json 保存到指定文件。",
-              "Save the current settings.json to a file.",
+              "导出设置、应用规则和快捷键。壁纸文件、外观和桌面布局单独保存。",
+              "Settings, app rules and shortcuts only. Appearance, wallpaper files and desktop layout are separate.",
             )}
             action={
               <Button size="small" onClick={() => void exportConfig()}>
@@ -207,8 +230,8 @@ export function System() {
           <SettingsOption
             label={label("导入配置", "Import settings")}
             description={label(
-              "从 JSON 文件加载 Aevora 配置并自动保存；导入前会保留当前配置。",
-              "Load an Aevora JSON settings file and save it automatically. Current settings are kept until the import succeeds.",
+              "确认后校验 JSON 文件，备份当前设置并检查写入结果。",
+              "Validate the selected file, save a backup and check the applied settings.",
             )}
             action={
               <Button
@@ -217,6 +240,34 @@ export function System() {
               >
                 {label("导入", "Import")}
               </Button>
+            }
+          />
+          <SettingsOption
+            label={label("本机备份", "Local backups")}
+            description={label("每次备份单独保存，恢复前会再保留一份当前设置。", "Each snapshot is a new file. Restoring also creates a backup.")}
+            action={
+              <div className={cs.links}>
+                <Button onClick={() => void manage("backup")}>{label("立即备份", "Back up")}</Button>
+                <Button onClick={() => void LoadCustomConfigFile(true).catch((error) => message.error(String(error)))}>
+                  {label("选择备份恢复", "Restore backup")}
+                </Button>
+              </div>
+            }
+          />
+          <SettingsOption label={label("配置目录", "Settings directory")} action={
+            <div className={cs.links}>
+              <Button onClick={() => void manage("folder")}>{label("打开目录", "Open folder")}</Button>
+              <Button onClick={() => void manage("reload")}>{label("重载设置窗口", "Reload settings window")}</Button>
+            </div>
+          } />
+          <SettingsOption
+            label={label("恢复默认设置", "Reset settings")}
+            description={label("重置设置、应用规则和快捷键。操作前自动备份。", "Reset settings, app rules and shortcuts after creating a backup.")}
+            action={
+              <Popconfirm title={label("确认恢复默认设置？", "Restore defaults?")}
+                onConfirm={() => manage("reset")} okButtonProps={{ danger: true }}>
+                <Button danger>{label("恢复默认", "Reset")}</Button>
+              </Popconfirm>
             }
           />
         </SettingsSubGroup>
@@ -243,6 +294,9 @@ export function System() {
             }
           />
           <div className={cs.actionRow}>
+            <button type="button" className={cs.link} onClick={() => void openWindowsSettings("powersleep")}>
+              {label("Windows 电源与电池", "Windows power & battery")}
+            </button>
             <Button size="small" icon={<LuRefreshCw size={14} />} onClick={() => void setDesktopMode(true)}>
               {label("切换到 Aevora 桌面", "Use Aevora desktop")}
             </Button>
@@ -255,11 +309,11 @@ export function System() {
       </SettingsGroup>
 
       <details className={cs.advanced}>
-        <summary>{label("高级设置", "Advanced settings")}</summary>
+        <summary>{label("高级与实验功能", "Advanced & experimental features")}</summary>
         <SettingsGroup>
           <SettingsSubGroup label={label("渲染与后台", "Rendering & background")}>
             <SettingsOption
-              label={label("共享 WebView 渲染进程", "Shared WebView renderer")}
+              label={label("共享 WebView 渲染进程（实验性）", "Shared WebView renderer (experimental)")}
               description={label(
                 "合并桌面组件渲染进程以降低内存；某个组件崩溃时会影响其他组件。修改后需重启。",
                 "Merge desktop component renderers to reduce memory; a component crash then affects other components. Restart required.",
@@ -342,11 +396,6 @@ export function System() {
 
       <SettingsGroup>
         <SettingsSubGroup label={label("关于 Aevora", "About Aevora")}>
-          <SettingsOption
-            label={label("版本", "Version")}
-            description="Aevora · Personal Desktop · AGPL-3.0-or-later"
-            action={<span>v{EnvConfig.version}</span>}
-          />
           <SettingsOption
             label={label("项目与许可", "Project & license")}
             description={

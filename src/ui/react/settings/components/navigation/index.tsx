@@ -1,3 +1,4 @@
+import { hasChanges, saveFailed, saveSettingsUntilClean, writingSettings } from "../../state/mod.ts";
 import { Link, useLocation } from "react-router";
 import {
   LuDock,
@@ -7,7 +8,6 @@ import {
   LuPalette,
   LuSettings,
 } from "react-icons/lu";
-import { EnvConfig } from "../../modules/shared/config/infra.ts";
 import { useTranslation } from "react-i18next";
 
 export const pages = [
@@ -61,7 +61,7 @@ export function Navigation() {
           <circle cx="30" cy="35" r="3.7" fill="currentColor" />
         </svg>
         <span>
-          Aevora<small>Personal Desktop</small>
+          Aevora<small>{zh ? "桌面设置" : "Desktop settings"}</small>
         </span>
       </div>
       <nav aria-label={zh ? "设置导航" : "Settings navigation"}>
@@ -69,7 +69,8 @@ export function Navigation() {
           <Link
             key={path}
             to={path}
-            title={zh ? desc : en}
+            aria-label={zh ? cn : en}
+            title={zh ? cn + " · " + desc : en}
             aria-current={isActive(path, location.pathname) ? "page" : undefined}
           >
             <Glyph size={18} strokeWidth={1.7} />
@@ -78,10 +79,18 @@ export function Navigation() {
         ))}
       </nav>
       <footer>
-        <span>
-          Aevora v{EnvConfig.version}
-          <small>Built for Focus</small>
-        </span>
+        {saveFailed.value
+          ? (
+            <button type="button" className="saveState" data-state="error"
+              onClick={() => void saveSettingsUntilClean()}>
+              {zh ? "保存异常 · 重新核对" : "Save failed · Check again"}
+            </button>
+          ) : (
+            <span role="status" className="saveState" data-state={writingSettings.value || hasChanges.value ? "pending" : "clean"}>
+              {writingSettings.value ? (zh ? "正在保存" : "Saving")
+                : hasChanges.value ? (zh ? "等待保存" : "Pending") : (zh ? "设置已同步" : "Settings synced")}
+            </span>
+          )}
       </footer>
     </aside>
   );

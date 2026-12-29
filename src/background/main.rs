@@ -4,6 +4,7 @@
 
 mod aevora_appearance;
 mod aevora_config;
+mod desktop_template;
 mod aevora_desktop;
 mod aevora_quick_settings;
 mod aevora_system;
@@ -178,6 +179,7 @@ async fn setup(app_handle: &tauri::AppHandle<tauri::Wry>, open_settings: bool) -
 
     SeelenUI::pre_start().await?;
     SeelenUI::start().await?;
+    desktop_template::enter().log_error();
     if open_settings {
         widgets::show_settings().log_error();
     }

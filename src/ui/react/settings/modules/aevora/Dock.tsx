@@ -7,32 +7,25 @@ import {
   WegMiddleClickAction,
   WegPinnedItemsVisibility,
   WegTemporalItemsVisibility,
-  type WidgetId,
 } from "@seelen-ui/lib/types";
 import { Button, InputNumber, Popconfirm, Select, Slider, Switch, message } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  LuAppWindow,
-  LuFolder,
-  LuGlobe,
-  LuMusic,
-  LuSettings,
-  LuTerminal,
-} from "react-icons/lu";
+import { DockPreview } from "./DockPreview.tsx";
 
 import { $is_touch_primary } from "libs/ui/react/utils/signals";
 import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
-import { settings } from "../../state/mod.ts";
+import { DEFAULT_SETTINGS, settings } from "../../state/mod.ts";
 import {
   appearance,
   patchAppearance,
+  applyLocalAppearance,
   resetComponentAppearance,
   type ComponentAppearance,
   type MaterialMode,
 } from "../../state/appearance.ts";
 import { importFromWindowsTaskbar, patchWegConfig } from "../resources/Widget/seelenweg/application.ts";
-import { resetWidgetConfig } from "../resources/Widget/application.ts";
+
 import {
   DockAnimationControl,
   DockHoverScaleControl,
@@ -41,58 +34,6 @@ import {
   DockWidthControl,
 } from "../resources/Widget/seelenweg/Capacity.tsx";
 import cs from "./aevora.module.css";
-
-const ICONS = [LuFolder, LuGlobe, LuTerminal, LuMusic, LuSettings, LuAppWindow];
-
-function DockPreview({
-  side,
-  vertical = false,
-  media = false,
-  size: previewSize,
-  gap: previewGap,
-}: {
-  side: string;
-  vertical?: boolean;
-  media?: boolean;
-  size?: number;
-  gap?: number;
-}) {
-  const { i18n } = useTranslation();
-  const zh = i18n.language.startsWith("zh");
-  const size = Math.max(18, Math.min(38, Math.round((previewSize ?? 48) * 0.62)));
-  const gap = Math.max(4, Math.min(16, previewGap ?? 8));
-  return (
-    <div className={cs.dockPreviewScene} data-side={side.toLowerCase()}>
-      <div className={cs.dockPreviewApps} style={{ flexDirection: vertical ? "column" : "row", gap }}>
-        {ICONS.slice(0, vertical ? 4 : 6).map((Glyph, index) => (
-          <span
-            key={index}
-            className={cs.dockPreviewIcon}
-            data-running={index < 4 ? "true" : undefined}
-            style={{ width: size + 10, height: size + 10 }}
-          >
-            <Glyph size={size} strokeWidth={1.55} />
-          </span>
-        ))}
-      </div>
-      {media && (
-        <div className={cs.dockPreviewMedia} aria-hidden="true">
-          <span className={cs.mediaCover} />
-          <div>
-            <b />
-            <i />
-          </div>
-          <div className={cs.mediaControls}>
-            <span />
-            <span />
-            <span />
-          </div>
-        </div>
-      )}
-      <span className={cs.dockPreviewHint}>{zh ? "桌面预览" : "Desktop preview"}</span>
-    </div>
-  );
-}
 
 function MaterialSelect({
   value,
@@ -123,7 +64,7 @@ function MaterialSelect({
 
 function AppearanceControls({
   target,
-  value,
+  value: saved,
   title,
 }: {
   target: "dock" | "media";
@@ -133,7 +74,22 @@ function AppearanceControls({
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
+  const [draft, setDraft] = useState<Partial<ComponentAppearance>>({});
+  useEffect(() => () => applyLocalAppearance(appearance.peek()), []);
   const update = (patch: Partial<ComponentAppearance>) => void patchAppearance({ [target]: patch });
+  function slider(field: "opacity" | "blur" | "radius" | "width") {
+    return {
+      onChange: (next: number) => {
+        setDraft({ [field]: next });
+        applyLocalAppearance({ ...appearance.value, [target]: { ...value, [field]: next } });
+      },
+      onChangeComplete: (next: number) => {
+        setDraft({});
+        update({ [field]: next });
+      },
+    };
+  }
+  const value = { ...saved, ...draft };
   const controlsDisabled = value.inherit;
 
   return (
@@ -167,7 +123,7 @@ function AppearanceControls({
               step={2}
               disabled={controlsDisabled}
               value={controlsDisabled ? appearance.value.glassOpacity : value.opacity}
-              onChange={(next) => update({ opacity: Number(next) })}
+              {...slider("opacity")}
               tooltip={{ formatter: (v) => `${v}%` }}
             />
             <span className="sliderValue">
@@ -187,7 +143,7 @@ function AppearanceControls({
               step={1}
               disabled={(value.inherit ? appearance.value.glassMaterial : value.material) === "none"}
               value={value.blur}
-              onChange={(next) => update({ blur: Number(next) })}
+              {...slider("blur")}
               tooltip={{ formatter: (v) => `${v}px` }}
             />
             <span className="sliderValue">{value.blur}px</span>
@@ -204,7 +160,7 @@ function AppearanceControls({
               max={32}
               step={1}
               value={value.radius}
-              onChange={(next) => update({ radius: Number(next) })}
+              {...slider("radius")}
               tooltip={{ formatter: (v) => `${v}px` }}
             />
             <span className="sliderValue">{value.radius}px</span>
@@ -222,7 +178,7 @@ function AppearanceControls({
                 max={426}
                 step={6}
                 value={value.width}
-                onChange={(next) => update({ width: Number(next) })}
+                {...slider("width")}
                 tooltip={{ formatter: (v) => `${v}px` }}
               />
               <span className="sliderValue">{value.width}px</span>
@@ -256,6 +212,14 @@ export function Dock() {
   const label = (cn: string, en: string) => (zh ? cn : en);
   const current = useComputed(() => settings.value);
   const weg = current.value.byWidget["@seelen/weg"];
+  const defaults = DEFAULT_SETTINGS.byWidget["@seelen/weg"];
+  const layoutDefaults = {
+    position: defaults.position,
+    size: defaults.size,
+    spaceBetweenItems: defaults.spaceBetweenItems,
+  };
+  const layoutChanged = weg.position !== defaults.position || weg.size !== defaults.size ||
+    weg.spaceBetweenItems !== defaults.spaceBetweenItems;
   const dockAppearance = appearance.value.dock;
   const mediaAppearance = appearance.value.media;
   const isTouchPrimary = $is_touch_primary.value;
@@ -281,16 +245,11 @@ export function Dock() {
 
   return (
     <>
-      <section className="panel dockOverview">
+      <div className="dockWorkbench">
+      <section className="panel dockOverview" id="dock-layout">
         <div className={cs.dockTop}>
           <div>
-            <h2>{label("Dock 预览", "Dock preview")}</h2>
-            <p>
-              {label(
-                "应用 Dock 与媒体胶囊使用独立胶囊外观；下方预览会随当前设置实时变化。",
-                "Apps and the media capsule use separate capsule surfaces; this preview follows the current settings live.",
-              )}
-            </p>
+            <h2>{label("实时预览", "Live preview")}</h2>
             <label className={cs.dockEnable}>
               <Switch
                 size="small"
@@ -300,19 +259,18 @@ export function Dock() {
               {label("启用 Dock", "Enable Dock")}
             </label>
           </div>
-          <Popconfirm
-            title={label("恢复 Dock 默认配置？", "Reset Dock configuration?")}
-            onConfirm={() => resetWidgetConfig("@seelen/weg" as WidgetId)}
-          >
-            <Button size="small">{label("恢复默认配置", "Reset configuration")}</Button>
-          </Popconfirm>
+          {layoutChanged && (
+            <Popconfirm title={label("重置位置、图标大小与间距？", "Reset position, size and spacing?")}
+              onConfirm={() => patchWegConfig(layoutDefaults)}>
+              <Button size="small">{label("恢复布局默认值", "Reset layout")}</Button>
+            </Popconfirm>
+          )}
         </div>
-        <DockPreview side={weg.position} vertical={vertical} media size={size} gap={gap} />
+        <DockPreview side={weg.position} vertical={vertical} enabled={weg.enabled} size={size} gap={gap} />
       </section>
 
-      <div className="pair">
         <SettingsGroup>
-          <SettingsSubGroup label={label("布局与交互", "Layout & interaction")}>
+          <SettingsSubGroup label={label("布局与尺寸", "Layout & size")}>
             <SettingsOption
               label={label("屏幕位置", "Screen position")}
               action={
@@ -347,7 +305,21 @@ export function Dock() {
                     }}
                     tooltip={{ formatter: (v) => `${v}px` }}
                   />
-                  <span className="sliderValue">{size}px</span>
+                  <InputNumber
+                    size="small"
+                    min={28}
+                    max={80}
+                    step={1}
+                    precision={0}
+                    value={size}
+                    aria-label={label("图标大小（像素）", "Size (px)")}
+                    onChange={(value) => {
+                      if (value == null || value === weg.size) return;
+                      setSizePreview(null);
+                      patchWegConfig({ size: value });
+                    }}
+                  />
+                  <span className="sliderUnit">px</span>
                 </div>
               }
             />
@@ -368,11 +340,27 @@ export function Dock() {
                     }}
                     tooltip={{ formatter: (v) => `${v}px` }}
                   />
-                  <span className="sliderValue">{gap}px</span>
+                  <InputNumber
+                    size="small"
+                    min={0}
+                    max={24}
+                    step={1}
+                    precision={0}
+                    value={gap}
+                    aria-label={label("图标间距（像素）", "Gap (px)")}
+                    onChange={(value) => {
+                      if (value == null || value === weg.spaceBetweenItems) return;
+                      setGapPreview(null);
+                      patchWegConfig({ spaceBetweenItems: value });
+                    }}
+                  />
+                  <span className="sliderUnit">px</span>
                 </div>
               }
             />
             <DockWidthControl />
+          </SettingsSubGroup>
+          <SettingsSubGroup label={label("窗口与应用", "Windows & apps")}>
             <SettingsOption
               label={label("自动隐藏", "Auto hide")}
               action={
@@ -401,27 +389,25 @@ export function Dock() {
           </SettingsSubGroup>
         </SettingsGroup>
 
+      </div>
+      <div className="dockMaterials" id="dock-materials">
         <SettingsGroup>
           <AppearanceControls
             target="dock"
             value={dockAppearance}
-            title={label("Dock 独立外观", "Dock appearance")}
+            title={label("应用 Dock 外观", "App Dock appearance")}
           />
         </SettingsGroup>
-      </div>
-
-      <details className={cs.advanced}>
-        <summary>{label("媒体胶囊外观", "Media capsule appearance")}</summary>
         <SettingsGroup>
-          <AppearanceControls
+          <div id="dock-media"><AppearanceControls
             target="media"
             value={mediaAppearance}
             title={label("媒体胶囊", "Media capsule")}
-          />
+          /></div>
         </SettingsGroup>
-      </details>
+      </div>
 
-      <details className={cs.advanced}>
+      <details className={cs.advanced} id="dock-advanced">
         <summary>{label("高级设置", "Advanced settings")}</summary>
         <div className="pair">
           <SettingsGroup>

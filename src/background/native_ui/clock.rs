@@ -32,6 +32,7 @@ pub struct ClockSettings {
     pub time_color: [f32; 4],
     pub date_color: [f32; 4],
     pub accent_color: [f32; 4],
+    pub background_color: [f32; 4],
 }
 
 impl Default for ClockSettings {
@@ -50,6 +51,7 @@ impl Default for ClockSettings {
             date_size: 20.0,
             time_color: [0.98, 0.973, 0.961, 1.0], // #faf8f5 (Classic body color)
             date_color: [0.98, 0.973, 0.961, 1.0],
+            background_color: [0.,0.,0.,1.],
             accent_color: [0.929, 0.149, 0.22, 1.0], // #ed2638 (Classic date border)
         }
     }
@@ -119,6 +121,9 @@ impl ClockSettings {
         }
         if let Some(v) = map.get("dateColor").and_then(Value::as_str) {
             out.date_color = super::graphics::parse_hex_color(v).unwrap_or(out.date_color);
+        }
+        if let Some(v) = map.get("backgroundColor").and_then(Value::as_str) {
+            out.background_color = super::graphics::parse_hex_color(v).unwrap_or(out.background_color);
         }
         if let Some(v) = map.get("accentColor").and_then(Value::as_str) {
             out.accent_color = super::graphics::parse_hex_color(v).unwrap_or(out.accent_color);

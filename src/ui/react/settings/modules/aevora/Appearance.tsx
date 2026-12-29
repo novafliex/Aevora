@@ -1,4 +1,5 @@
 import { ColorPicker, Select } from "antd";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, NavLink } from "react-router";
 
@@ -22,56 +23,16 @@ const ACCENTS = [
   { value: "#9b7bd4", zh: "雾紫", en: "Violet" },
 ];
 
-function AppearancePreview() {
-  const { i18n } = useTranslation();
-  const zh = i18n.language.startsWith("zh");
-  return (
-    <section className="panel appearancePreview" aria-label={zh ? "外观预览" : "Appearance preview"}>
-      <div className="themePreview">
-        <div className="themePreviewWallpaper" />
-        <div className="themePreviewTop">
-          <span />
-          <span>{zh ? "周一 28 日" : "Mon 28"}</span>
-          <span className="themePreviewDots" />
-        </div>
-        <div className="themePreviewClock">
-          <strong>09:41</strong>
-          <small>{zh ? "周一，12月28日" : "Monday, 28 December"}</small>
-          <i />
-        </div>
-        <div className="themePreviewWindow">
-          <b />
-          <span />
-          <span />
-          <span />
-        </div>
-        <div className="themePreviewDock">
-          <span />
-          <span />
-          <span />
-          <span />
-          <b />
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export function AppearancePage() {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
   const current = appearance.value;
+  const [scene, setScene] = useState("neutral");
 
   return (
     <>
-      <div className="pair appearanceTop">
-        <AppearancePreview />
-        <Modes />
-      </div>
-      <GlassSection />
-      <PanelSection />
-
+      <Modes />
       <SettingsGroup>
         <SettingsSubGroup label={label("强调色", "Accent color")}>
           <SettingsOption
@@ -114,6 +75,34 @@ export function AppearancePage() {
         </SettingsSubGroup>
       </SettingsGroup>
 
+      <section className="surfaceStudy">
+        <div className="sampleStage" data-scene={scene}>
+          <div className="desktopSurface" data-material={current.glassMaterial}>
+            <div className="surfaceLine">
+              <span>{label("快捷控制", "Quick controls")}</span>
+              <span aria-hidden="true" className="surfaceDot" />
+            </div>
+            <div>
+              <span>{label("动效", "Motion")}</span>
+              <button type="button" role="switch" className="sampleToggle"
+                aria-label={label("界面动效", "Interface motion")} aria-checked={current.animation !== "off"}
+                onClick={() => void patchAppearance({ animation: current.animation === "off" ? "full" : "off" })} />
+            </div>
+          </div>
+        </div>
+        <div className="sampleBackdrop">
+          <span>{label("预览底色", "Preview background")}</span>
+          {(["dark", "neutral", "light"] as const).map((mode) => (
+            <button key={mode} type="button" aria-pressed={scene === mode}
+              onClick={() => setScene(mode)}>
+              {mode === "dark" ? label("深灰", "Dark") : mode === "light" ? label("浅灰", "Light") : label("中性", "Neutral")}
+            </button>
+          ))}
+        </div>
+      </section>
+      <GlassSection />
+      <PanelSection />
+
       <SettingsGroup>
         <SettingsSubGroup label={label("默认材质与动效", "Default material & motion")}>
           <SettingsOption
@@ -123,16 +112,16 @@ export function AppearancePage() {
               "Glass follows the theme and opacity; solid does not show the wallpaper; none keeps only text and icons.",
             )}
             action={
-              <Select
-                style={{ width: 150 }}
-                value={current.glassMaterial}
-                options={[
-                  { value: "glass", label: label("玻璃", "Glass") },
-                  { value: "solid", label: label("纯色", "Solid") },
-                  { value: "none", label: label("无背景", "None") },
-                ]}
-                onChange={(glassMaterial) => void patchAppearance({ glassMaterial })}
-              />
+              <div className="materialSamples" role="group" aria-label={label("默认材质", "Default material")}>
+                {(["glass", "solid", "none"] as const).map((glassMaterial) => (
+                  <button key={glassMaterial} type="button" aria-pressed={current.glassMaterial === glassMaterial}
+                    onClick={() => void patchAppearance({ glassMaterial })}>
+                    <span data-material={glassMaterial} aria-hidden="true" />
+                    {glassMaterial === "glass" ? label("玻璃", "Glass") :
+                      glassMaterial === "solid" ? label("纯色", "Solid") : label("无背景", "None")}
+                  </button>
+                ))}
+              </div>
             }
           />
           <SettingsOption

@@ -1,6 +1,6 @@
 import { useComputed } from "@preact/signals";
 import { Button, Modal, Select, Switch } from "antd";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
 import { LuExternalLink, LuMousePointerClick, LuShieldCheck, LuSquareDashedMousePointer } from "react-icons/lu";
@@ -20,6 +20,7 @@ export function Interaction() {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
+  const [controlsOpen, setControlsOpen] = useState(false);
   const current = useComputed(() => settings.value);
   const wm = getWmConfig();
   const weg = getWegConfig();
@@ -28,6 +29,10 @@ export function Interaction() {
 
   useEffect(() => {
     const locate = () => {
+      if (window.location.hash.endsWith("#shortcuts")) {
+        document.getElementById("shortcuts")?.scrollIntoView({ block: "start" });
+        return;
+      }
       const raw = window.location.hash;
       let anchor = "";
       try {
@@ -42,7 +47,8 @@ export function Interaction() {
       } catch {
         // ignore
       }
-      document.getElementById("quick-controls")?.scrollIntoView({ block: "start" });
+      setControlsOpen(true);
+      document.getElementById("quick-preferences")?.scrollIntoView({ block: "start" });
     };
     locate();
     window.addEventListener("hashchange", locate);
@@ -69,9 +75,17 @@ export function Interaction() {
 
   return (
     <>
+      <div role="navigation" className="behaviorIndex" aria-label={label("跳到交互分组", "Jump to interaction settings")}>
+        <NavLink to="#windows">{label("窗口", "Windows")}</NavLink>
+        <NavLink to="#mouse">{label("鼠标", "Mouse")}</NavLink>
+        <NavLink to="#shortcuts">{label("快捷键", "Shortcuts")}</NavLink>
+        <NavLink to="#quick-controls" onClick={() => setControlsOpen(true)}>
+          {label("快捷控制", "Quick controls")}
+        </NavLink>
+      </div>
       <SettingsGroup>
         <SettingsSubGroup label={label("窗口行为", "Window behavior")}>
-          <div className={cs.windowMode} data-active={!wm.enabled}>
+          <div id="windows" className={cs.windowMode} data-active={!wm.enabled}>
             <span className={cs.windowModeIcon}>
               <LuShieldCheck size={20} />
             </span>
@@ -80,11 +94,11 @@ export function Interaction() {
               <p>
                 {wm.enabled
                   ? label(
-                    "普通窗口按 Aevora 布局插件排列；可关闭下方开关恢复 Windows 原生拖动、贴靠与最大化行为。",
+                    "窗口按所选布局自动排列。关闭高级窗口管理即可恢复 Windows 默认行为。",
                     "Regular windows follow Aevora layout plugins. Turn the switch below off to restore native Windows dragging, snapping and maximizing.",
                   )
                   : label(
-                    "Aevora 默认不接管普通窗口，不强制平铺、不改变其他应用窗口大小，也不拦截原生拖拽、贴靠、最大化和跨屏移动。",
+                    "由 Windows 处理拖动、边缘贴靠、最大化和跨屏移动。",
                     "Aevora does not take over regular windows by default: no forced tiling, no resizing of other apps and no interception of native dragging, snapping, maximizing or cross-monitor movement.",
                   )}
               </p>
@@ -92,17 +106,17 @@ export function Interaction() {
             <span className={cs.modeTag}>{wm.enabled ? label("高级", "Advanced") : label("默认", "Default")}</span>
           </div>
           <SettingsOption
-            label={label("启用高级窗口管理（可选）", "Enable advanced window management (optional)")}
+            label={label("自动平铺窗口", "Tile windows automatically")}
             description={label(
-              "仅当你主动需要平铺布局时启用；默认关闭。普通拖动和靠近屏幕边缘触发的 Windows 原生贴靠不会被 Aevora 修改。",
+              "使用布局插件自动平铺窗口，保留 Windows 原生拖动和贴靠。",
               "Enable only when you intentionally want tiled layouts; off by default. Native Windows dragging and edge snapping are never modified by Aevora.",
             )}
-            action={<Switch size="small" checked={wm.enabled} onChange={toggleWm} />}
+            action={<Switch aria-label={label("高级窗口管理", "Advanced window management")} size="small" checked={wm.enabled} onChange={toggleWm} />}
           />
           <SettingsOption
             label={label("Windows 多任务处理设置", "Windows multitasking settings")}
             description={label(
-              "如不喜欢 Windows 自带的拖拽贴靠，可在系统设置中关闭；Aevora 不会替你修改系统贴靠开关。",
+              "在 Windows 中调整贴靠布局和多任务切换。",
               "If you dislike Windows' own drag snapping, turn it off in Windows Settings. Aevora never changes that system switch for you.",
             )}
             action={
@@ -124,11 +138,15 @@ export function Interaction() {
         </SettingsSubGroup>
       </SettingsGroup>
 
-      <QuickControlsSection />
+      <details id="quick-preferences" className={cs.advanced} open={controlsOpen}
+        onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
+        <summary>{label("快捷控制与状态栏", "Quick controls & status bar")}</summary>
+        {controlsOpen && <QuickControlsSection />}
+      </details>
 
       <SettingsGroup>
         <SettingsSubGroup label={label("鼠标操作", "Mouse")}>
-          <DockHoverScaleControl />
+          <div id="mouse"><DockHoverScaleControl /></div>
           <SettingsOption
             label={label("Dock 图标中键操作", "Dock middle-click action")}
             action={
@@ -148,7 +166,7 @@ export function Interaction() {
             label={label("桌面空白处右键", "Right-click empty desktop")}
             description={label(
               "桌面空白处、文件和快捷方式由 Windows 处理。编辑桌面、添加组件和设置可从 Aevora 托盘菜单打开。",
-              "Windows handles desktop, file and shortcut menus. Use the Aevora tray menu to edit the desktop, add components or open settings.",
+              "Windows handles the desktop context menu. Use the tray to edit Aevora or add components.",
             )}
             action={<LuMousePointerClick size={18} />}
           />
@@ -161,7 +179,7 @@ export function Interaction() {
             <LuSquareDashedMousePointer size={18} />
             <p>
               {label(
-                "快捷键仅在使用 Aevora 桌面时注册；切回 Windows 原生桌面后会释放全部 Aevora 全局快捷键，避免拦截系统原生快捷键。下方同一按键被多个动作占用时会标红提示。",
+                "快捷键仅在使用 Aevora 桌面时注册；切回 Windows 原生桌面后会释放全部 Aevora 全局快捷键，避免拦截系统原生快捷键。重复分配的组合键会标红。",
                 "Shortcuts are registered only while the Aevora desktop is active. Returning to the native Windows desktop releases all Aevora global shortcuts so native shortcuts keep working. Conflicts are highlighted below.",
               )}
             </p>
@@ -169,7 +187,9 @@ export function Interaction() {
         </SettingsSubGroup>
       </SettingsGroup>
 
-      <Shortcuts />
+      <div className={cs.keyBindings}>
+        <div id="shortcuts"><Shortcuts /></div>
+      </div>
 
       <SettingsGroup>
         <SettingsSubGroup label={label("高级交互", "Advanced interaction")}>

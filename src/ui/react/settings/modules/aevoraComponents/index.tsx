@@ -199,6 +199,10 @@ function ClockRow({ item, disabled, ready, tr, apply }: {
             value={color(settings.dateColor, "#faf8f5")}
             onChangeComplete={(value) => set({ dateColor: value.toHexString() })}
           />
+          <Select style={{width:130}} disabled={disabled}
+            value={String(settings.backgroundColor ?? "#000000")}
+            options={[[tr("透明","Transparent"),"#000000"],[tr("石墨黑","Graphite"),"#191a20"],[tr("深蓝","Midnight"),"#151c2c"]].map(([label,value]) => ({label,value}))}
+            onChange={(backgroundColor:string) => set({backgroundColor})} />
           <ColorPicker
             size="small"
             disabled={disabled}

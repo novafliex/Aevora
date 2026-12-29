@@ -77,6 +77,7 @@ impl SeelenUI {
     pub async fn pre_start() -> Result<()> {
         crate::utils::asset_scope::restrict_private_assets()?;
         Migrations::run_all()?;
+        crate::desktop_template::prepare()?;
 
         let webview_check = tokio::task::spawn(async {
             crate::measure!(

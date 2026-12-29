@@ -1,8 +1,8 @@
 import { invoke } from "@seelen-ui/lib";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Popconfirm, Switch, message } from "antd";
-import { useState } from "react";
-import { NavLink, useLocation } from "react-router";
+import { useEffect, useState } from "react";
+import { NavLink } from "react-router";
 import {
   LuLayoutDashboard,
   LuMonitor,
@@ -18,12 +18,41 @@ import cs from "./aevora.module.css";
 
 const call = (command: string, args?: Record<string, unknown>) => (invoke as any)(command, args);
 
-export function LayoutTools() {
+export function LayoutTools({ primary = false }: { primary?: boolean }) {
   const zh = navigator.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
-  const onComponents = useLocation().pathname === "/components";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const [available, setAvailable] = useState({saved:false, undo:false});
+  const [selected, setSelected] = useState("");
+  const actions = [
+    ["default",label("应用 Aevora 默认布局","Apply Aevora default layout"),
+      label("将桌面组件替换为时钟和两组本机快捷入口；保留壁纸、Dock、状态栏、插件及其他设置。","Replace desktop widgets with a clock and two local shortcut groups. Keep wallpaper, Dock, status bar, plugins and all other settings.")],
+    ["save",label("保存当前布局","Save current layout"),label("保存当前桌面组件、位置与尺寸，替换上次手动保存的布局。","Replace the saved desktop widgets, positions and sizes.")],
+    ["restore",label("载入已保存布局","Load saved layout"),label("恢复手动保存的桌面组件、位置与尺寸；不改动 Dock、状态栏或插件。","Restore saved desktop widgets, positions and sizes without touching Dock, status bar or plugins.")],
+    ["undo",label("撤销上次布局操作","Undo last layout change"),label("恢复上一次布局操作前自动备份的桌面组件、位置与尺寸；不改动 Dock、状态栏或插件。","Restore the automatic backup of desktop widgets, positions and sizes without touching Dock, status bar or plugins.")],
+    ["clear",label("清空桌面组件","Clear desktop widgets"),label("移除时钟与桌面组件，保留壁纸、Dock、状态栏、插件及其他设置。","Clear the clock and desktop widgets. Keep wallpaper, Dock, status bar, plugins and all other settings.")],
+  ] as const;
+
+  async function template(action: string) {
+    setBusy(true);
+    setError("");
+    try {
+      if (action !== "status" && !(await saveSettingsUntilClean())) return;
+      setAvailable(JSON.parse(await call("aevora_desktop_template", {action})));
+      if (action !== "status") message.success(label("布局操作已完成","Layout updated"));
+      setSelected("");
+    } catch (e) {
+      setError(String(e));
+      setAvailable({ saved: false, undo: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (!primary) void template("status");
+  }, [primary]);
 
   async function startEdit() {
     setBusy(true);
@@ -54,22 +83,30 @@ export function LayoutTools() {
     }
   }
 
-  return (
-    <section className="panel layoutPanel">
-      <h2>{label("桌面布局", "Desktop layout")}</h2>
-      <div className="choices layoutChoices">
+  if (primary) return (
+    <>
+      <div className="desktopActions">
         <button type="button" disabled={busy} onClick={() => void startEdit()}>
           <LuLayoutDashboard />
           {label("编辑桌面", "Edit desktop")}
         </button>
-        <NavLink to={onComponents ? "/desktop" : "/components"}>
+        <NavLink to="/components">
           <LuPanelsTopLeft />
-          {onComponents ? label("桌面设置", "Desktop") : label("管理组件", "Components")}
+          {label("管理组件", "Components")}
         </NavLink>
         <NavLink to="/monitors">
           <LuMonitor />
           {label("多屏布局", "Displays")}
         </NavLink>
+      </div>
+      {error && <div role="alert" className={cs.errorText}>{error}</div>}
+    </>
+  );
+
+  return (
+    <section className="panel layoutPanel">
+      <h2>
+        {label("桌面布局", "Desktop layout")}
         <Popconfirm
           title={label("恢复默认桌面布局？", "Restore the default desktop layout?")}
           description={label(
@@ -79,12 +116,24 @@ export function LayoutTools() {
           onConfirm={() => void resetLayout()}
           disabled={busy}
         >
-          <button type="button" disabled={busy}>
+          <button className={cs.linkButton} type="button" disabled={busy}>
             <LuRotateCcw />
             {label("恢复默认布局", "Restore default")}
           </button>
         </Popconfirm>
+      </h2>
+      <div className="choices templateChoices">
+        {actions.map(([key, title, detail]) => (
+          <Popconfirm key={key} title={title} description={<div style={{maxWidth:310}}>{detail}
+            {key !== "save" && <p>{label("操作前会自动备份当前布局。","The current layout is backed up first.")}</p>}</div>}
+            onConfirm={() => template(key)} open={selected === key}
+            onOpenChange={open => setSelected(open ? key : "")}>
+            <button type="button" disabled={busy || (key === "restore" && !available.saved)
+              || (key === "undo" && !available.undo)}>{title}</button>
+          </Popconfirm>
+        ))}
       </div>
+      <small>{label("壁纸请在上方单独恢复。完整配置备份位于系统设置。","Restore wallpaper above. Full configuration backups are in System.")}</small>
       {error && <div role="alert" className={cs.errorText}>{error}</div>}
     </section>
   );
@@ -96,11 +145,11 @@ export function Desktop() {
   const wall = getWallConfig();
   return (
     <>
-      <WallpaperSection />
+      <WallpaperSection tools={<LayoutTools primary />} />
       <div className="pair desktopTools">
         <LayoutTools />
         <section className="panel">
-          <h2>{label("桌面选项", "Desktop options")}</h2>
+          <h2>{label("显示与效果", "Desktop options")}</h2>
           <div className={cs.optionList}>
             <label className={cs.optionRow}>
               <span>
@@ -157,9 +206,7 @@ export function Desktop() {
             <NavLink className={cs.link} to="/specific_apps">
               {label("应用专属设置", "Per-app settings")}
             </NavLink>
-            <NavLink className={cs.link} to="/monitors">
-              {label("显示器与工作区", "Displays & workspaces")}
-            </NavLink>
+
           </div>
         </section>
       </div>

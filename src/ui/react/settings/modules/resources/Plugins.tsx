@@ -106,6 +106,7 @@ export function PluginsView() {
   const name = (p: Plugin) => resolveDisplayName(p.metadata.displayName, i18n.language) || p.id;
   const summary = (p: Plugin) => summaries[p.id]?.[zh ? 0 : 1] ?? p.id;
   const active = (p: Plugin) => p.target === wm ? p.id === layout : placed?.has(p.id);
+  const selectedCount = plugins.value.filter(active).length;
   const filtered = plugins.value.filter((p) => {
     if (activeOnly && !active(p)) return false;
     return !query || [
@@ -155,13 +156,19 @@ export function PluginsView() {
           <input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.currentTarget.checked)} />
           {label("仅看已选", "Selected only")}
         </label>
-        <span>{filtered.length} / {plugins.value.length}</span>
+        {search && <span>{label("匹配", "Matches")} {filtered.length}</span>}
       </div>
+      {placed && <div className={cs.pluginStatus} aria-live="polite">
+        {label("已安装", "Installed")} {plugins.value.length}
+        <span>{label("已选用", "Selected")} {selectedCount}</span>
+      </div>}
       {error && <div role="alert" className={cs.pluginError}>
         {label("插件设置未能同步", "Plugin settings could not be synced")} · {error}
         <Button size="small" onClick={() => void refresh()}>{label("重新读取", "Reload")}</Button>
       </div>}
-      {!filtered.length && <p>{label("没有匹配的插件", "No matching plugins")}</p>}
+      {!filtered.length && <p>{plugins.value.length === 0
+        ? label("暂无已安装的插件", "No installed plugins")
+        : label("没有匹配的插件", "No matching plugins")}</p>}
       <div className={cs.list + " " + cs.pluginGrid}>
         {targets.map((target) => {
           const group = groups.get(target as WidgetId);
@@ -171,6 +178,7 @@ export function PluginsView() {
           return [
             <div className={cs.pluginHeading} key={target}>
               <b>{title}</b>
+              <span>{group.filter(active).length} / {group.length}</span>
               {host && !isWidgetEnabled(host.id) && <span>{label("组件已关闭，启用后生效", "Host off · changes apply when enabled")}</span>}
               {host && <NavLink to={`/widget?${new URLSearchParams({ id: target })}`}>{label("配置组件", "Configure widget")}</NavLink>}
             </div>,

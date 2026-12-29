@@ -1,3 +1,4 @@
+import { message } from "antd";
 import { invoke, SeelenCommand } from "@seelen-ui/lib";
 import { path } from "@tauri-apps/api";
 import { Button, Input, Select } from "antd";
@@ -68,7 +69,7 @@ export function DevToolsSettings() {
         </SettingsOption>
         <SettingsOption>
           <span>{t("devtools.custom_config_file")}:</span>
-          <Button onClick={LoadCustomConfigFile}>{t("devtools.load")}</Button>
+          <Button onClick={() => void LoadCustomConfigFile().catch((error) => message.error(String(error)))}>{t("devtools.load")}</Button>
         </SettingsOption>
       </SettingsGroup>
 

@@ -1,5 +1,5 @@
 //! Native Windows desktop wallpaper control for Aevora settings (personal wallpaper picker).
-//! Uses IDesktopWallpaper so changes are real, persistent and apply to every monitor.
+//! Use IDesktopWallpaper device paths for targeted writes. Windows fit mode is global.
 
 use std::{
     fs,
@@ -21,6 +21,8 @@ use crate::{error::Result, utils::constants::SEELEN_COMMON};
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WallpaperInfo {
+    bounds: Vec<serde_json::Value>,
+    screens: Vec<DisplayImage>,
     path: String,
     position: String,
     has_backup: bool,
@@ -111,6 +113,104 @@ fn position_name(value: i32) -> &'static str {
     }
 }
 
+#[derive(Serialize)]
+struct DisplayImage {
+    id: String,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    path: String,
+    restore: bool,
+    primary: bool,
+    managed: bool,
+}
+
+fn displays(api: &IDesktopWallpaper) -> Result<Vec<DisplayImage>> {
+    let mut output = Vec::new();
+    for index in 0..unsafe { api.GetMonitorDevicePathCount()? } {
+        let id = take_pwstr(unsafe { api.GetMonitorDevicePathAt(index)? });
+        if id.is_empty() { continue; }
+        let wide = WindowsString::from_str(&id);
+        let Ok(rect) = (unsafe { api.GetMonitorRECT(wide.as_pcwstr()) }) else { continue; };
+        if rect.right <= rect.left || rect.bottom <= rect.top { continue; }
+        let mut path = take_pwstr(unsafe { api.GetWallpaper(wide.as_pcwstr())? });
+        let primary = rect.left == 0 && rect.top == 0;
+        let mut managed = false;
+        for device in crate::platform::monitor::Monitor::enumerate()? {
+            let area = device.rect()?;
+            if area.left != rect.left || area.top != rect.top { continue; }
+            let monitor_id = device.stable_id()?;
+            managed = crate::state::FULL_STATE.load().is_widget_enable_on_monitor(
+                &seelen_core::resource::WidgetId::known_wall(), &monitor_id,
+            );
+            if managed {
+                path = crate::virtual_desktops::native_wallpaper::static_wallpaper_for(monitor_id)
+                    .map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
+            }
+            break;
+        }
+        let restore = monitor_backup(&id).is_file();
+        output.push(DisplayImage { id, primary, managed, x: rect.left, y: rect.top,
+            width: rect.right - rect.left, height: rect.bottom - rect.top, path, restore });
+    }
+    Ok(output)
+}
+
+fn monitor_backup(id: &str) -> PathBuf {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut key = DefaultHasher::new();
+    id.hash(&mut key);
+    backup_file().with_file_name(format!("wallpaper-{:016x}.json", key.finish()))
+}
+
+// Windows exposes one global fit mode. Never change it during a targeted write.
+fn write_display(api: &IDesktopWallpaper, id: &str, image: Option<&str>) -> Result<()> {
+    let connected = displays(api)?;
+    let screen = connected.iter().find(|entry| entry.id == id)
+        .ok_or("Display disconnected. Refresh the display list.")?;
+    if screen.managed {
+        return Err("Pause the wallpaper manager on this display first".into());
+    }
+    let record = monitor_backup(id);
+    let path = match image {
+        Some(path) => {
+            if !record.exists() && Path::new(&screen.path).is_file() {
+                if let Some(parent) = record.parent() { fs::create_dir_all(parent)?; }
+                crate::utils::atomic_write_file(&record, &serde_json::to_vec(&(id, &screen.path))?)?;
+            }
+            path.to_owned()
+        }
+        None => {
+            let (saved_id, original): (String, String) = serde_json::from_slice(&fs::read(&record)?)?;
+            if saved_id != id || !Path::new(&original).is_file() {
+                return Err("The original image is unavailable on this display.".into());
+            }
+            original
+        }
+    };
+    let monitor = WindowsString::from_str(id);
+    let target = WindowsString::from_str(&path);
+    let expected = Path::new(&path).canonicalize()?;
+    unsafe { api.SetWallpaper(monitor.as_pcwstr(), target.as_pcwstr())?; }
+    let verify = || -> Result<()> {
+        let applied = take_pwstr(unsafe { api.GetWallpaper(monitor.as_pcwstr())? });
+        if Path::new(&applied).canonicalize()? != expected {
+            return Err("Wallpaper readback failed for selected display".into());
+        }
+        Ok(())
+    };
+    if let Err(error) = verify() {
+        if Path::new(&screen.path).is_file() {
+            let previous = WindowsString::from_str(&screen.path);
+            unsafe { api.SetWallpaper(monitor.as_pcwstr(), previous.as_pcwstr())?; }
+        }
+        return Err(error);
+    }
+    if image.is_none() { fs::remove_file(record)?; }
+    Ok(())
+}
+
 fn current(api: &IDesktopWallpaper) -> Result<(String, i32)> {
     let mut path = take_pwstr(unsafe { api.GetWallpaper(PCWSTR::null())? });
     if path.is_empty() {
@@ -155,9 +255,10 @@ fn current(api: &IDesktopWallpaper) -> Result<(String, i32)> {
 
 impl crate::tauri_handlers::Handlers {
     pub fn aevora_wallpaper_get() -> String {
-        let result = Com::run_with_context(|| -> Result<(String, i32)> {
+        let result = Com::run_with_context(|| -> Result<(String, i32, Vec<DisplayImage>)> {
             let api: IDesktopWallpaper = Com::create_instance(&DesktopWallpaper)?;
-            current(&api)
+            let (path, mode) = current(&api)?;
+            Ok((path, mode, displays(&api)?))
         });
         let backup = read_backup();
         let backup_path = backup.as_ref().and_then(|item| {
@@ -165,7 +266,9 @@ impl crate::tauri_handlers::Handlers {
                 .map(|target| target.to_string_lossy().to_string())
         });
         let info = match result {
-            Ok((path, position)) => WallpaperInfo {
+            Ok((path, position, screens)) => WallpaperInfo {
+                bounds: crate::aevora_desktop::preview_bounds(),
+                screens,
                 path: if crate::virtual_desktops::native_wallpaper::is_wall_enabled_on_primary() {
                     crate::virtual_desktops::native_wallpaper::primary_static_wallpaper()
                         .map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
@@ -178,6 +281,8 @@ impl crate::tauri_handlers::Handlers {
                 error: None,
             },
             Err(error) => WallpaperInfo {
+                bounds: Vec::new(),
+                screens: Vec::new(),
                 path: String::new(),
                 position: "fill".into(),
                 has_backup: backup_path.is_some(),
@@ -188,7 +293,7 @@ impl crate::tauri_handlers::Handlers {
         serde_json::to_string(&info).unwrap_or_default()
     }
 
-    pub fn aevora_wallpaper_set(path: String, position: String) -> Result<()> {
+    pub fn aevora_wallpaper_set(path: String, position: String, monitor: Option<String>) -> Result<()> {
         let file = Path::new(&path);
         if !file.is_file() {
             return Err("Wallpaper file does not exist".into());
@@ -208,6 +313,12 @@ impl crate::tauri_handlers::Handlers {
         Com::run_with_context(|| -> Result<()> {
             let api: IDesktopWallpaper = Com::create_instance(&DesktopWallpaper)?;
 
+            if let Some(id) = monitor.as_deref() {
+                return write_display(&api, id, Some(&path));
+            }
+            if displays(&api)?.len() > 1 {
+                return Err("Select a display before changing the wallpaper".into());
+            }
             // Keep the first original wallpaper as the restore target. A stale record with
             // no surviving file is replaced instead of blocking future restores.
             let has_valid_backup = read_backup()
@@ -257,7 +368,13 @@ impl crate::tauri_handlers::Handlers {
         })
     }
 
-    pub fn aevora_wallpaper_reset() -> Result<()> {
+    pub fn aevora_wallpaper_reset(monitor: Option<String>) -> Result<()> {
+        if let Some(id) = monitor {
+            return Com::run_with_context(|| -> Result<()> {
+                let api: IDesktopWallpaper = Com::create_instance(&DesktopWallpaper)?;
+                write_display(&api, &id, None)
+            });
+        }
         let Some(backup) = read_backup() else {
             return Ok(());
         };
@@ -293,6 +410,9 @@ impl crate::tauri_handlers::Handlers {
         Com::run_with_context(|| -> Result<()> {
             let api: IDesktopWallpaper = Com::create_instance(&DesktopWallpaper)?;
             unsafe {
+                if api.GetMonitorDevicePathCount()? > 1 {
+                    return Err("Select a display before restoring wallpaper".into());
+                }
                 api.SetPosition(DESKTOP_WALLPAPER_POSITION(backup.position))?;
                 let wide_path = WindowsString::from_str(&target_str);
                 api.SetWallpaper(PCWSTR::null(), wide_path.as_pcwstr())?;

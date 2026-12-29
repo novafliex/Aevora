@@ -1,4 +1,5 @@
 import { IconPackManager, invoke, SeelenCommand, Settings, Widget } from "@seelen-ui/lib";
+import { convertFileSrc } from "@tauri-apps/api/core";
 
 type EntryType = "app" | "folder" | "file" | "url";
 type Layout = "grid" | "horizontal" | "vertical";
@@ -10,11 +11,16 @@ interface WorkspaceEntry {
   name: string;
   target: string;
   umid?: string;
+  iconPath?: string;
 }
 
 interface WorkspaceConfig {
   title: string;
   showTitle: boolean;
+  hidden: boolean;
+  slot?: number;
+  columns?: number;
+  symbol?: string;
   layout: Layout;
   iconSize: number;
   gap: number;
@@ -33,6 +39,7 @@ const head = document.getElementById("workspace-head")!;
 const titleEl = document.getElementById("workspace-title")!;
 const entriesEl = document.getElementById("workspace-entries")!;
 const emptyEl = document.getElementById("workspace-empty")!;
+const addEl = document.getElementById("workspace-add") as HTMLButtonElement;
 const statusEl = document.getElementById("workspace-status")!;
 let statusTimer: number | undefined;
 const requested = new Set<string>();
@@ -86,6 +93,7 @@ function normalizeConfig(value: Record<string, unknown>): WorkspaceConfig {
       type,
       target,
       name: cleanText(raw.name, 120) || fallbackName(type, target),
+      iconPath: cleanText(raw.iconPath, 2048) || undefined,
       umid: cleanText(raw.umid, 512) || undefined,
     });
   }
@@ -97,6 +105,10 @@ function normalizeConfig(value: Record<string, unknown>): WorkspaceConfig {
   return {
     title: cleanText(value.title, 60) || "工作区",
     showTitle: value.showTitle !== false,
+    hidden: value.hidden === true,
+    slot: typeof value.slot === "number" ? value.slot : undefined,
+    columns: Math.max(0, Math.min(12, Math.round(Number(value.columns) || 0))),
+    symbol: typeof value.symbol === "string" ? value.symbol.slice(0, 4) : "",
     layout,
     iconSize: Math.round(clamp(value.iconSize, 28, 96, 48)),
     gap: Math.round(clamp(value.gap, 2, 32, 12)),
@@ -157,20 +169,36 @@ function svgIcon(kind: "url" | "folder" | "file" | "app"): SVGSVGElement {
   return svg;
 }
 
+const IMAGE_ICON_RE = /\.(ico|png|jpe?g|webp|gif|bmp)$/i;
+
+function fallbackIcon(kind: EntryType): SVGSVGElement {
+  return svgIcon(kind === "folder" ? "folder" : kind === "app" ? "app" : kind === "url" ? "url" : "file");
+}
+
 function iconFor(entry: WorkspaceEntry): HTMLElement {
   const box = document.createElement("span");
   box.className = "workspace-entry-icon";
-  if (entry.type === "url") {
+  if (entry.iconPath && IMAGE_ICON_RE.test(entry.iconPath)) {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.draggable = false;
+    img.decoding = "async";
+    img.src = convertFileSrc(entry.iconPath);
+    img.addEventListener("error", () => box.replaceChildren(fallbackIcon(entry.type)), { once: true });
+    box.append(img);
+    return box;
+  }
+  if (!entry.iconPath && entry.type === "url") {
     box.append(svgIcon("url"));
     return box;
   }
-  const args = { path: entry.target, umid: entry.umid ?? null };
+  const args = { path: entry.iconPath || entry.target, umid: entry.iconPath ? null : entry.umid ?? null };
   const icon = icons?.getIcon(args) ?? null;
   if (!icon) {
-    const key = `${entry.umid || ""}|${entry.target}`;
+    const key = `${args.umid || ""}|${args.path}`;
     if (!requested.has(key)) {
       requested.add(key);
-      IconPackManager.requestIconExtraction({ path: entry.target, umid: entry.umid }).catch(() => undefined);
+      IconPackManager.requestIconExtraction({ path: args.path, umid: args.umid ?? undefined }).catch(() => undefined);
     }
   }
   const src = icon
@@ -185,14 +213,24 @@ function iconFor(entry: WorkspaceEntry): HTMLElement {
     img.decoding = "async";
     img.src = src;
     img.addEventListener("error", () => {
-      box.replaceChildren(svgIcon(entry.type === "folder" ? "folder" : entry.type === "app" ? "app" : "file"));
+      box.replaceChildren(fallbackIcon(entry.type));
     }, { once: true });
     box.append(img);
   } else {
-    box.append(svgIcon(entry.type === "folder" ? "folder" : entry.type === "app" ? "app" : "file"));
+    box.append(fallbackIcon(entry.type));
   }
   return box;
 }
+
+addEl.addEventListener("click", (event) => {
+  event.stopPropagation();
+  void (invoke as any)("trigger_widget", {
+    payload: {
+      id: "@seelen/settings",
+      customArgs: { route: "/components#workspace-manager" },
+    },
+  }).catch(() => showStatus("无法打开工作区设置"));
+});
 
 async function openEntry(entry: WorkspaceEntry) {
   let target = entry.target.trim();
@@ -229,6 +267,10 @@ function render(config: WorkspaceConfig) {
   root.style.setProperty("--ws-icon-size", `${config.iconSize}px`);
   head.hidden = !config.showTitle;
   titleEl.textContent = config.title;
+  head.dataset.symbol = config.symbol || "";
+  root.dataset.tiles = String(Boolean(config.columns));
+  entriesEl.style.gridTemplateColumns = config.columns && config.layout === "grid"
+    ? `repeat(${config.columns}, minmax(0, 1fr))` : "";
 
   const fragment = document.createDocumentFragment();
   for (const entry of config.entries) {
@@ -239,6 +281,25 @@ function render(config: WorkspaceConfig) {
     button.dataset.invalid = String(!entry.target || (entry.type === "url" && !/^(https?:|mailto:|tel:|[a-z0-9-]+\.)/i.test(entry.target)));
     button.title = `${entry.name}\n${entry.target}`;
     button.setAttribute("aria-label", entry.name);
+    button.draggable = true;
+    button.addEventListener("dragstart", event => {
+      event.dataTransfer?.setData("application/x-aevora-entry", entry.id);
+    });
+    button.addEventListener("dragover", event => {
+      if (event.dataTransfer?.types.includes("application/x-aevora-entry")) event.preventDefault();
+    });
+    button.addEventListener("drop", async event => {
+      event.preventDefault();
+      const id = event.dataTransfer?.getData("application/x-aevora-entry");
+      const from = config.entries.findIndex(item => item.id === id);
+      const to = config.entries.indexOf(entry);
+      if (from < 0 || from === to || !instanceId) return;
+      try {
+        await (invoke as any)("aevora_workspace_move", {source: id, destination: entry.id});
+      } catch {
+        showStatus("排序保存失败，请在组件设置中调整顺序");
+      }
+    });
     button.append(iconFor(entry));
     const label = document.createElement("span");
     label.className = "workspace-entry-label";
@@ -257,15 +318,24 @@ async function main() {
   const screenOffset = window.screen as Screen & { availLeft?: number; availTop?: number };
   const availWidth = window.screen.availWidth || 1920;
   const availHeight = window.screen.availHeight || 1080;
-  const left = (screenOffset.availLeft ?? 0) + Math.max(12, Math.min(28, availWidth - 320));
-  const top = (screenOffset.availTop ?? 0) + Math.max(12, Math.min(188, availHeight - 260));
-  const width = Math.max(240, Math.min(380, availWidth - 32));
-  const height = Math.max(180, Math.min(292, availHeight - 32));
+  const initial = await Settings.getAsync();
+  currentConfig = readConfig(initial);
+  const { slot, columns, iconSize, gap } = currentConfig;
+  const row = slot ?? Object.keys((initial.inner.byWidget as any)[WIDGET_ID]?.$instances ?? {}).sort().indexOf(instanceId ?? "");
+  const inset = Math.max(12, Math.min(84, Math.round(availWidth * .055)));
+  const step = Math.max(112, Math.min(164, Math.floor((availHeight - 268) / 2)));
+  const span = Math.min(availWidth - inset * 2, (columns || 4) * (iconSize + 54 + gap) - gap + 10);
+  const block = columns ? step - 6 : Math.min(292, availHeight - 32);
+  const x = (screenOffset.availLeft ?? 0) + inset;
+  const y = (screenOffset.availTop ?? 0) + Math.min(186, Math.max(152, availHeight - 2 * step - 100));
+  const rows = Math.max(1, Math.floor((availHeight - 100 - (y - (screenOffset.availTop ?? 0))) / step));
+  const left = Math.min(x + Math.floor(Math.max(0, row) / rows) * (span + 16), (screenOffset.availLeft ?? 0) + availWidth - span);
+  const top = Math.min(y + (Math.max(0, row) % rows) * step, (screenOffset.availTop ?? 0) + availHeight - block - 85);
   await widget.setPosition({
     left: Math.round(left * dpr),
     top: Math.round(top * dpr),
-    right: Math.round((left + width) * dpr),
-    bottom: Math.round((top + height) * dpr),
+    right: Math.round((left + span) * dpr),
+    bottom: Math.round((top + block) * dpr),
   }).catch(() => undefined);
   const focusable = (enabled: boolean) => widget.window.setFocusable(enabled).catch(() => undefined);
   root.addEventListener("pointerenter", () => void focusable(true));
@@ -287,12 +357,16 @@ async function main() {
   }
 
   try {
-    const settings = await Settings.getAsync();
-    currentConfig = readConfig(settings);
+    currentConfig = readConfig(initial);
     render(currentConfig);
     await Settings.onChange((next) => {
-      currentConfig = readConfig(next);
+      const nextConfig = readConfig(next);
+      const visibilityChanged = nextConfig.hidden !== currentConfig?.hidden;
+      currentConfig = nextConfig;
       scheduleRender();
+      if (visibilityChanged) {
+        void (nextConfig.hidden ? widget.hide() : widget.show()).catch(() => undefined);
+      }
     });
   } catch (error) {
     console.warn("Workspace settings could not be read", error);
@@ -305,7 +379,7 @@ async function main() {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) scheduleRender();
   });
-  await widget.ready();
+  await widget.ready({ show: !currentConfig?.hidden });
 }
 
 main().catch((error) => {

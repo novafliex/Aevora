@@ -100,6 +100,17 @@ impl WegItemsManager {
                     initial_items()
                 }
             };
+            if crate::desktop_template::is_new_install() {
+                items.center.retain(|item| matches!(item, WegItem::AppOrFile(app) if app.path.is_file() || app.umid.is_some()));
+                items.center.truncate(4);
+                let explorer = SEELEN_COMMON.system_dir().join("explorer.exe");
+                if explorer.is_file() && !items.center.iter().any(|item| matches!(item, WegItem::AppOrFile(app) if app.path == explorer)) {
+                    items.center.splice(0..0, initial_items().center);
+                }
+                if items.center.is_empty() {
+                    items.center = initial_items().center;
+                }
+            }
             items.sanitize();
             atomic_write_file(&path, serde_yaml::to_string(&items)?.as_bytes())?;
             items
@@ -187,7 +198,7 @@ fn initial_items() -> WegItems {
         center: vec![WegItem::AppOrFile(WegItemData {
             id: Uuid::new_v4(),
             umid: None,
-            path: "C:\\Windows\\explorer.exe".into(),
+            path: std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_default().join("explorer.exe"),
             display_name: t!("file_explorer").to_string(),
             pinned: true,
             prevent_pinning: false,

@@ -210,7 +210,203 @@ fn is_editable_label(raw_label: &str) -> Option<WidgetWebviewLabel> {
     is_editable_widget(&parsed.widget_id.to_string()).then_some(parsed)
 }
 
+/// Screen pixels, captured only while the settings page requests a preview.
+/// Do not serialize widget content or initialize the layout editor on reads.
+pub(crate) fn preview_bounds() -> Vec<serde_json::Value> {
+    let app = crate::app::get_app_handle();
+    app.webview_windows().into_iter().filter_map(|(name, view)| {
+        let label = is_editable_label(&name)?;
+        if !view.is_visible().ok()? { return None; }
+        let origin = view.outer_position().ok()?;
+        let size = view.outer_size().ok()?;
+        Some(serde_json::json!({
+            "widget": label.widget_id.to_string(),
+            "x": origin.x, "y": origin.y, "width": size.width, "height": size.height
+        }))
+    }).collect()
+}
+
+fn snapshot_widgets_v1(
+    value: &serde_json::Value,
+    editable: impl Fn(&str) -> bool,
+) -> crate::error::Result<HashMap<WidgetId, seelen_core::state::by_widget::GenericWidgetSettings>> {
+    let raw_widgets = value
+        .get("widgets")
+        .and_then(serde_json::Value::as_object)
+        .ok_or("Invalid desktop snapshot widgets")?;
+    let mut widgets = HashMap::new();
+    for (id, widget) in raw_widgets {
+        if editable(id) {
+            widgets.insert(WidgetId::from(id.clone()), serde_json::from_value(widget.clone())?);
+        }
+    }
+    Ok(widgets)
+}
+
+const SNAPSHOT_VERSION: u32 = 2;
+
+/// Saved desktop layout only. Dock pins/settings, toolbar plugins and other
+/// user data are intentionally excluded so layout restore/undo never resets them.
+#[derive(Serialize, Deserialize, Clone)]
+struct DesktopSnapshot {
+    version: u32,
+    widgets: HashMap<WidgetId, seelen_core::state::by_widget::GenericWidgetSettings>,
+    geometry: EditStore,
+    native: crate::widgets::aevora_engine::LayoutDocument,
+}
+
+impl DesktopSnapshot {
+    fn capture() -> crate::error::Result<Self> {
+        use crate::widgets::{aevora_engine::LayoutError, aevora_engine_service::*};
+        let native = match AEVORA_LAYOUTS.read() {
+            Ok(document) => document,
+            Err(LayoutError::NotInitialized) => signature_document(),
+            Err(err) => return Err(err.to_string().into()),
+        };
+        let widgets = FULL_STATE
+            .load()
+            .settings
+            .by_widget
+            .others
+            .iter()
+            .filter(|(id, _)| is_editable_widget(id.as_str()))
+            .map(|(id, widget)| (id.clone(), widget.clone()))
+            .collect();
+        Ok(Self {
+            version: SNAPSHOT_VERSION,
+            widgets,
+            geometry: STORE.lock().clone(),
+            native,
+        })
+    }
+
+    fn save(&self, name: &str) -> crate::error::Result<()> {
+        atomic_write_file(&SEELEN_COMMON.app_data_dir().join(name), &serde_json::to_vec(self)?)
+    }
+
+    /// Version 1 snapshots also stored Dock/toolbar data. Read only editable
+    /// desktop widgets from them; never re-apply the unrelated fields.
+    fn load(path: &std::path::Path) -> crate::error::Result<Self> {
+        let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+        let version = value.get("version").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        if version == u64::from(SNAPSHOT_VERSION) {
+            return Ok(serde_json::from_value(value)?);
+        }
+        if version != 1 {
+            return Err("Unsupported desktop snapshot".into());
+        }
+        let widgets = snapshot_widgets_v1(&value, is_editable_widget)?;
+        Ok(Self {
+            version: SNAPSHOT_VERSION,
+            widgets,
+            geometry: serde_json::from_value(value.get("geometry").cloned().ok_or("Missing snapshot geometry")?)?,
+            native: serde_json::from_value(value.get("native").cloned().ok_or("Missing snapshot native layout")?)?,
+        })
+    }
+}
+
 impl crate::tauri_handlers::Handlers {
+    /// Only a bundled instance can reorder its own existing items.
+    pub fn aevora_workspace_move(
+        webview: tauri::WebviewWindow,
+        source: String,
+        destination: String,
+    ) -> crate::error::Result<()> {
+        let label = WidgetWebviewLabel::try_from_raw(webview.label())?;
+        if label.widget_id.to_string() != crate::desktop_template::WORKSPACE {
+            return Err("Workspace window required".into());
+        }
+        let instance = label.instance_id.ok_or("Missing workspace instance")?;
+        StateManager::update_settings(|state| {
+            let config = state.settings.by_widget.others.get_mut(&label.widget_id)
+                .and_then(|widget| widget.instances.as_mut())
+                .and_then(|instances| instances.get_mut(&instance))
+                .ok_or("Workspace was removed")?;
+            let entries = config.get_mut("entries").and_then(|v| v.0.as_array_mut())
+                .ok_or("Missing workspace entries")?;
+            let index = |id: &str| entries.iter().position(|v| v["id"].as_str() == Some(id)).ok_or("Entry was removed");
+            let from = index(&source)?;
+            let to = index(&destination)?;
+            if from == to { return Ok(false); }
+            let entry = entries.remove(from);
+            entries.insert(to,entry);
+            Ok(true)
+        })?;
+        crate::backups::application::on_settings_saved();
+        Ok(())
+    }
+
+    pub fn aevora_desktop_template(webview: tauri::WebviewWindow, action: String) -> crate::error::Result<String> {
+        use crate::widgets::aevora_engine_service::{AEVORA_LAYOUTS,signature_document};
+        static GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = GATE.lock().unwrap_or_else(|err| err.into_inner());
+        let label = WidgetWebviewLabel::try_from_raw(webview.label())?;
+        if label.widget_id.to_string() != "@seelen/settings" || edit_active() {
+            return Err("Exit desktop editing and use Aevora Settings".into());
+        }
+        let before = DesktopSnapshot::capture()?;
+        let mut next = before.clone();
+        let saved = SEELEN_COMMON.app_data_dir().join("desktop-user-v1.json");
+        let undo = SEELEN_COMMON.app_data_dir().join("desktop-undo-v1.json");
+        let status = || serde_json::json!({"saved":saved.is_file(),"undo":undo.is_file()}).to_string();
+        match action.as_str() {
+            "status" => return Ok(status()),
+            "save" => {
+                next.save("desktop-user-v1.json")?;
+                return Ok(status());
+            }
+            "restore" | "undo" => {
+                let path = if action == "restore" { &saved } else { &undo };
+                next = DesktopSnapshot::load(path)?;
+            }
+            "default" | "clear" => {
+                next.geometry = EditStore::default();
+                next.native = signature_document();
+                if action == "default" {
+                    // Only editable desktop widgets are replaced. Wallpaper, Dock,
+                    // status bar, pins and plugins keep their current configuration.
+                    next.widgets = crate::desktop_template::desktop_widgets();
+                } else {
+                    for widget in next.widgets.values_mut() {
+                        widget.enabled = false;
+                    }
+                    for layout in &mut next.native.layouts {
+                        for zone in &mut layout.zones {
+                            zone.items.clear();
+                        }
+                    }
+                }
+            }
+            _ => return Err("Unknown desktop action".into()),
+        }
+        before.save("desktop-undo-v1.json")?;
+        StateManager::update_settings(|state| {
+            let by = &mut state.settings.by_widget;
+            let current_widgets: HashMap<_, _> = by
+                .others
+                .iter()
+                .filter(|(id, _)| is_editable_widget(id.as_str()))
+                .map(|(id, widget)| (id.clone(), widget.clone()))
+                .collect();
+            if serde_json::to_value(&current_widgets)? != serde_json::to_value(&before.widgets)? {
+                return Err("The desktop changed. Retry with the latest layout.".into());
+            }
+            by.others.retain(|id, _| !is_editable_widget(id.as_str()));
+            by.others.extend(next.widgets.into_iter());
+            state.settings.sanitize()?;
+            Ok(true)
+        })?;
+        AEVORA_LAYOUTS.restore_desktop(next.native)?;
+        atomic_write_file(&EditStore::path(), &serde_json::to_vec(&next.geometry)?)?;
+        *STORE.lock() = next.geometry;
+        for (raw, window) in crate::app::get_app_handle().webview_windows() {
+            if is_editable_label(&raw).is_some() {
+                window.reload()?;
+            }
+        }
+        Ok(status())
+    }
+
     /// Lets Aevora Settings open the visual desktop editor and then close itself.
     pub fn aevora_desktop_edit_start(webview: tauri::WebviewWindow) -> crate::error::Result<()> {
         let label = WidgetWebviewLabel::try_from_raw(webview.label())?;
@@ -1009,15 +1205,23 @@ fn hide_selected_widget() {
             .targets
             .iter()
             .find(|target| &target.key == selected)
-            .map(|target| target.widget_id.clone())
+            .map(|target| (target.widget_id.clone(), target.key.clone()))
     });
-    let Some(widget_id) = selected else {
+    let Some((widget_id,key)) = selected else {
         return;
     };
     std::thread::spawn(move || {
         let id = WidgetId::from(widget_id.as_str());
         if let Err(err) = StateManager::update_settings(move |state| {
-            state.settings.by_widget.set_enabled(&id, false);
+            let by = &mut state.settings.by_widget;
+            if widget_id == crate::desktop_template::WORKSPACE {
+                if let Some(instances) = by.others.get_mut(&id).and_then(|root| root.instances.as_mut()) {
+                    instances.retain(|uuid,_| !key.ends_with(&uuid.to_string()));
+                    if instances.is_empty() { by.set_enabled(&id, false); }
+                }
+            } else {
+                by.set_enabled(&id, false);
+            }
             state.settings.sanitize()?;
             Ok(true)
         }) {
@@ -1082,6 +1286,9 @@ unsafe fn show_edit_menu(owner: HWND) {
     }
     entries.push((0, String::new()));
     entries.push((6, add.to_string()));
+    if selected_title.is_some() {
+        entries.push((9, label("编辑工作区与快捷入口…", "Edit workspaces and shortcuts…").into()));
+    }
     entries.push((7, wallpaper.to_string()));
     entries.push((8, settings.to_string()));
 
@@ -1125,11 +1332,11 @@ unsafe fn show_edit_menu(owner: HWND) {
         }
         4 => restore_default_layout(),
         5 => hide_selected_widget(),
-        6 => {
+        6 | 9 => {
             unsafe {
                 let _ = DestroyWindow(owner);
             }
-            open_settings(Some("/components"));
+            open_settings(Some(if chosen == 9 { "/components#workspace-manager" } else { "/components" }));
         }
         7 => {
             unsafe {
@@ -1547,6 +1754,27 @@ mod tests {
         assert_eq!(moved, rect(100, 104, 300, 224));
         assert!(guides.iter().any(|guide| guide.vertical && guide.pos == 300));
         assert_eq!(guides.len(), 1);
+    }
+
+    #[test]
+    fn legacy_layout_snapshot_migration_only_keeps_editable_desktop_widgets() {
+        let value = serde_json::json!({
+            "version": 1,
+            "widgets": {
+                "@seelen/weg": { "enabled": true },
+                "@seelen/fancy-toolbar": { "enabled": true },
+                "@local/aevora-workspace": { "enabled": true, "$instances": {} }
+            },
+            "geometry": { "version": 1, "overrides": {}, "defaults": {}, "targets": [] },
+            "native": {},
+            "pins": {},
+            "status": {}
+        });
+        let widgets = snapshot_widgets_v1(&value, |id| id == "@local/aevora-workspace").unwrap();
+        assert_eq!(widgets.len(), 1);
+        assert!(widgets.contains_key(&WidgetId::from("@local/aevora-workspace")));
+        assert!(!widgets.contains_key(&WidgetId::from("@seelen/weg")));
+        assert!(!widgets.contains_key(&WidgetId::from("@seelen/fancy-toolbar")));
     }
 
     #[test]

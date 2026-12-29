@@ -424,10 +424,14 @@ slu_commands_declaration! {
     AevoraWallpaperGet = aevora_wallpaper_get() -> String,
     AevoraWallpaperSet =
         @fallible()
-        aevora_wallpaper_set(path: String, position: String),
+        aevora_wallpaper_set(path: String, position: String, monitor: Option<String>),
     AevoraWallpaperReset =
         @fallible()
-        aevora_wallpaper_reset(),
+        aevora_wallpaper_reset(monitor: Option<String>),
+    AevoraSettingsArchive =
+        @webview()
+        @fallible()
+        aevora_settings_archive(action: String, file: Option<PathBuf>, expected: String) -> String,
     AevoraSettingsExport =
         @webview()
         @async()
@@ -437,6 +441,14 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         aevora_desktop_edit_start(),
+    AevoraWorkspaceMove =
+        @webview()
+        @fallible()
+        aevora_workspace_move(source: String, destination: String),
+    AevoraDesktopTemplate =
+        @webview()
+        @fallible()
+        aevora_desktop_template(action: String) -> String,
     AevoraDesktopResetLayout =
         @webview()
         @fallible()

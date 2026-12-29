@@ -1,16 +1,14 @@
 .group {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
-  background-color: var(--aevora-surface);
-  border: 1px solid var(--aevora-border);
-  border-radius: var(--aevora-radius-card);
-  padding: 12px 16px;
-  overflow: hidden;
+  background-color: transparent;
+  padding: 0;
+  overflow: visible;
   box-shadow: none;
   container-type: inline-size;
 
   &:not(:last-child) {
-    margin-bottom: 12px;
+    margin-bottom: var(--aevora-section-gap);
   }
 
   > .content {
@@ -22,11 +20,13 @@
     min-width: 0;
 
     &:not(:last-child) {
-      margin-bottom: 8px;
+      margin-bottom: var(--spacing-xl);
     }
 
     .subtitle {
-      margin-bottom: 4px;
+      margin-bottom: 0;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--aevora-border);
       font-size: var(--aevora-group-title);
       font-weight: 600;
       letter-spacing: -0.005em;
@@ -42,11 +42,11 @@
 
   .setting {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(57%);
     gap: 12px;
     align-items: center;
     min-height: var(--aevora-row-min-height);
-    padding: 8px 0;
+    padding: var(--spacing-s) 0;
     min-width: 0;
 
     &.disabled {
@@ -83,7 +83,7 @@
         overflow-wrap: anywhere;
 
         a {
-          color: var(--aevora-accent);
+          color: var(--aevora-accent-ink);
 
           &:hover {
             text-decoration: underline;
@@ -98,7 +98,8 @@
       align-items: center;
       justify-content: flex-end;
       gap: 8px;
-      min-width: 90px;
+      min-width: 0;
+      flex-wrap: wrap;
       max-width: 100%;
       width: auto;
     }
@@ -154,12 +155,14 @@
   }
 
   .group .setting .info {
-    flex: 1 1 200px;
+    flex: 1 1 min(140px, 48%);
   }
 
   .group .setting .action {
     width: auto;
     min-width: 0;
     margin-left: auto;
+    max-width: 100%;
+    > * { max-width: 100%; }
   }
 }

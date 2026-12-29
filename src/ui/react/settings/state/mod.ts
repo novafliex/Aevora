@@ -33,6 +33,8 @@ let serverBaseline = JSON.stringify(initialRaw);
 let settingsWriteActive = false;
 let resolvingConflict = false;
 export const settings = signal(displaySnapshot(initialRaw));
+export const writingSettings = signal(false);
+export const saveFailed = signal(false);
 const initialSettings = signal(JSON.stringify(settings.value));
 
 function acceptSnapshot(raw: SettingsSnapshot) {
@@ -46,7 +48,7 @@ function acceptSnapshot(raw: SettingsSnapshot) {
 
 subscribe(SeelenEvent.StateSettingsChanged, ({ payload }) => {
   const dirty = JSON.stringify(settings.peek()) !== initialSettings.peek();
-  if (!dirty && !settingsWriteActive && !resolvingConflict) acceptSnapshot(payload);
+  if (!dirty && !settingsWriteActive && !writingSettings.peek() && !resolvingConflict) acceptSnapshot(payload);
 });
 
 export const language = computed(() => settings.value.language);
@@ -199,8 +201,18 @@ export function saveSettings() {
   clearTimeout(autoSaveTimer);
   autoSaveTimer = undefined;
   return writes.enqueue(async () => {
-    await flushGlass();
-    return persist();
+    writingSettings.value = true;
+    try {
+      await flushGlass();
+      const saved = await persist();
+      saveFailed.value = !saved;
+      return saved;
+    } catch (error) {
+      saveFailed.value = true;
+      throw error;
+    } finally {
+      writingSettings.value = false;
+    }
   }).catch((error) => {
     Modal.error({ title: "Error on Save", content: String(error), centered: true });
     return false;
@@ -248,4 +260,48 @@ effect(() => {
 export function restoreToLastSaved() {
   settings.value = JSON.parse(initialSettings.value);
   restorePermissionsToLastSaved();
+}
+
+export type ArchiveAction = "backup" | "import" | "restore" | "reset" | "folder";
+
+export async function manageSettings(action: ArchiveAction, file: string | null = null): Promise<string> {
+  if (action !== "folder" && !(await saveSettingsUntilClean())) {
+    throw new Error(i18n.language.startsWith("zh") ? "请先处理未保存的改动" : "Resolve unsaved edits first.");
+  }
+  return writes.enqueue(async () => {
+    if (action !== "folder" && hasChanges.peek()) throw new Error("Pending edits. Try again.");
+    const replacing = action === "import" || action === "restore" || action === "reset";
+    if (replacing) writingSettings.value = true;
+    const before = settings.peek();
+    let result: string;
+    let failure: unknown;
+    try {
+      // The native transaction compares the exact server snapshot, not synthesized monitor defaults.
+      result = await (invoke as (command: string, args: Record<string, unknown>) => Promise<string>)(
+        "aevora_settings_archive", { action, file, expected: serverBaseline },
+      );
+    } catch (error) {
+      failure = error;
+      result = "";
+    }
+    if (replacing) {
+      try {
+          const raw = await invoke(SeelenCommand.StateGetSettings, { path: null });
+          const display = displaySnapshot(raw);
+          const rebased = applyLocalEdits(before, settings.peek(), display);
+          batch(() => {
+            acceptSnapshot(raw);
+            settings.value = rebased;
+            saveFailed.value = false;
+          });
+        } catch (error) {
+          saveFailed.value = true;
+          throw error;
+        } finally {
+          writingSettings.value = false;
+        }
+    }
+    if (failure !== undefined) throw failure;
+    return result;
+  });
 }

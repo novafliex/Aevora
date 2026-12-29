@@ -1,6 +1,8 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { DockPreview } from "./DockPreview.tsx";
 import { useComputed } from "@preact/signals";
 import type { Widget, WidgetId } from "@seelen-ui/lib/types";
-import { Button, Popconfirm, Switch } from "antd";
+import { Button, Input, Popconfirm, Switch } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useLocation, useNavigate } from "react-router";
@@ -20,9 +22,8 @@ import { settings } from "../../state/mod.ts";
 import { widgets } from "../../state/resources.ts";
 import { patchWidgetConfig, removeWidgetInstance, resetWidgetConfig } from "../resources/Widget/application.ts";
 import { PluginsView } from "../resources/Plugins.tsx";
-import { LayoutTools } from "./Desktop.tsx";
 import { MediaSettingsSection } from "./MediaSettingsSection.tsx";
-import { WorkspaceManager, WORKSPACE_WIDGET_ID } from "./WorkspaceManager.tsx";
+import { WorkspaceManager, WORKSPACE_WIDGET_ID, normalizeWorkspaceConfig } from "./WorkspaceManager.tsx";
 import cs from "./aevora.module.css";
 
 const SYSTEM_IDS = new Set<string>([
@@ -59,6 +60,47 @@ function kindLabel(widget: Widget, zh: boolean): string {
   return zh ? "内置组件" : "Built-in";
 }
 
+function ComponentShape({ widget }: { widget: Widget }) {
+  const config = settings.value.byWidget[widget.id];
+  if (widget.id === "@seelen/weg" && config?.enabled) {
+    const dock = settings.value.byWidget["@seelen/weg"];
+    return <DockPreview compact side={dock.position} vertical={["left", "right"].includes(dock.position.toLowerCase())}
+      enabled={dock.enabled} size={dock.size} gap={dock.spaceBetweenItems} />;
+  }
+  if (widget.id === WORKSPACE_WIDGET_ID) {
+    const instances = Object.values(config?.$instances || {}).map(normalizeWorkspaceConfig).filter((item) => !item.hidden);
+    const workspace = instances[0];
+    if (workspace) {
+      const count = Math.max(1, workspace.entries.length);
+      const columns = workspace.layout === "horizontal" ? count : workspace.layout === "vertical" ? 1
+        : workspace.columns || Math.ceil(Math.sqrt(count));
+      const rows = Math.ceil(count / columns);
+      const stride = workspace.iconSize + workspace.gap;
+      const ratio = Math.min(1, 96 / (columns * stride), 64 / (rows * stride));
+      return (
+        <span className={cs.workspaceSample} title={workspace.title} style={{
+          gridTemplateColumns: "repeat(" + columns + ", minmax(0, 1fr))",
+          width: Math.max(24, columns * stride * ratio),
+          gap: workspace.gap * ratio,
+          "--entry-size": workspace.iconSize * ratio + "px",
+          "--workspace-alpha": workspace.opacity + "%",
+          borderRadius: workspace.radius * ratio,
+        }}>
+          {workspace.entries.map((entry) => (
+            <span key={entry.id} title={entry.name}>
+              {entry.iconPath && /[.](png|jpe?g|webp|ico)$/i.test(entry.iconPath)
+                ? <img src={convertFileSrc(entry.iconPath)} alt={entry.name} />
+                : Array.from(entry.name)[0]}
+            </span>
+          ))}
+          {!workspace.entries.length && <span>{workspace.title}</span>}
+        </span>
+      );
+    }
+  }
+  return <Icon iconName={(widget.icon as any) || "BiSolidWidget"} />;
+}
+
 function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean }) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
@@ -70,10 +112,10 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
   const query = new URLSearchParams({ id: widget.id });
 
   return (
-    <div className={cs.componentCard} data-enabled={enabled}>
+    <div className={cs.componentCard} data-enabled={enabled} data-kind={widget.id}>
       <div className={cs.componentHead}>
         <span className={cs.componentIcon}>
-          <Icon iconName={(widget.icon as any) || "BiSolidWidget"} />
+          <ComponentShape widget={widget} />
         </span>
         <div className={cs.componentInfo}>
           <div className={cs.componentName}>
@@ -87,7 +129,7 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
         <Switch
           size="small"
           checked={enabled}
-          aria-label={label("启用或关闭组件", "Enable or disable component")}
+          aria-label={label("启用或关闭组件", "Enable or disable component") + " " + widget.id}
           onChange={(value) => patchWidgetConfig(widget.id, { enabled: value })}
         />
       </div>
@@ -97,7 +139,7 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
             className={cs.link}
             to={
               widget.id === "@seelen/weg"
-                ? "/dock"
+                ? "/dock#dock-layout"
                 : widget.id === "@seelen/wallpaper-manager"
                 ? "/desktop"
                 : `/widget?${query}`
@@ -111,7 +153,7 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
           <button
             type="button"
             className={cs.linkButton}
-            onClick={() => document.getElementById("workspace-manager")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            onClick={() => document.getElementById("workspace-manager")?.scrollIntoView({ block: "start" })}
           >
             {label("管理工作区", "Manage workspaces")}
           </button>
@@ -142,7 +184,7 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
                 title={label("删除这个组件实例？", "Delete this component instance?")}
                 onConfirm={() => removeWidgetInstance(widget.id as WidgetId, instanceId)}
               >
-                <Button size="small" danger icon={<LuTrash2 size={12} />} />
+                <Button size="small" aria-label={label("删除实例", "Delete instance") + " " + (index + 1)} danger icon={<LuTrash2 size={12} />} />
               </Popconfirm>
             </div>
           ))}
@@ -169,7 +211,7 @@ function ComponentSection({
         {list.length === 0 ? (
           <div className={cs.componentEmpty}>{empty}</div>
         ) : (
-          <div className={cs.componentGrid}>
+          <div className={cs.componentGrid} data-library={!enabled}>
             {list.map((widget) => (
               <ComponentRow key={widget.id} widget={widget} enabled={enabled} />
             ))}
@@ -183,14 +225,16 @@ function ComponentSection({
 export function Components() {
   const { hash } = useLocation();
   const navigate = useNavigate();
+  const [mediaOpen, setMediaOpen] = useState(hash === "#media-settings");
   useEffect(() => {
-    if (hash === "#component-library" || hash === "#media-settings") {
+    if (hash === "#component-library" || hash === "#media-settings" || hash === "#workspace-manager") {
+      if (hash === "#media-settings") setMediaOpen(true);
       document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
       void navigate({ hash: "" }, { replace: true });
     }
   }, [hash, navigate]);
   useEffect(() => {
-    const anchors = ["component-library", "media-settings"];
+    const anchors = ["component-library", "media-settings", "workspace-manager"];
     const locate = (explicitAnchor?: string) => {
       const raw = window.location.hash;
       const trailing = anchors.find((name) => raw.endsWith(`#${name}`));
@@ -203,6 +247,7 @@ export function Components() {
         // Storage can be unavailable in isolated previews.
       }
       if (!anchors.includes(anchor)) return;
+      if (anchor === "media-settings") setMediaOpen(true);
       document.getElementById(anchor)?.scrollIntoView({ block: "start" });
       if (trailing) {
         const base = raw.slice(0, -(trailing.length + 1));
@@ -226,6 +271,9 @@ export function Components() {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
+  const [query, setQuery] = useState("");
+  const [pluginsOpen, setPluginsOpen] = useState(false);
+  const [layoutOpen, setLayoutOpen] = useState(false);
   const byWidget = useComputed(() => settings.value.byWidget);
   const list = widgets.value.filter(
     (widget) => !widget.hidden && !SYSTEM_IDS.has(widget.id) && !EXTENSION_IDS.has(widget.id),
@@ -235,19 +283,36 @@ export function Components() {
     const config = byWidget.value[widget.id];
     return config?.enabled ?? (widget.id.startsWith("@seelen/") && widget.loader !== "Legacy");
   };
-  const enabledList = list.filter(isEnabled);
-  const libraryList = list.filter((widget) => !isEnabled(widget));
+  const search = query.trim().toLocaleLowerCase();
+  const results = !search ? list : list.filter((widget) =>
+    [widget.id, widget.metadata.displayName, widget.metadata.description].some((field) =>
+      (typeof field === "string" ? field : Object.values(field || {}).join(" ")).toLocaleLowerCase().includes(search)
+    )
+  );
+  const enabledList = results.filter(isEnabled);
+  const libraryList = results.filter((widget) => !isEnabled(widget));
   const extensions = widgets.value.filter((widget) => EXTENSION_IDS.has(widget.id) && !widget.hidden);
   const wm = extensions[0];
 
   return (
     <>
-      <LayoutTools />
+      <div className={cs.libraryBar}>
+        <Input allowClear placeholder={label("搜索组件", "Find components")}
+          aria-label={label("搜索组件", "Search components")}
+          value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
+        <NavLink to="#component-library">{label("组件库", "Library")} · {libraryList.length}</NavLink>
+        <NavLink to="#workspace-manager">{label("工作区", "Workspaces")}</NavLink>
+        <NavLink to="#media-settings">{label("媒体设置", "Media settings")}</NavLink>
+        <button type="button" aria-controls="plugin-settings" aria-expanded={pluginsOpen} onClick={() => {
+          setPluginsOpen(true);
+          document.getElementById("plugin-settings")?.scrollIntoView({ block: "start" });
+        }}>{label("插件管理", "Plugins")}</button>
+      </div>
       <ComponentSection
         label={label("已启用组件", "Enabled components")}
         widgets={enabledList}
         enabled
-        empty={label("暂无已启用组件", "No components enabled yet")}
+        empty={search ? label("没有匹配的已启用组件", "No enabled matches") : label("暂无已启用组件", "No components enabled yet")}
       />
 
       <div id="component-library">
@@ -255,7 +320,7 @@ export function Components() {
           label={label("组件库", "Component library")}
           widgets={libraryList}
           enabled={false}
-          empty={label("组件库中的组件均已启用", "Every library component is enabled")}
+          empty={search ? label("没有匹配的可用组件", "No available matches") : label("组件库中的组件均已启用", "Every library component is enabled")}
         />
       </div>
 
@@ -263,7 +328,11 @@ export function Components() {
         <WorkspaceManager />
       </div>
 
-      <MediaSettingsSection />
+      <details id="media-settings" open={mediaOpen} className={cs.advanced}
+        onToggle={(e) => setMediaOpen(e.currentTarget.open)}>
+        <summary>{label("媒体设置", "Media settings")}</summary>
+        {mediaOpen && <MediaSettingsSection />}
+      </details>
 
       <SettingsGroup>
         <SettingsSubGroup label={label("扩展插件", "Extensions")}>
@@ -286,6 +355,7 @@ export function Components() {
                   </p>
                 </div>
                 <Switch
+                  aria-label={label("高级窗口管理", "Advanced window management")}
                   size="small"
                   checked={isEnabled(wm)}
                   onChange={(enabled) => patchWidgetConfig(wm.id, { enabled })}
@@ -310,16 +380,17 @@ export function Components() {
               )}
             </p>
           </div>
-          <details className={cs.advanced}>
+          <details id="plugin-settings" className={cs.advanced} open={pluginsOpen}
+            onToggle={(e) => setPluginsOpen(e.currentTarget.open)}>
             <summary>{label("管理工具栏与 Dock 插件", "Manage toolbar & Dock plugins")}</summary>
-            <PluginsView />
+            {pluginsOpen && <PluginsView />}
           </details>
         </SettingsSubGroup>
       </SettingsGroup>
 
-      <details className={cs.advanced}>
+      <details className={cs.advanced} onToggle={(e) => setLayoutOpen(e.currentTarget.open)}>
         <summary>{label("原生时钟与高级布局配置", "Native clock and advanced layout configuration")}</summary>
-        <AevoraComponents />
+        {layoutOpen && <AevoraComponents />}
       </details>
     </>
   );

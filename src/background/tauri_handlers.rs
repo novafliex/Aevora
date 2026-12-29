@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use seelen_core::{
     handlers::SelfEventsToken, rect::Rect, resource::*, state::by_monitor::MonitorConfiguration,
     state::by_wallpaper::WallpaperInstanceSettings, state::context_menu::*,
@@ -106,6 +107,7 @@ fn settings_only(command: &str) -> bool {
             | "set_widget_permissions"
             | "set_widget_permissions_if_unchanged"
             | "state_merge_settings"
+            | "aevora_settings_archive"
             | "aevora_settings_export"
             | "state_set_plugin_placement"
             | "aevora_appearance_set_glass"
@@ -116,6 +118,7 @@ fn settings_only(command: &str) -> bool {
             | "aevora_wallpaper_reset"
             | "aevora_desktop_edit_start"
             | "aevora_desktop_reset_layout"
+            | "aevora_desktop_template"
             | "aevora_layout_apply"
             | "aevora_layout_capture"
             | "debug_open_dev_tools"
@@ -157,6 +160,7 @@ mod tests {
             "set_widget_permissions",
             "set_widget_permissions_if_unchanged",
             "state_merge_settings",
+            "aevora_settings_archive",
             "aevora_settings_export",
             "state_set_plugin_placement",
             "aevora_wallpaper_set",

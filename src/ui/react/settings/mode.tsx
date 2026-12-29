@@ -23,7 +23,15 @@ export function Modes() {
             aria-pressed={active === id}
             onClick={() => void patchAppearance({ themeMode: id })}
           >
-            <span className={id}>
+            <span className={id} aria-hidden="true">
+              <span className="sampleRail"><span>{zh ? "外观" : "Style"}</span></span>
+              <span className="samplePane">
+                <strong>Aevora</strong>
+                <span className="miniField">{zh ? "搜索组件" : "Search"}</span>
+                <span className="miniRow">{zh ? "动效" : "Motion"}<i className="sampleToggle" data-on="true" /></span>
+                <span className="miniButton">{zh ? "编辑" : "Edit"}</span>
+              </span>
+
               {active === id && <LuCheck size={14} aria-hidden="true" />}
             </span>
             {zh ? cn : en}

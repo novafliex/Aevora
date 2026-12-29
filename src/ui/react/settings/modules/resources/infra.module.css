@@ -404,3 +404,19 @@
     grid-template-columns: 100%;
   }
 }
+
+.pluginStatus {
+  display: flex;
+  gap: 16px;
+  color: var(--aevora-text-secondary);
+  font-variant-numeric: tabular-nums;
+  margin-block: 10px;
+}
+
+.pluginHeading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  a { margin-inline-start: auto; }
+}

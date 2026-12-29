@@ -24,9 +24,73 @@ pub struct LayoutService {
     loaded: TracedMutex<Option<LayoutDocument>>,
 }
 
+pub(crate) fn signature_document() -> LayoutDocument {
+    let clock = LayoutInstance {
+        instance_id: "signature-clock".into(),
+        component: crate::native_ui::NATIVE_CLOCK_COMPONENT.into(),
+        enabled: true,
+        pinned: false,
+        rect: LayoutRect { x: 28, y: 28, w: 420, h: 140 },
+        z_order: 0,
+        settings: Default::default(),
+        extension: Default::default(),
+    };
+    let desktop = Zone {
+        id: "desktop".into(),
+        monitors: vec!["*".into()],
+        grid: Grid::default(),
+        items: vec![clock],
+        extension: Default::default(),
+    };
+    let classic = Layout {
+        id: CLASSIC_ID.into(),
+        name: "Aevora Classic".into(),
+        builtin: true,
+        locked: true,
+        zones: vec![Zone { items: Vec::new(), ..desktop.clone() }],
+        extension: Default::default(),
+    };
+    let signature = Layout {
+        id: "aevora-signature".into(),
+        name: "Aevora Signature".into(),
+        builtin: false,
+        locked: false,
+        zones: vec![desktop],
+        extension: Default::default(),
+    };
+    LayoutDocument {
+        version: LAYOUT_VERSION,
+        revision: 0,
+        active_layout_id: "aevora-signature".into(),
+        layouts: vec![classic, signature],
+        components: Default::default(),
+        extension: Default::default(),
+    }
+}
+
 impl LayoutService {
     pub fn new(path: PathBuf) -> Self {
         Self { path, loaded: TracedMutex::new(None) }
+    }
+
+    pub(crate) fn restore_desktop(&self, mut next: LayoutDocument) -> crate::error::Result<()> {
+        {
+            let mut state = self.loaded.lock();
+            if state.is_none() {
+                match LayoutDocument::load(&self.path) {
+                    Ok(document) => *state = Some(document),
+                    Err(LayoutError::NotInitialized) => (),
+                    Err(e) => return Err(e.to_string().into()),
+                }
+            }
+            let revision = state.as_ref().map_or(0, |doc| doc.revision);
+            next.revision = revision.checked_add(1).ok_or("Layout revision limit")?;
+            let bytes = next.encode().map_err(|e| e.to_string())?;
+            atomic_write_file(&self.path, &bytes)?;
+            *state = Some(next.clone());
+        }
+        reconcile_host(&next);
+        Ok(())
     }
 
     pub fn read(&self) -> Result<LayoutDocument, LayoutError> {
@@ -49,47 +113,7 @@ impl LayoutService {
                 let document = match LayoutDocument::load(&self.path) {
                     Ok(existing) => existing,
                     Err(LayoutError::NotInitialized) => {
-                        let clock = LayoutInstance {
-                            instance_id: "signature-clock".into(),
-                            component: crate::native_ui::NATIVE_CLOCK_COMPONENT.into(),
-                            enabled: true,
-                            pinned: false,
-                            rect: LayoutRect { x: 28, y: 28, w: 420, h: 140 },
-                            z_order: 0,
-                            settings: Default::default(),
-                            extension: Default::default(),
-                        };
-                        let desktop = Zone {
-                            id: "desktop".into(),
-                            monitors: vec!["*".into()],
-                            grid: Grid::default(),
-                            items: vec![clock],
-                            extension: Default::default(),
-                        };
-                        let classic = Layout {
-                            id: CLASSIC_ID.into(),
-                            name: "Aevora Classic".into(),
-                            builtin: true,
-                            locked: true,
-                            zones: vec![Zone { items: Vec::new(), ..desktop.clone() }],
-                            extension: Default::default(),
-                        };
-                        let signature = Layout {
-                            id: "aevora-signature".into(),
-                            name: "Aevora Signature".into(),
-                            builtin: false,
-                            locked: false,
-                            zones: vec![desktop],
-                            extension: Default::default(),
-                        };
-                        let document = LayoutDocument {
-                            version: LAYOUT_VERSION,
-                            revision: 0,
-                            active_layout_id: "aevora-signature".into(),
-                            layouts: vec![classic, signature],
-                            components: Default::default(),
-                            extension: Default::default(),
-                        };
+                        let document = signature_document();
                         let content = document.encode()?;
                         atomic_write_file(&self.path, &content)
                             .map_err(|e| LayoutError::Io(e.to_string()))?;

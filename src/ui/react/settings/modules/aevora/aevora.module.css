@@ -49,20 +49,22 @@
 }
 
 .advanced {
-  margin-top: 14px;
+  margin-block: 14px;
 
   > summary {
     cursor: pointer;
-    padding: 8px 4px;
-    font-size: 12px;
+    padding: 13px 16px;
+    border: 1px solid var(--aevora-border);
+    border-radius: var(--aevora-radius-card);
+    background: var(--aevora-surface);
+    font-size: var(--aevora-font-size);
     font-weight: 600;
-    color: var(--aevora-text-muted);
+    color: var(--aevora-text-secondary);
     user-select: none;
     list-style-position: inside;
+    &::marker { color: var(--aevora-accent-ink); }
 
-    &:hover {
-      color: var(--aevora-text-secondary);
-    }
+    &:hover { background: var(--aevora-control-hover); }
   }
 
   &[open] > summary {
@@ -156,24 +158,38 @@
 }
 
 .dockPreviewScene {
-  position: relative;
-  min-height: 190px;
+  isolation: isolate;
+
+  > [role="alert"], .dockPreviewStatus {
+    color: white;
+    background: transparent;
+    padding: 6px 10px;
+    border-radius: var(--aevora-radius-control);
+    overflow-wrap: anywhere;
+  }
   display: flex;
+  position: relative;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 24px 18px 30px;
-  border-radius: var(--aevora-radius-card);
-  border: 1px solid var(--aevora-border);
-  background:
-    radial-gradient(circle at 22% 22%, color-mix(in srgb, var(--aevora-accent) 24%, transparent), transparent 42%),
-    linear-gradient(140deg, #202b3d 0%, #11151d 52%, #2f252c 100%);
+  gap: var(--spacing-s);
+  height: var(--aevora-preview-height);
+  flex-wrap: nowrap;
   overflow: hidden;
-  color: #f4f5f7;
+  color: white;
+  padding: var(--spacing-s) var(--spacing-s) var(--spacing-xl);
+  border-radius: var(--aevora-radius-card);
+  background-color: #45464a;
 
-  &[data-side="left"],
-  &[data-side="right"] {
-    flex-direction: column;
+  &[data-compact="true"] {
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    padding: 0;
+    overflow: visible;
+    background: transparent;
+    color: var(--aevora-text);
+    .dockPreviewStatus { color: inherit; background: transparent; padding: 0; }
+    .dockPreviewApps { padding: 4px; }
   }
 }
 
@@ -191,10 +207,11 @@
 }
 
 .dockPreviewApps {
+  min-width: 0;
   gap: 6px;
-  padding: 7px 10px;
-  flex-wrap: wrap;
-  justify-content: center;
+  padding: calc(var(--preview-scale) * 10px);
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 
 .dockPreviewIcon {
@@ -202,8 +219,8 @@
   place-items: center;
   flex: none;
   border-radius: 9px;
-  color: rgb(255 255 255 / 90%);
-  background: rgb(255 255 255 / 7%);
+  color: var(--aevora-text);
+  img { width: 100%; height: 100%; object-fit: contain; }
   position: relative;
 
   &[data-running="true"]::after {
@@ -225,7 +242,7 @@
   align-items: center;
   gap: 9px;
   padding: 10px 11px;
-  flex: 0 1 var(--aevora-media-width, 210px);
+
   min-width: 0;
   border: var(--aevora-media-border, 1px solid rgb(255 255 255 / 16%));
   background: var(--aevora-media-bg, rgb(17 18 21 / 86%));
@@ -234,103 +251,121 @@
   border-radius: var(--aevora-media-radius, 18px);
 }
 
-.mediaCover {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border-radius: 8px;
-  background: linear-gradient(145deg, var(--aevora-accent), #5a3140);
-}
-
-.dockPreviewMedia > div:nth-child(2) {
-  flex: 1;
-  min-width: 0;
-  display: flex;
+.dockPreviewMedia {
   flex-direction: column;
-  gap: 5px;
-
-  b {
-    display: block;
-    width: 65%;
-    height: 6px;
-    border-radius: 4px;
-    background: rgb(255 255 255 / 78%);
-  }
-
-  i {
-    display: block;
-    width: 42%;
-    height: 4px;
-    border-radius: 4px;
-    background: rgb(255 255 255 / 35%);
-  }
-}
-
-.mediaControls {
-  display: flex;
-  gap: 4px;
-  flex: none;
-
-  span {
-    width: 15px;
-    height: 15px;
-    border-radius: 5px;
-    background: rgb(255 255 255 / 12%);
+  align-items: start;
+  gap: 2px;
+  flex: 0 1 auto;
+  width: min(100%, calc(var(--aevora-media-width, 396px) * var(--preview-scale)));
+  strong, small {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--aevora-text);
   }
 }
 
 .dockPreviewHint {
   position: absolute;
-  right: 12px;
-  bottom: 8px;
-  font-size: 10px;
-  color: rgb(255 255 255 / 46%);
+  right: 8px;
+  bottom: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: white;
+  background: transparent;
 }
 
 /* Components */
-.componentGrid {
+:global(#component-library), :global(#workspace-manager) {
+  margin-bottom: 14px;
+  scroll-margin-block-start: 12px;
+}
+.keyBindings {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
+  margin-bottom: 12px;
+  &:empty { display: none; }
+}
+.libraryBar {
+  > :global(.ant-input-affix-wrapper) {
+    max-width: 255px;
+    min-height: 34px;
+    background: var(--aevora-control);
+    input { min-height: 0; }
+  }
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding-block: 0 14px;
+  button, a {
+    background: transparent;
+    color: var(--aevora-text-secondary);
+    font: inherit;
+    border: none;
+    padding: 6px 0;
+    cursor: pointer;
+    &:hover { color: var(--aevora-accent-ink); }
+  }
+  button { margin-inline-start: auto; }
+}
+
+
+.componentGrid {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  &[data-library="true"] .componentCard { min-height: 80px; }
 }
 
 .componentCard {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(42%);
+  align-items: center;
+  gap: var(--spacing-s) var(--spacing-xl);
   min-width: 0;
-  padding: 11px 12px;
-  border: 1px solid var(--aevora-border);
-  border-radius: var(--aevora-radius-card);
-  background: var(--aevora-control);
+  min-height: var(--aevora-library-row);
+  padding-block: var(--spacing-m);
+  border-bottom: 1px solid var(--aevora-border);
 
-  &[data-enabled="true"] {
-    background: var(--aevora-surface);
-    border-color: var(--aevora-border-strong);
-  }
+  .instanceList { grid-column: 1 / -1; }
 }
 
 .componentHead {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: grid;
+  align-items: center;
   min-width: 0;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  gap: var(--spacing-m);
 }
 
 .componentIcon {
-  width: 34px;
-  height: 34px;
-  flex: none;
+  color: var(--aevora-text-secondary);
+  justify-self: start;
   display: grid;
   place-items: center;
-  border-radius: 9px;
-  background: var(--aevora-control);
-  border: 1px solid var(--aevora-border);
-  color: var(--aevora-text-secondary);
+  width: 96px;
+  min-height: 40px;
+  min-width: 0;
+  > svg { width: 24px; height: 24px; }
+}
 
-  .slu-icon {
-    width: 18px;
-    height: 18px;
+.workspaceSample {
+  display: grid;
+  max-width: 100%;
+  padding: var(--spacing-2xs);
+  background: color-mix(in srgb, var(--aevora-control) var(--workspace-alpha), transparent);
+  span {
+    display: grid;
+    place-items: center;
+    font-size: min(12px, var(--entry-size));
+    color: var(--aevora-text);
+    width: var(--entry-size);
+    height: var(--entry-size);
+    overflow-wrap: anywhere;
+    img { width: 100%; height: 100%; object-fit: contain; }
   }
 }
 
@@ -343,10 +378,7 @@
     color: var(--aevora-text-muted);
     font-size: 12px;
     line-height: 1.45;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -361,24 +393,32 @@
 
   em {
     font-style: normal;
-    font-size: 10px;
-    font-weight: 500;
-    padding: 1px 5px;
-    border-radius: 999px;
+    font-size: var(--aevora-font-small);
+    font-weight: 400;
+    padding-inline-start: var(--spacing-xs);
+    border-inline-start: 1px solid var(--aevora-border-strong);
     color: var(--aevora-text-muted);
-    background: var(--aevora-control);
-    border: 1px solid var(--aevora-border);
   }
 }
 
 .componentActions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 4px 6px;
-  padding-left: 44px;
+  gap: var(--spacing-xs);
+  > :is(button, a) { min-height: var(--aevora-control-height); }
 }
 
+@container (max-width: 680px) {
+  .componentCard { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-xs); }
+  .componentActions { justify-content: flex-start; padding-inline-start: 120px; }
+}
+@container (max-width: 480px) {
+  .componentHead { grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--spacing-xs); }
+  .componentIcon { width: 56px; }
+  .componentActions { padding-inline-start: 0; }
+}
 .componentEmpty,
 .workspaceEmpty {
   padding: 14px;
@@ -604,7 +644,7 @@
 
 .workspaceEntryRow {
   display: grid;
-  grid-template-columns: 88px minmax(90px, 0.75fr) minmax(150px, 1.5fr) auto auto auto auto;
+  grid-template-columns: auto 80px minmax(78px, .75fr) minmax(120px, 1.5fr) repeat(4,auto);
   gap: 6px;
   align-items: center;
 }
@@ -873,10 +913,7 @@
   border: 1px solid var(--aevora-border);
   background: var(--aevora-control);
 
-  &[data-active="true"] {
-    border-color: color-mix(in srgb, var(--aevora-accent) 45%, var(--aevora-border));
-    background: color-mix(in srgb, var(--aevora-accent) 7%, var(--aevora-control));
-  }
+  &[data-active="false"] { border-color: var(--aevora-accent); }
 }
 
 .windowModeIcon {
@@ -925,7 +962,7 @@
     grid-template-columns: 88px minmax(0, 1fr) auto auto auto;
   }
 
-  .workspaceEntryRow > :nth-child(3) {
+  .workspaceEntryRow > :nth-child(4) {
     grid-column: 1 / -1;
     grid-row: 2;
   }
@@ -935,3 +972,32 @@
     padding-left: 0;
   }
 }
+
+.dockPreviewScene[data-compact="true"] {
+  .dockPreviewStatus { font-size: 11px; background: transparent; color: var(--aevora-text-muted); }
+}
+.libraryBar {
+  :global(.ant-input-affix-wrapper) { flex: 1 1 176px; }
+  > a, button { min-height: 32px; display: inline-flex; align-items: center; }
+}
+.componentCard:focus-within .componentName { color: var(--aevora-text); }
+.componentCard[data-active="false"] .componentIcon { color: var(--aevora-text-muted); }
+.componentCard .componentInfo p { overflow-wrap: anywhere; }
+
+.dockPreviewScene {
+  container-type: inline-size;
+  &:not([data-compact="true"]) { background: #626369; }
+  &[data-compact="true"] { display: flex; justify-content: center; align-items: center; }
+}
+.dockPreviewMedia {
+  min-width: 0;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+.componentCard .componentIcon:has(.workspaceSample, [data-compact]) {
+  background: transparent;
+  border-color: transparent;
+  min-width: 0;
+}
+.componentCard .componentTitle { overflow-wrap: anywhere; }
+.componentCard .componentActions :is(a, button) { overflow-wrap: anywhere; }

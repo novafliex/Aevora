@@ -110,7 +110,7 @@ export function MediaSettingsSection() {
   }
 
   return (
-    <div id="media-settings" className={cs.mediaSettings}>
+    <div className={cs.mediaSettings}>
       <SettingsGroup>
         <SettingsSubGroup label={label("媒体高级设置", "Media advanced settings")}>
           <p className={cs.hintText}>

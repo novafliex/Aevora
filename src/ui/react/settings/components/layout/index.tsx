@@ -12,7 +12,16 @@ export function Layout() {
   useLayoutEffect(() => {
     // Scroll to the top of the page when the route changes
     contentRef.current?.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [location.pathname]);
+    if (location.hash && location.pathname !== "/components") {
+      const anchor = document.getElementById(location.hash.slice(1));
+      if (anchor) {
+        for (let node = anchor.parentElement; node; node = node.parentElement) {
+          if (node instanceof HTMLDetailsElement) node.open = true;
+        }
+        anchor.scrollIntoView({ block: "start" });
+      }
+    }
+  }, [location.pathname, location.hash]);
 
   const page = pages.find(([path]) => path === location.pathname);
   const { i18n } = useTranslation();
@@ -21,12 +30,12 @@ export function Layout() {
     <div className="studio">
       <Navigation />
       <Header />
-      <div ref={contentRef} className="canvas">
+      <div ref={contentRef} className="canvas" data-page={page?.[0].slice(1)}>
         {page && (
           <div className="pageHead">
             <div>
               <h1>{zh ? page[1] : page[2]}</h1>
-              <p>{zh ? page[3] : page[2]}</p>
+              {zh && <p>{page[3]}</p>}
             </div>
           </div>
         )}

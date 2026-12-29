@@ -82,7 +82,10 @@ pub(crate) fn is_wall_enabled_on_primary() -> bool {
 
 /// Static image of the wallpaper shown on the primary monitor, `None` if there is none.
 pub(crate) fn primary_static_wallpaper() -> Option<PathBuf> {
-    let monitor_id = Monitor::primary().stable_id().ok()?;
+    static_wallpaper_for(Monitor::primary().stable_id().ok()?)
+}
+
+pub(crate) fn static_wallpaper_for(monitor_id: seelen_core::system_state::MonitorId) -> Option<PathBuf> {
     let wallpaper_id = VdManager::instance()
         .monitors
         .get(&monitor_id, |monitor| {

@@ -2,7 +2,7 @@ import { Slider } from "antd";
 import { useTranslation } from "react-i18next";
 import { appearance, appearanceLoaded, applyLocalAppearance, patchAppearance } from "../../state/appearance.ts";
 import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /** Global glass surface opacity for Aevora-owned surfaces (settings, notes, calendar, workspaces). */
 export function GlassSection() {
@@ -12,6 +12,8 @@ export function GlassSection() {
   const current = appearance.value;
   const [preview, setPreview] = useState<number | null>(null);
   const value = preview ?? current.glassOpacity;
+
+  useEffect(() => () => applyLocalAppearance(appearance.peek()), []);
 
   function previewOpacity(next: number) {
     setPreview(next);
@@ -25,7 +27,7 @@ export function GlassSection() {
 
   return (
     <SettingsGroup>
-      <SettingsSubGroup label={label("玻璃透明度", "Glass opacity")}>
+      <SettingsSubGroup label={label("玻璃不透明度", "Glass opacity")}>
         <SettingsOption
           label={label("全局默认不透明度", "Default surface opacity")}
           description={label(

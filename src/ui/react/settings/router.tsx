@@ -39,7 +39,7 @@ export function Routing() {
         <Route path={RoutePath.Common} element={<Navigate to={RoutePath.System} replace />} />
         <Route path={RoutePath.Performance} element={<Navigate to={RoutePath.System} replace />} />
         <Route path={RoutePath.About} element={<Navigate to={RoutePath.System} replace />} />
-        <Route path={RoutePath.Shortcuts} element={<Navigate to={RoutePath.Interaction} replace />} />
+        <Route path={RoutePath.Shortcuts} element={<Navigate to={RoutePath.Interaction + "#shortcuts"} replace />} />
 
         <Route path={RoutePath.Resource + "/*"} Component={Appearance} />
         <Route path={RoutePath.General} Component={General} />

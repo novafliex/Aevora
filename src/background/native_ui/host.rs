@@ -293,6 +293,18 @@ fn should_render(visibility: Visibility, session_locked: bool) -> bool {
 
 fn logical_rect_to_physical(rect: &crate::widgets::aevora_engine::LayoutRect, hwnd: Option<HWND>) -> (i32, i32, i32, i32) {
     let s = dpi_scale(hwnd);
+    // Only the unedited Signature anchor follows the primary work area.
+    if (rect.x, rect.y, rect.w, rect.h) == (28, 28, 420, 140) {
+        let mut area = RECT::default();
+        if unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) }.is_ok() {
+            let width = area.right - area.left;
+            let height = area.bottom - area.top;
+            let pad = (width as f32 * 0.055).clamp(12.0 * s, 84.0 * s).round() as i32;
+            return (area.left + pad, area.top + (height as f32 * 0.046).clamp(12.0*s, 40.0*s) as i32,
+                (420.0*s).round().min((width - 2*pad).max(1) as f32) as i32,
+                (128.0*s).round().min((height - 48).max(1) as f32) as i32);
+        }
+    }
     (
         (rect.x as f32 * s).round() as i32,
         (rect.y as f32 * s).round() as i32,
@@ -573,7 +585,8 @@ fn draw_clock_scene(
     };
     // Wallpaper-direct: transparent black background is the layered color key.
     unsafe {
-        rt.Clear(Some(&graphics::color(0.0, 0.0, 0.0, 1.0)));
+        let [r,g,b,_] = settings.background_color;
+        rt.Clear(Some(&graphics::color(r,g,b,1.0)));
         if let Ok(time_fmt) = format_with_fallback(
             graphics,
             family,

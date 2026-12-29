@@ -1,5 +1,6 @@
 import { Icon } from "libs/ui/react/components/Icon";
 import { ConfigProvider, Tooltip } from "antd";
+import { useId } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 
 import cs from "./index.module.css";
@@ -44,6 +45,7 @@ type OptionProps = {
 };
 
 export const SettingsOption = (props: OptionProps) => {
+  const labelId = useId();
   return (
     <div className={cx(cs.setting, { [cs.disabled!]: props.disabled })}>
       {props.children
@@ -53,7 +55,7 @@ export const SettingsOption = (props: OptionProps) => {
         : (
           <>
             <div className={cs.info}>
-              <div className={cs.label}>
+              <div className={cs.label} id={labelId}>
                 {props.label}
                 {props.tip && (
                   <Tooltip title={props.tip}>
@@ -63,7 +65,9 @@ export const SettingsOption = (props: OptionProps) => {
               </div>
               {props.description && <div className={cs.description}>{props.description}</div>}
             </div>
-            <div className={cs.action}>{props.action}</div>
+            <div className={cs.action} role={props.label ? "group" : undefined} aria-labelledby={props.label ? labelId : undefined}>
+              {props.action}
+            </div>
           </>
         )}
     </div>

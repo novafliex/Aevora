@@ -15,11 +15,12 @@ interface Props {
   onChange: (collectionId: string | null) => void;
   style?: CSSProperties;
   placeholder?: string;
+  disabled?: boolean;
 }
 
 const WALLPAPER_PREFIX = "wallpaper:";
 
-export function WallpaperCollectionSelector({ value, onChange, style, placeholder }: Props) {
+export function WallpaperCollectionSelector({ value, onChange, style, placeholder, disabled }: Props) {
   const { t, i18n } = useTranslation();
 
   const allCollections = getWallpaperCollections();
@@ -78,6 +79,7 @@ export function WallpaperCollectionSelector({ value, onChange, style, placeholde
   return (
     <Select
       style={style}
+      disabled={disabled}
       value={displayValue}
       onChange={handleChange}
       placeholder={placeholder}

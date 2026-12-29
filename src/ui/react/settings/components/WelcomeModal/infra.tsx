@@ -1,6 +1,9 @@
+import { invoke } from "@seelen-ui/lib";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Button, Modal, Select, Slider, Switch } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import {
   LuLayoutDashboard,
   LuListPlus,
@@ -13,9 +16,9 @@ import {
   appearanceLoaded,
   onboardingOpen,
   patchAppearance,
-  selectedLayoutPreset,
 } from "../../state/appearance.ts";
-import { applyLayoutPreset } from "../../state/workspacePresets.ts";
+import { saveSettingsUntilClean } from "../../state/mod.ts";
+
 import cs from "./index.module.css";
 
 const STEPS = 3;
@@ -26,20 +29,23 @@ export const WelcomeModal = () => {
   const label = (cn: string, en: string) => (zh ? cn : en);
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
   const open = appearanceLoaded.value && (!appearance.value.onboardingDone || onboardingOpen.value);
   const current = appearance.value;
-  const preset = selectedLayoutPreset.value;
 
   useEffect(() => {
     if (open) setStep(0);
   }, [open]);
 
+  async function markSeen() {
+    await patchAppearance({ onboardingDone: true });
+    onboardingOpen.value = false;
+  }
+
   async function finish() {
     setBusy(true);
     try {
-      await applyLayoutPreset(preset);
-      await patchAppearance({ onboardingDone: true });
-      onboardingOpen.value = false;
+      await markSeen();
       setStep(0);
     } finally {
       setBusy(false);
@@ -49,17 +55,58 @@ export const WelcomeModal = () => {
   async function skip() {
     setBusy(true);
     try {
-      await patchAppearance({ onboardingDone: true });
-      onboardingOpen.value = false;
+      await markSeen();
       setStep(0);
     } finally {
       setBusy(false);
     }
   }
 
-  function choosePreset(value: "signature" | "minimal") {
-    selectedLayoutPreset.value = value;
-    localStorage.setItem("aevora.onboarding.layout", value);
+  async function openGuideTarget(path: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await markSeen();
+      const [to, anchor] = path.split("#");
+      if (anchor) {
+        try {
+          sessionStorage.setItem("aevora.routeAnchor", anchor);
+        } catch {
+          // Storage can be unavailable in isolated previews.
+        }
+      }
+      navigate(to || "/desktop");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startEditing() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await markSeen();
+      if (!(await saveSettingsUntilClean())) return;
+      await (invoke as any)("aevora_desktop_edit_start");
+      await getCurrentWebviewWindow().close();
+    } catch (error) {
+      console.error("Failed to start desktop editing", error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function switchToWindows() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await markSeen();
+      await (invoke as any)("aevora_set_desktop_mode", { active: false });
+    } catch (error) {
+      console.error("Failed to switch desktop", error);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const dockOpacity = current.dock.inherit ? current.glassOpacity : current.dock.opacity;
@@ -78,7 +125,7 @@ export const WelcomeModal = () => {
           <span className={cs.stepLabel}>{label(`第 ${step + 1} / ${STEPS} 步`, `Step ${step + 1} of ${STEPS}`)}</span>
           <strong>
             {step === 0
-              ? label("选择初始桌面布局", "Choose your starting layout")
+              ? label("桌面使用指南", "Desktop guide")
               : step === 1
               ? label("了解桌面编辑", "Meet desktop editing")
               : label("调整基础外观", "Tune the basics")}
@@ -111,56 +158,19 @@ export const WelcomeModal = () => {
     >
       {step === 0 && (
         <div className={cs.stepBody}>
-          <p className={cs.lead}>
-            {label(
-              "之后可以随时在“桌面”或“组件”中调整布局，也可以在系统页的引导入口重新打开这里。",
-              "You can change the layout later from Desktop or Components, and reopen this guide from System.",
-            )}
-          </p>
-          <div className={cs.presetGrid} role="radiogroup">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={preset === "signature"}
-              className={cs.presetCard}
-              onClick={() => choosePreset("signature")}
-            >
-              <div className={cs.presetVisual} data-variant="signature">
-                <span className={cs.vClock}>09:41</span>
-                <span className={cs.vWorkspace}><i /><i /><i /></span>
-                <span className={cs.vDock}><i /><i /><i /><b /></span>
-              </div>
-              <b>{label("Aevora 经典布局", "Aevora Signature")}</b>
-              <small>
-                {label(
-                  "左上特色时钟、通用工作区、底部双胶囊 Dock 与媒体胶囊、极简顶部状态栏；保留原有 Windows 壁纸。",
-                  "Clock at top-left, generic workspace, dual-capsule Dock and media capsule, minimal top bar; keeps your Windows wallpaper.",
-                )}
-              </small>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={preset === "minimal"}
-              className={cs.presetCard}
-              onClick={() => choosePreset("minimal")}
-            >
-              <div className={cs.presetVisual} data-variant="minimal">
-                <span className={cs.vClock}>09:41</span>
-                <span className={cs.vDock}><i /><i /><i /><b /></span>
-              </div>
-              <b>{label("极简布局", "Minimal")}</b>
-              <small>
-                {label(
-                  "仅保留时钟、Dock 与顶部状态栏，隐藏工作区、便签、待办等可选组件，桌面更干净。",
-                  "Keeps only the clock, Dock and top status bar, hiding optional workspaces, notes and todo components.",
-                )}
-              </small>
-            </button>
+          <p className={cs.lead}>{label("你的桌面已经可以直接使用。下面四步可以随时再回来查看。","Your desktop is ready to use. You can revisit these four actions anytime.")}</p>
+          <p>{label("在桌面设置中选择「编辑桌面」，拖动组件或边角调整布局。","Open Desktop → Edit desktop to move or resize widgets.")}</p>
+          <p>{label("打开「组件 → 工作区」，搜索本机应用并拖动入口排序。","Search installed apps and reorder shortcuts under Components → Workspaces.")}</p>
+          <p>{label("在 Dock 中调整应用与媒体胶囊，在外观中更改材质。","Configure the Dock and media capsule in Dock. Choose materials in Appearance.")}</p>
+          <p>{label("右键任务栏通知区域的 Aevora 图标，选择 Windows 原生桌面即可切回。","Right-click Aevora in the notification area and select Windows desktop to switch back.")}</p>
+          <div className={cs.guideActions}>
+            <Button disabled={busy} onClick={() => void startEditing()}>{label("编辑桌面", "Edit desktop")}</Button>
+            <Button disabled={busy} onClick={() => void openGuideTarget("/components#workspace-manager")}>{label("工作区", "Workspaces")}</Button>
+            <Button disabled={busy} onClick={() => void openGuideTarget("/dock")}>{label("Dock", "Dock")}</Button>
+            <Button disabled={busy} onClick={() => void switchToWindows()}>{label("切回 Windows 桌面", "Switch to Windows desktop")}</Button>
           </div>
         </div>
       )}
-
       {step === 1 && (
         <div className={cs.stepBody}>
           <div className={cs.tips}>

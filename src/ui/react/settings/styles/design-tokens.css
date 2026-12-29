@@ -9,29 +9,32 @@
   color-scheme: dark;
 
   /* Core surfaces */
-  --aevora-bg: #111214;
-  --aevora-bg-elevated: #151619;
-  --aevora-surface: #191a1d;
+  --aevora-bg: #141416;
+  --aevora-bg-elevated: #19191c;
+  --aevora-surface: #1c1c1f;
   --aevora-surface-raised: #1f2024;
   --aevora-control: #232529;
   --aevora-control-hover: #2a2c31;
   --aevora-control-active: #32343a;
-  --aevora-border: #303238;
+  --aevora-border: #303034;
   --aevora-border-strong: #3d4047;
   --aevora-hover: rgba(255, 255, 255, 0.06);
   --aevora-active: rgba(255, 255, 255, 0.1);
   --aevora-disabled: rgba(255, 255, 255, 0.34);
 
   /* Text */
-  --aevora-text: #f2f3f5;
+  --aevora-text: #ededf0;
   --aevora-text-secondary: #c7c9cf;
-  --aevora-text-muted: #8b8e96;
-  --aevora-text-inverse: #111214;
+  --aevora-text-muted: #a0a0a6;
+  --aevora-text-inverse: #141416;
 
   /* Brand & status */
   --aevora-accent: #e05252;
   --aevora-accent-hover: #ea6a6a;
   --aevora-accent-pressed: #c94545;
+  --aevora-accent-ink: var(--aevora-accent);
+  --aevora-accent-solid: color-mix(in srgb, var(--aevora-accent) 82%, black);
+  --aevora-accent-solid-hover: color-mix(in srgb, var(--aevora-accent) 74%, black);
   --aevora-accent-contrast: #ffffff;
   --aevora-accent-soft: rgba(224, 82, 82, 0.14);
   --aevora-accent-line: rgba(224, 82, 82, 0.55);
@@ -40,20 +43,28 @@
   --aevora-danger: #ff6b6b;
 
   /* Radii */
-  --aevora-radius-control: 7px;
-  --aevora-radius-card: 10px;
+  --aevora-radius-control: 4px;
+  --aevora-radius-card: 8px;
   --aevora-radius-panel: 12px;
   --aevora-radius-pill: 999px;
 
   /* Geometry */
-  --aevora-sidebar-width: 212px;
+  --aevora-page-inset: clamp(24px, 3.5vw, 48px);
+  --aevora-section-gap: 32px;
+  --aevora-icon-size: 20px;
+  --aevora-preview-height: 128px;
+  --aevora-library-row: 96px;
+  --aevora-indicator: #b94b4b;
+  --aevora-selection: rgb(255 255 255 / 6%);
+  --aevora-focus: #ed9999;
+  --aevora-sidebar-width: 184px;
   --aevora-page-title: 28px;
-  --aevora-group-title: 15px;
-  --aevora-font-size: 13px;
+  --aevora-group-title: 16px;
+  --aevora-font-size: 14px;
   --aevora-font-small: 12px;
   --aevora-icon-size: 18px;
   --aevora-control-height: 32px;
-  --aevora-row-min-height: 46px;
+  --aevora-row-min-height: 56px;
   --aevora-page-pad: 28px;
 
   /* Typography */
@@ -103,17 +114,17 @@
 
   /* Legacy upstream gray scale. */
   --color-gray-25: #141518;
-  --color-gray-50: #191a1d;
+  --color-gray-50: #1c1c1f;
   --color-gray-75: #1f2024;
   --color-gray-100: #232529;
-  --color-gray-200: #303238;
+  --color-gray-200: #303034;
   --color-gray-300: #3d4047;
   --color-gray-400: #5a5e67;
   --color-gray-500: #8b8e96;
   --color-gray-600: #a0a3ab;
   --color-gray-700: #c7c9cf;
   --color-gray-800: #dfe1e5;
-  --color-gray-900: #f2f3f5;
+  --color-gray-900: #ededf0;
   --color-blue-100: rgba(224, 82, 82, 0.12);
   --color-blue-300: rgba(224, 82, 82, 0.35);
   --color-blue-500: #e05252;
@@ -148,42 +159,48 @@
 
 :root[data-aevora-theme="light"] {
   color-scheme: light;
-  --aevora-bg: #f4f5f7;
+  --aevora-bg: #f5f5f6;
+  --aevora-indicator: #a83b3b;
+  --aevora-selection: rgb(0 0 0 / 5%);
+  --aevora-focus: #913637;
   --aevora-bg-elevated: #eef0f3;
   --aevora-surface: #ffffff;
   --aevora-surface-raised: #fafbfc;
   --aevora-control: #eceef2;
   --aevora-control-hover: #e2e5eb;
   --aevora-control-active: #d8dce4;
-  --aevora-border: #d9dce3;
+  --aevora-border: #dfdfe3;
   --aevora-border-strong: #c4c8d1;
   --aevora-hover: rgba(20, 24, 32, 0.055);
   --aevora-active: rgba(20, 24, 32, 0.09);
   --aevora-disabled: rgba(20, 24, 32, 0.34);
-  --aevora-text: #181a1f;
+  --aevora-text: #202024;
   --aevora-text-secondary: #3f434c;
-  --aevora-text-muted: #6c707a;
+  --aevora-text-muted: #616168;
   --aevora-text-inverse: #ffffff;
   --aevora-accent: #d94848;
   --aevora-accent-hover: #c93e3e;
   --aevora-accent-pressed: #b53535;
+  --aevora-accent-ink: color-mix(in srgb, var(--aevora-accent) 68%, black);
+  --aevora-accent-solid: color-mix(in srgb, var(--aevora-accent) 72%, black);
+  --aevora-accent-solid-hover: color-mix(in srgb, var(--aevora-accent) 64%, black);
   --aevora-accent-soft: rgba(217, 72, 72, 0.1);
   --aevora-accent-line: rgba(217, 72, 72, 0.45);
   --aevora-shadow-s: 0 1px 2px rgba(20, 24, 32, 0.08);
   --aevora-shadow-m: 0 10px 28px rgba(20, 24, 32, 0.12);
   --aevora-shadow-l: 0 20px 52px rgba(20, 24, 32, 0.18);
   --color-gray-25: #fafbfc;
-  --color-gray-50: #f4f5f7;
+  --color-gray-50: #f5f5f6;
   --color-gray-75: #eef0f3;
   --color-gray-100: #eceef2;
-  --color-gray-200: #d9dce3;
+  --color-gray-200: #dfdfe3;
   --color-gray-300: #c4c8d1;
   --color-gray-400: #9aa0ab;
   --color-gray-500: #737985;
   --color-gray-600: #5c626e;
   --color-gray-700: #444a54;
   --color-gray-800: #2b3038;
-  --color-gray-900: #181a1f;
+  --color-gray-900: #202024;
   --color-blue-100: rgba(217, 72, 72, 0.1);
   --color-blue-300: rgba(217, 72, 72, 0.32);
   --color-blue-500: #d94848;
@@ -195,8 +212,8 @@
   --color-red-800: #a83232;
   --color-red-900: #7c2626;
   --color-purple-900: #6f42c1;
-  --color-persist-gray-900: #f4f5f7;
-  --color-persist-gray-100: #181a1f;
+  --color-persist-gray-900: #f5f5f6;
+  --color-persist-gray-100: #202024;
 }
 
 :root[data-aevora-theme="dark"] {
