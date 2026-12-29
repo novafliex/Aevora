@@ -101,15 +101,11 @@ impl WegItemsManager {
                 }
             };
             if crate::desktop_template::is_new_install() {
-                items.center.retain(|item| matches!(item, WegItem::AppOrFile(app) if app.path.is_file() || app.umid.is_some()));
-                items.center.truncate(4);
-                let explorer = SEELEN_COMMON.system_dir().join("explorer.exe");
-                if explorer.is_file() && !items.center.iter().any(|item| matches!(item, WegItem::AppOrFile(app) if app.path == explorer)) {
-                    items.center.splice(0..0, initial_items().center);
-                }
-                if items.center.is_empty() {
-                    items.center = initial_items().center;
-                }
+                let explorer_fallback = initial_items()
+                    .center
+                    .into_iter()
+                    .find(|item| matches!(item, WegItem::AppOrFile(app) if app.path.is_file()));
+                items.center = fresh_dock_center(std::mem::take(&mut items.center), explorer_fallback);
             }
             items.sanitize();
             atomic_write_file(&path, serde_yaml::to_string(&items)?.as_bytes())?;
@@ -180,6 +176,61 @@ impl WegItemsManager {
         self.write(items)?;
         Ok(windows_pinned_items.len())
     }
+}
+
+/// Maximum number of seeded pinned apps in the first-run Dock center. Running
+/// apps are still appended dynamically by the Dock; only the initial pins are capped.
+const FRESH_DOCK_PIN_LIMIT: usize = 4;
+
+fn is_explorer_item(app: &WegItemData) -> bool {
+    let is_explorer = |path: &std::path::Path| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe"))
+    };
+    app.umid
+        .as_deref()
+        .is_some_and(|umid| umid.eq_ignore_ascii_case("Microsoft.Windows.Explorer"))
+        || is_explorer(&app.path)
+        || app
+            .relaunch
+            .as_ref()
+            .is_some_and(|relaunch| is_explorer(std::path::Path::new(&relaunch.command)))
+}
+
+/// First-run Dock defaults: keep only real pinned app entries from the Windows
+/// taskbar import, keep a single File Explorer (the imported `.lnk` wins over
+/// the generic fallback), guarantee File Explorer is present, and cap the pinned
+/// row so the fresh Dock stays compact.
+fn fresh_dock_center(imported: Vec<WegItem>, explorer_fallback: Option<WegItem>) -> Vec<WegItem> {
+    let mut center = Vec::new();
+    let mut has_explorer = false;
+    for item in imported {
+        let WegItem::AppOrFile(app) = &item else {
+            continue;
+        };
+        if !app.path.is_file() && app.umid.is_none() {
+            continue;
+        }
+        if is_explorer_item(app) {
+            if has_explorer {
+                continue;
+            }
+            has_explorer = true;
+        }
+        center.push(item);
+        if center.len() == FRESH_DOCK_PIN_LIMIT {
+            break;
+        }
+    }
+    if !has_explorer && let Some(fallback) = explorer_fallback {
+        center.insert(0, fallback);
+        center.truncate(FRESH_DOCK_PIN_LIMIT);
+    }
+    if center.is_empty() {
+        center = initial_items().center;
+    }
+    center
 }
 
 fn initial_items() -> WegItems {
@@ -406,5 +457,96 @@ mod tests {
         assert_eq!(items1.left.len(), items2.left.len());
         assert_eq!(items1.center.len(), items2.center.len());
         assert_eq!(items1.right.len(), items2.right.len());
+    }
+
+    fn test_app(display_name: &str, umid: Option<&str>, path: &str, relaunch: Option<&str>) -> WegItem {
+        WegItem::AppOrFile(WegItemData {
+            id: Uuid::new_v4(),
+            display_name: display_name.to_string(),
+            umid: umid.map(str::to_string),
+            path: path.into(),
+            pinned: true,
+            prevent_pinning: false,
+            relaunch: relaunch.map(|command| seelen_core::system_state::Relaunch {
+                command: command.to_string(),
+                args: None,
+                working_dir: None,
+                icon: None,
+            }),
+        })
+    }
+
+    fn temp_lnk(dir: &std::path::Path, name: &str) -> String {
+        let path = dir.join(format!("{name}.lnk"));
+        std::fs::write(&path, b"").unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    fn app_data(item: &WegItem) -> &WegItemData {
+        match item {
+            WegItem::AppOrFile(data) => data,
+            _ => panic!("expected AppOrFile"),
+        }
+    }
+
+    #[test]
+    fn fresh_dock_keeps_single_explorer_and_caps_pinned_items() {
+        let dir = std::env::temp_dir().join(format!("aevora-weg-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let explorer_lnk = temp_lnk(&dir, "File Explorer");
+        let imported = vec![
+            test_app(
+                "File Explorer",
+                Some("Microsoft.Windows.Explorer"),
+                &explorer_lnk,
+                Some(r"C:\Windows\explorer.exe"),
+            ),
+            test_app("Chrome", None, &temp_lnk(&dir, "Chrome"), Some(r"C:\Chrome\chrome.exe")),
+            test_app("Edge", None, &temp_lnk(&dir, "Edge"), Some(r"C:\Edge\msedge.exe")),
+            test_app("Firefox", None, &temp_lnk(&dir, "Firefox"), Some(r"C:\Firefox\firefox.exe")),
+            test_app("VS Code", None, &temp_lnk(&dir, "Code"), Some(r"C:\Code\Code.exe")),
+        ];
+        let fallback = test_app("File Explorer fallback", None, r"C:\Windows\explorer.exe", None);
+        let center = fresh_dock_center(imported, Some(fallback));
+        assert_eq!(center.len(), FRESH_DOCK_PIN_LIMIT);
+        assert_eq!(center.iter().filter(|item| is_explorer_item(app_data(item))).count(), 1);
+        assert_eq!(app_data(&center[0]).display_name, "File Explorer");
+        assert_eq!(app_data(&center[1]).display_name, "Chrome");
+        assert_eq!(app_data(&center[3]).display_name, "Firefox");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn fresh_dock_inserts_explorer_fallback_without_exceeding_limit() {
+        let dir = std::env::temp_dir().join(format!("aevora-weg-test-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let imported = vec![
+            test_app("Chrome", None, &temp_lnk(&dir, "Chrome"), None),
+            test_app("Edge", None, &temp_lnk(&dir, "Edge"), None),
+            test_app("Firefox", None, &temp_lnk(&dir, "Firefox"), None),
+            test_app("VS Code", None, &temp_lnk(&dir, "Code"), None),
+            test_app("Notepad", None, &temp_lnk(&dir, "Notepad"), None),
+        ];
+        let fallback = test_app("File Explorer", None, r"C:\Windows\explorer.exe", None);
+        let center = fresh_dock_center(imported, Some(fallback));
+        assert_eq!(center.len(), FRESH_DOCK_PIN_LIMIT);
+        assert!(is_explorer_item(app_data(&center[0])));
+        assert_eq!(app_data(&center[0]).display_name, "File Explorer");
+        assert_eq!(app_data(&center[3]).display_name, "Firefox");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn fresh_dock_drops_missing_targets_and_non_app_items() {
+        let old = WegItem::Separator { id: Uuid::new_v4() };
+        let broken = test_app("Broken", None, r"C:\aevora-missing\app.lnk", None);
+        let fallback = test_app("File Explorer", None, r"C:\Windows\explorer.exe", None);
+        let center = fresh_dock_center(vec![old, broken], Some(fallback));
+        assert_eq!(center.len(), 1);
+        assert!(is_explorer_item(app_data(&center[0])));
+
+        let built_in = fresh_dock_center(vec![], None);
+        assert_eq!(built_in.len(), 1);
+        assert!(is_explorer_item(app_data(&built_in[0])));
     }
 }
