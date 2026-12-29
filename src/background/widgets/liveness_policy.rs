@@ -37,6 +37,35 @@ impl RetryBudget {
     }
 }
 
+/// Counts consecutive missed probes so a single system-wide stall does not
+/// trigger a reload of every visible widget.
+pub(super) struct MissStreak {
+    misses: u8,
+    required: u8,
+}
+
+impl MissStreak {
+    pub(super) fn new(required: u8) -> Self {
+        Self {
+            misses: 0,
+            required: required.max(1),
+        }
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.misses = 0;
+    }
+
+    pub(super) fn record(&mut self) -> bool {
+        self.misses = self.misses.saturating_add(1);
+        self.misses >= self.required
+    }
+
+    pub(super) fn misses(&self) -> u8 {
+        self.misses
+    }
+}
+
 /// Track a single outstanding probe. The bundled listener echoes its token;
 /// accept legacy null pongs until the first tagged response, so an older
 /// client can still complete a probe after an update.
@@ -102,6 +131,19 @@ mod tests {
         assert_eq!(budget.timeout(false), TimeoutDecision::Reload(1));
         budget.reset();
         assert_eq!(budget.timeout(false), TimeoutDecision::Reload(1));
+    }
+
+    #[test]
+    fn transient_miss_requires_consecutive_failures_before_reload() {
+        let mut streak = MissStreak::new(2);
+        assert!(!streak.record());
+        assert_eq!(streak.misses(), 1);
+        streak.reset();
+        assert!(!streak.record());
+        assert!(streak.record());
+        assert!(streak.record());
+        assert_eq!(MissStreak::new(0).misses(), 0);
+        assert!(MissStreak::new(0).record());
     }
 
     #[test]

@@ -28,7 +28,9 @@ use crate::{
     utils::lock_free::SyncHashMap,
     widgets::{
         WidgetWebviewLabel, flush_pending_trigger,
-        liveness_policy::{PongTracker, RetryBudget, TimeoutDecision, creation_retry_ready},
+        liveness_policy::{
+            MissStreak, PongTracker, RetryBudget, TimeoutDecision, creation_retry_ready,
+        },
         manager::{GAME_MODE_ACTIVE, WIDGET_MANAGER},
         notify_widget_statuses_change,
         webview::{self, WidgetWebview},
@@ -46,6 +48,12 @@ const LIVENESS_PROVE_INTERVAL: Duration = Duration::from_secs(5);
 const DESKTOP_LIVENESS_PROVE_INTERVAL: Duration = Duration::from_secs(30);
 const LIVENESS_PROVE_WAIT_TIMEOUT: Duration = Duration::from_secs(3);
 const LIVENESS_PROVE_MAX_RETRIES: u8 = 5;
+/// Require consecutive misses before reloading so one system-wide stall does not
+/// reload every visible widget at once.
+const LIVENESS_PROVE_REQUIRED_MISSES: u8 = 2;
+/// Re-probe quickly after the first miss to avoid waiting a full desktop probe
+/// interval (30 s) before confirming a real hang.
+const LIVENESS_PROVE_RETRY_DELAY: Duration = Duration::from_secs(1);
 // A webview still on its first mount (cold WebView2 profile, slow devices) does not answer
 // pings yet; reloading it would only restart the mount. Missed pings are ignored meanwhile.
 const LIVENESS_MOUNT_GRACE_PERIOD: Duration = Duration::from_secs(60);
@@ -425,13 +433,16 @@ impl WidgetPod {
             let mut was_suspended = false;
             let mut mount_deadline = tokio::time::Instant::now() + LIVENESS_MOUNT_GRACE_PERIOD;
             let mut budget = RetryBudget::new(LIVENESS_PROVE_MAX_RETRIES);
+            let mut miss_streak = MissStreak::new(LIVENESS_PROVE_REQUIRED_MISSES);
             let mut ping_sequence = 0u64;
             let prove_interval = if is_desktop { DESKTOP_LIVENESS_PROVE_INTERVAL } else { LIVENESS_PROVE_INTERVAL };
             let is_visible = || native_hwnd.map(|hwnd| Window::from(hwnd).is_visible())
                 .unwrap_or_else(|| webview.is_visible().unwrap_or(false));
 
+            let mut probe_delay = prove_interval;
             loop {
-                tokio::time::sleep(prove_interval).await;
+                tokio::time::sleep(probe_delay).await;
+                probe_delay = prove_interval;
                 if !is_current_pod(&label, pod_id) {
                     break;
                 }
@@ -442,6 +453,7 @@ impl WidgetPod {
                 if was_suspended {
                     was_suspended = false;
                     budget.reset();
+                    miss_streak.reset();
                     mount_deadline = tokio::time::Instant::now() + LIVENESS_MOUNT_GRACE_PERIOD;
                     tokio::time::sleep(LIVENESS_RELOAD_GRACE_PERIOD).await;
                     continue;
@@ -451,6 +463,7 @@ impl WidgetPod {
                 // window if available, and never look up a different pod by label.
                 if !is_visible() {
                     budget.reset();
+                    miss_streak.reset();
                     continue;
                 }
                 if !is_current_pod(&label, pod_id) {
@@ -468,6 +481,7 @@ impl WidgetPod {
                 tokio::select! {
                     _ = pong => {
                         budget.reset();
+                        miss_streak.reset();
                     }
                     _ = tokio::time::sleep(LIVENESS_PROVE_WAIT_TIMEOUT) => {
                         tracker.lock().unwrap_or_else(|error| error.into_inner()).clear();
@@ -482,15 +496,26 @@ impl WidgetPod {
                         }
                         if !is_visible() {
                             budget.reset();
+                            miss_streak.reset();
                             continue;
                         }
                         let in_grace = tokio::time::Instant::now() < mount_deadline
                             && is_mounting(&label, pod_id);
+                        if !in_grace && !miss_streak.record() {
+                            probe_delay = LIVENESS_PROVE_RETRY_DELAY;
+                            log::debug!(
+                                "Liveness ping missed for {label} ({}/{LIVENESS_PROVE_REQUIRED_MISSES} before reload)",
+                                miss_streak.misses()
+                            );
+                            continue;
+                        }
                         match budget.timeout(in_grace) {
                             TimeoutDecision::WaitForMount => {
+                                miss_streak.reset();
                                 log::debug!("Liveness ping missed while {label} is mounting or restarting");
                             }
                             TimeoutDecision::Reload(attempt) => {
+                                miss_streak.reset();
                                 log::warn!("Liveness prove failed for {label} (reload {attempt}/{LIVENESS_PROVE_MAX_RETRIES})");
                                 WidgetPod::request_soft_restart(&label, pod_id);
                                 mount_deadline = tokio::time::Instant::now() + LIVENESS_MOUNT_GRACE_PERIOD;
