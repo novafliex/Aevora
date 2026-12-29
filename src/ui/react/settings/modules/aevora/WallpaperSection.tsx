@@ -1,3 +1,4 @@
+import { openWindowsSettings } from "../../state/appearance.ts";
 import { monitors } from "../../state/system.ts";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -12,7 +13,6 @@ import {
   LuImage,
   LuImages,
   LuMaximize,
-  LuSlidersHorizontal,
   LuUndo2,
 } from "react-icons/lu";
 import { NavLink } from "react-router";
@@ -149,14 +149,18 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
   }
 
   async function choose() {
-    const selected = await dialog.open({
-      multiple: false,
-      title: label("选择壁纸", "Choose wallpaper"),
-      filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "bmp", "gif", "webp"] }],
-    });
-    const path = Array.isArray(selected) ? selected[0] : selected;
-    if (path) {
-      await apply(String(path), info?.position || "fill");
+    try {
+      const selected = await dialog.open({
+        multiple: false,
+        title: label("选择壁纸", "Choose wallpaper"),
+        filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "bmp", "gif", "webp"] }],
+      });
+      const path = Array.isArray(selected) ? selected[0] : selected;
+      if (path) {
+        await apply(String(path), info?.position || "fill");
+      }
+    } catch (e) {
+      setError(String(e));
     }
   }
 
@@ -173,6 +177,8 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
       if (await saveSettings()) {
         await invoke(next ? SeelenCommand.WallpaperNext : SeelenCommand.WallpaperPrev);
         await refresh();
+      } else {
+        setError(label("设置未保存，无法切换壁纸。", "Save settings before switching wallpapers."));
       }
     } catch (e) {
       setError(String(e));
@@ -196,7 +202,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
       disposed = true;
       void listener.then((stop) => stop?.());
     };
-  }, [busy, position]);
+  }, [busy, position, monitor, multiple, screen?.managed]);
 
   const preview = useRef<HTMLDialogElement>(null);
   const [image, setImage] = useState({ src: "", resolution: "" });
@@ -300,55 +306,44 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
           </p>
           {!multiple && wall.enabled && <p>{label("手动更换将暂停轮换", "Choosing a picture pauses the slideshow.")}</p>}
           {tools}
-          <div className="choices">
-            <button disabled={busy || !!(multiple && screen?.managed)} onClick={choose}>
-              <LuImage />
-              {label("更换", "Change")}
-            </button>
-            <button onClick={() => {
-              const options = document.querySelector<HTMLDetailsElement>(".wallDetails");
-              if (options) options.open = true;
-              document.getElementById("wall-rotation")?.focus();
-              document.getElementById("wall-rotation")?.scrollIntoView({ block: "nearest" });
-            }}>
-              <LuImages />
-              {label("轮换", "Slideshow")}
-            </button>
-            <button
-              onClick={() => {
-                const options = document.querySelector<HTMLDetailsElement>(".wallDetails");
-                if (options) options.open = true;
-                (document.querySelector<HTMLElement>("#fit-options button[aria-pressed=true]:enabled") ??
-                  document.getElementById("fit-options"))?.focus();
-              }}
-            >
-              <LuSlidersHorizontal />
-              {label("调整", "Adjust")}
-            </button>
-            <button disabled={busy || (targeted ? !screen?.restore || !!screen.managed : !info?.hasBackup)} onClick={reset}>
-              <LuUndo2 />
-              {label("恢复", "Restore")}
-            </button>
-          </div>
+          {!(multiple && screen?.managed) && (
+            <div className="choices wallpaperActions">
+              <button disabled={busy || !info} onClick={choose}>
+                <LuImage />{label("更换壁纸", "Change wallpaper")}
+              </button>
+              {(targeted ? screen?.restore : info?.hasBackup) && (
+                <button disabled={busy} onClick={reset}>
+                  <LuUndo2 />{label("恢复原壁纸", "Restore wallpaper")}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
       {error && <div role="alert" className={cs.errorText}>{error}</div>}
       <details className="wallDetails">
-        <summary>{label("壁纸与轮换", "Wallpaper & slideshow")}
+        <summary>{label("填充与轮换", "Fit and slideshow")}
           <span>{POSITIONS.find((item) => item.value === position)?.[zh ? "zh" : "en"]} · {wall.enabled ? label("轮换中", "On") : label("轮换已关", "Off")}</span>
         </summary>
       <div className="pair wallOptions">
         <section className="panel" id="fit-options" tabIndex={-1}>
           <h2>{label("填充方式", "Fit mode")}</h2>
-          {multiple && <p>{label("Windows 对所有屏幕共用填充方式。请在系统设置中调整。", "Windows shares one fit mode across displays.")}</p>}
+          {multiple && (
+            <>
+              <p>{label("所有显示器共用 Windows 的填充方式。", "Windows uses one fit mode for all displays.")}</p>
+              <button className={cs.link} onClick={() => void openWindowsSettings("personalization")}>
+                {label("打开 Windows 个性化设置", "Open Windows personalization")}
+              </button>
+            </>
+          )}
           {!multiple && wall.enabled && <p>{label("暂停轮换后可调整填充方式", "Pause the slideshow to change fit.")}</p>}
-          <div className="choices">
+          {!multiple && !wall.enabled && <div className="choices">
             {POSITIONS.map(({ value, zh: cn, en }) => {
               return (
                 <button
                   key={value}
                   aria-pressed={position === value}
-                  disabled={multiple || busy || !path || wall.enabled}
+                  disabled={busy || !path}
                   onClick={() => apply(path, value)}
                 >
                   <span className="fitMonitor" data-fit={value} aria-hidden="true">
@@ -358,7 +353,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
                 </button>
               );
             })}
-          </div>
+          </div>}
         </section>
         <section className="panel rotation" id="wall-rotation" tabIndex={-1}>
 
@@ -391,18 +386,18 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
               <LuImages /> {label("添加壁纸或选择合集", "Add wallpapers or choose a collection")}
             </NavLink>
           )}
-          <div>
+          {wall.enabled && <div>
             {label("时间间隔", "Interval")}
             <Select
               disabled={!wall.enabled || busy}
               value={wall.interval}
               options={Array.from(new Set([wall.interval, 300, 900, 1800, 3600, 86400])).map((value) => ({
                 value,
-                label: value / 60 + label(" 分钟", " min"),
+                label: value % 3600 === 0 ? value / 3600 + label(" 小时", " h") : value / 60 + label(" 分钟", " min"),
               }))}
               onChange={(interval) => patchWallConfig({ interval })}
             />
-          </div>
+          </div>}
           <div>
             <NavLink title={label("管理壁纸合集", "Manage collections")} to="/resources/wallpaper">
               {label("来源", "Source")} ›
@@ -415,6 +410,20 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
               placeholder={label("选择合集", "Collection")}
             />
           </div>
+          {wall.enabled && (
+            <>
+              <label className="rotationOption">
+                {label("随机轮换", "Shuffle")}
+                <Switch size="small" disabled={busy} checked={wall.randomize}
+                  onChange={(randomize) => patchWallConfig({ randomize })} />
+              </label>
+              <label className="rotationOption">
+                {label("强调色跟随壁纸", "Use wallpaper accent color")}
+                <Switch size="small" disabled={busy} checked={wall.useAccentColor}
+                  onChange={(useAccentColor) => patchWallConfig({ useAccentColor })} />
+              </label>
+            </>
+          )}
         </section>
       </div>
       </details>

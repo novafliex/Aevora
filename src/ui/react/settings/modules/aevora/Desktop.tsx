@@ -11,7 +11,6 @@ import {
 } from "react-icons/lu";
 
 import { saveSettingsUntilClean } from "../../state/mod.ts";
-import { getWallConfig, patchWallConfig } from "../resources/Widget/Wall/application.ts";
 import { getSuspendOnGameMode, setSuspendOnGameMode } from "../general/application.ts";
 import { WallpaperSection } from "./WallpaperSection.tsx";
 import cs from "./aevora.module.css";
@@ -25,13 +24,13 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
   const [error, setError] = useState("");
 
   const [available, setAvailable] = useState({saved:false, undo:false});
-  const [selected, setSelected] = useState("");
+  const [ready, setReady] = useState(false);
   const actions = [
-    ["default",label("应用 Aevora 默认布局","Apply Aevora default layout"),
+    ["default",label("替换为默认组件","Replace with default widgets"),
       label("将桌面组件替换为时钟和两组本机快捷入口；保留壁纸、Dock、状态栏、插件及其他设置。","Replace desktop widgets with a clock and two local shortcut groups. Keep wallpaper, Dock, status bar, plugins and all other settings.")],
     ["save",label("保存当前布局","Save current layout"),label("保存当前桌面组件、位置与尺寸，替换上次手动保存的布局。","Replace the saved desktop widgets, positions and sizes.")],
     ["restore",label("载入已保存布局","Load saved layout"),label("恢复手动保存的桌面组件、位置与尺寸；不改动 Dock、状态栏或插件。","Restore saved desktop widgets, positions and sizes without touching Dock, status bar or plugins.")],
-    ["undo",label("撤销上次布局操作","Undo last layout change"),label("恢复上一次布局操作前自动备份的桌面组件、位置与尺寸；不改动 Dock、状态栏或插件。","Restore the automatic backup of desktop widgets, positions and sizes without touching Dock, status bar or plugins.")],
+    ["undo",label("恢复自动备份","Restore automatic backup"),label("恢复上一次布局操作前自动备份的桌面组件、位置与尺寸；不改动 Dock、状态栏或插件。","Restore the automatic backup of desktop widgets, positions and sizes without touching Dock, status bar or plugins.")],
     ["clear",label("清空桌面组件","Clear desktop widgets"),label("移除时钟与桌面组件，保留壁纸、Dock、状态栏、插件及其他设置。","Clear the clock and desktop widgets. Keep wallpaper, Dock, status bar, plugins and all other settings.")],
   ] as const;
 
@@ -39,13 +38,17 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
     setBusy(true);
     setError("");
     try {
-      if (action !== "status" && !(await saveSettingsUntilClean())) return;
+      if (action !== "status" && !(await saveSettingsUntilClean())) {
+        setError(label("设置未保存，布局未更改。请重试。", "Settings could not be saved. Layout unchanged. Try again."));
+        return;
+      }
       setAvailable(JSON.parse(await call("aevora_desktop_template", {action})));
-      if (action !== "status") message.success(label("布局操作已完成","Layout updated"));
-      setSelected("");
+      setReady(true);
+      if (action === "save") message.success(label("已保存当前布局", "Layout saved"));
+      else if (action !== "status") message.success(label("布局已更新，可恢复自动备份", "Layout updated. You can restore the automatic backup."));
     } catch (e) {
       setError(String(e));
-      setAvailable({ saved: false, undo: false });
+      if (action === "status") setReady(false);
     } finally {
       setBusy(false);
     }
@@ -59,6 +62,7 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
     setError("");
     try {
       if (!(await saveSettingsUntilClean())) {
+        setError(label("请先重试保存设置，再编辑桌面。", "Retry saving settings before editing."));
         setBusy(false);
         return;
       }
@@ -75,7 +79,7 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
     setError("");
     try {
       await call("aevora_desktop_reset_layout");
-      message.success(label("已恢复默认桌面布局", "Default desktop layout restored"));
+      message.success(label("已重置组件位置和大小", "Widget positions and sizes reset"));
     } catch (e) {
       setError(String(e));
     } finally {
@@ -103,37 +107,56 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
     </>
   );
 
+  function layoutAction(key: typeof actions[number][0]) {
+    const action = actions.find(([id]) => id === key);
+    if (!action || (key === "restore" && !available.saved) || (key === "undo" && !available.undo)) return null;
+    const [, title, detail] = action;
+    if (key === "save" && ready && !available.saved) {
+      return <button type="button" disabled={busy} onClick={() => void template("save")}>{title}</button>;
+    }
+    const confirm = key === "save" ? label("覆盖已保存的布局", "Overwrite saved layout") : title;
+    return (
+      <Popconfirm title={confirm}
+        description={<div style={{ maxWidth: 300 }}>{detail}
+          {key !== "save" && <p>{label("当前布局将成为新的自动备份。", "The current layout becomes the new automatic backup.")}</p>}
+        </div>}
+        okText={confirm} cancelText={label("取消", "Cancel")}
+        okButtonProps={{ danger: key === "clear" }}
+        disabled={busy} onConfirm={() => template(key)}>
+        <button type="button" disabled={busy}>{title}</button>
+      </Popconfirm>
+    );
+  }
+
   return (
-    <section className="panel layoutPanel">
-      <h2>
-        {label("桌面布局", "Desktop layout")}
-        <Popconfirm
-          title={label("恢复默认桌面布局？", "Restore the default desktop layout?")}
-          description={label(
-            "清除已保存的组件位置与尺寸覆盖，让桌面组件回到各自默认位置；不会删除组件或配置。",
-            "Clears saved widget position and size overrides so desktop widgets return to their own defaults. Widgets and settings are not deleted.",
-          )}
-          onConfirm={() => void resetLayout()}
-          disabled={busy}
-        >
-          <button className={cs.linkButton} type="button" disabled={busy}>
-            <LuRotateCcw />
-            {label("恢复默认布局", "Restore default")}
-          </button>
-        </Popconfirm>
-      </h2>
+    <section className="panel layoutPanel" aria-busy={busy}>
+      <h2>{label("桌面布局", "Desktop layout")}</h2>
       <div className="choices templateChoices">
-        {actions.map(([key, title, detail]) => (
-          <Popconfirm key={key} title={title} description={<div style={{maxWidth:310}}>{detail}
-            {key !== "save" && <p>{label("操作前会自动备份当前布局。","The current layout is backed up first.")}</p>}</div>}
-            onConfirm={() => template(key)} open={selected === key}
-            onOpenChange={open => setSelected(open ? key : "")}>
-            <button type="button" disabled={busy || (key === "restore" && !available.saved)
-              || (key === "undo" && !available.undo)}>{title}</button>
-          </Popconfirm>
-        ))}
+        {ready && layoutAction("save")}
+        {layoutAction("restore")}
+        {layoutAction("undo")}
+        {!ready && !busy && <button type="button" onClick={() => void template("status")}>{label("重新读取布局", "Retry loading layouts")}</button>}
       </div>
-      <small>{label("壁纸请在上方单独恢复。完整配置备份位于系统设置。","Restore wallpaper above. Full configuration backups are in System.")}</small>
+      <details className={cs.advanced}>
+        <summary>{label("重置与清空", "Reset or clear widgets")}</summary>
+        <div className="choices templateChoices">
+          <Popconfirm
+            title={label("重置组件位置和大小？", "Reset widget positions and sizes?")}
+            description={<div style={{ maxWidth: 300 }}>{label(
+              "保留现有组件和手动保存的布局。此操作不会创建自动备份。",
+              "Keeps your widgets and saved layout. This reset does not create an automatic backup.",
+            )}</div>}
+            okText={label("重置", "Reset")} cancelText={label("取消", "Cancel")}
+            onConfirm={resetLayout} disabled={busy}
+          >
+            <button type="button" disabled={busy}>
+              <LuRotateCcw />{label("重置位置和大小", "Reset positions and sizes")}
+            </button>
+          </Popconfirm>
+          {layoutAction("default")}
+          {layoutAction("clear")}
+        </div>
+      </details>
       {error && <div role="alert" className={cs.errorText}>{error}</div>}
     </section>
   );
@@ -142,18 +165,17 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
 export function Desktop() {
   const zh = navigator.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
-  const wall = getWallConfig();
   return (
     <>
       <WallpaperSection tools={<LayoutTools primary />} />
       <div className="pair desktopTools">
         <LayoutTools />
         <section className="panel">
-          <h2>{label("显示与效果", "Desktop options")}</h2>
+          <h2>{label("游戏模式", "Game mode")}</h2>
           <div className={cs.optionList}>
             <label className={cs.optionRow}>
               <span>
-                <b>{label("游戏模式下暂停桌面组件", "Suspend desktop widgets in game mode")}</b>
+                <b>{label("全屏游戏时暂停组件活动", "Suspend desktop widgets in game mode")}</b>
                 <small>
                   {label(
                     "全屏游戏运行时暂停非必要动画和轮询，退出后恢复。",
@@ -165,40 +187,6 @@ export function Desktop() {
                 size="small"
                 checked={getSuspendOnGameMode()}
                 onChange={setSuspendOnGameMode}
-              />
-            </label>
-            <label className={cs.optionRow}>
-              <span>
-                <b>{label("壁纸轮换时随机播放", "Shuffle wallpaper slideshow")}</b>
-                <small>
-                  {label(
-                    "仅在启用壁纸轮换时生效；关闭轮换后不会在后台刷新壁纸。",
-                    "Only applies while wallpaper rotation is enabled; no background wallpaper refresh runs when off.",
-                  )}
-                </small>
-              </span>
-              <Switch
-                size="small"
-                disabled={!wall.enabled}
-                checked={wall.randomize}
-                onChange={(randomize) => patchWallConfig({ randomize })}
-              />
-            </label>
-            <label className={cs.optionRow}>
-              <span>
-                <b>{label("从壁纸提取强调色", "Use wallpaper accent color")}</b>
-                <small>
-                  {label(
-                    "让 Aevora 主题强调色跟随当前壁纸；关闭时使用外观页设置。",
-                    "Lets the Aevora accent follow the current wallpaper; when off, Appearance settings are used.",
-                  )}
-                </small>
-              </span>
-              <Switch
-                size="small"
-                disabled={!wall.enabled}
-                checked={wall.useAccentColor}
-                onChange={(useAccentColor) => patchWallConfig({ useAccentColor })}
               />
             </label>
           </div>

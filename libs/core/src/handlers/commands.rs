@@ -431,7 +431,7 @@ slu_commands_declaration! {
     AevoraSettingsArchive =
         @webview()
         @fallible()
-        aevora_settings_archive(action: String, file: Option<PathBuf>, expected: String) -> String,
+        aevora_settings_archive(action: String, file: Option<std::path::PathBuf>, expected: String) -> String,
     AevoraSettingsExport =
         @webview()
         @async()

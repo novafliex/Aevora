@@ -384,12 +384,13 @@ body {
 
 .templateChoices {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr));
   gap: 8px;
 }
 
 .studio .templateChoices > button {
-  min-height: 44px;
+  flex-direction: row;
+  min-height: 36px;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -1831,6 +1832,19 @@ body {
   border-color: var(--aevora-border);
   &:enabled:hover { background: var(--aevora-control-hover); border-color: var(--aevora-border-strong); }
 }
+.studio .current .choices.wallpaperActions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+}
+
+.rotationOption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: var(--aevora-font-small);
+}
+
 .wallDetails {
   border-block: 1px solid var(--aevora-border);
   margin-block: var(--spacing-xl);
@@ -1839,7 +1853,11 @@ body {
     padding: var(--spacing-m) 0;
     font-size: var(--aevora-font-size);
     font-weight: 600;
-    span { float: right; color: var(--aevora-text-secondary); font-weight: 400; }
+    span { margin-inline-start: auto; color: var(--aevora-text-secondary); font-weight: 400; }
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 }
 @container (max-width: 700px) {
@@ -2014,4 +2032,35 @@ body {
 .sampleStage[data-scene="light"] .desktopSurface[data-material="none"] { color: #1a1a1d; }
 @container (min-width: 960px) {
   .canvas[data-page="system"] > .systemIdentity { justify-content: start; }
+}
+
+/* Keep the native details keyboard behavior and indicate the current disclosure state. */
+.studio .canvas details > summary {
+  cursor: pointer;
+  list-style: none;
+  overflow-wrap: anywhere;
+
+  &::before {
+    content: "";
+    display: inline-block;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-inline: 3px 5px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+    color: var(--aevora-text-secondary);
+  }
+
+  &:hover::before { color: var(--aevora-text); }
+}
+.studio .canvas details[open] > summary::before {
+  transform: rotate(45deg);
+  color: var(--aevora-accent-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio .canvas details > summary::before {
+    transition: transform var(--aevora-motion-fast) ease-out;
+  }
 }
