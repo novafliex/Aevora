@@ -31,6 +31,7 @@
   }
 
   let { module: self, sortable = null, pluginId, placement }: Props = $props();
+  const suppressTooltip = $derived(placement === "right");
 
   const noopAttach = () => {};
 
@@ -170,10 +171,10 @@
       data-plugin-id={pluginId}
       data-popup-open={popupOpen}
       data-dragging={sortable?.isDragging}
-      data-tooltip={tooltip}
-      data-tooltip-align-x="Center"
-      data-tooltip-align-y={settingsState.popupAlignY}
-      data-tooltip-origin-y={settingsState.tooltipY}
+      data-tooltip={suppressTooltip ? undefined : tooltip}
+      data-tooltip-align-x={suppressTooltip ? undefined : "Center"}
+      data-tooltip-align-y={suppressTooltip ? undefined : settingsState.popupAlignY}
+      data-tooltip-origin-y={suppressTooltip ? undefined : settingsState.tooltipY}
       style={itemStyle}
       class="ft-bar-item"
       class:ft-bar-item-clickable={!!self.onClick}
@@ -196,7 +197,7 @@
         {#if self.render}
           <canvas bind:this={canvas} class="ft-bar-item-canvas" style:width={canvasWidth}></canvas>
         {:else}
-          <UnknownEvaluatedComponent parentId={self.id} {content} />
+          <UnknownEvaluatedComponent parentId={self.id} {content} suppressTooltip={suppressTooltip} />
         {/if}
       </div>
 

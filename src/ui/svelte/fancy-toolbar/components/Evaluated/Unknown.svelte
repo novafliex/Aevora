@@ -10,9 +10,10 @@
   interface Props {
     parentId: string;
     content: unknown;
+    suppressTooltip?: boolean;
   }
 
-  let { content, parentId }: Props = $props();
+  let { content, parentId, suppressTooltip = false }: Props = $props();
 
   const parsed = $derived(parseComponent(content));
 
@@ -34,11 +35,11 @@
     <span>{parsed.value}</span>
   {:else if parsed.kind === ObjectComponentKind.PlainList}
     {#each parsed.value as entry, idx (idx)}
-      <Unknown {parentId} content={entry} />
+      <Unknown {parentId} content={entry} {suppressTooltip} />
     {/each}
   {:else if parsed.kind === ObjectComponentKind.Group}
     <div style={styleToString(parsed.props.style)}>
-      <Unknown {parentId} content={parsed.props.content} />
+      <Unknown {parentId} content={parsed.props.content} {suppressTooltip} />
     </div>
   {:else if parsed.kind === ObjectComponentKind.Icon}
     <Icon iconName={parsed.props.name as IconName} />
@@ -51,7 +52,7 @@
       <img src={imageSrc(parsed.props)} alt="" />
     {/if}
   {:else if parsed.kind === ObjectComponentKind.Button}
-    <Button {parentId} {...parsed.props} />
+    <Button {parentId} {...parsed.props} tooltip={suppressTooltip ? undefined : parsed.props.tooltip} />
   {/if}
 {/if}
 
