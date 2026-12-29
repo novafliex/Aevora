@@ -25,6 +25,10 @@ fn protected_paths(data: &Path, cache: &Path, local: &Path) -> Vec<ProtectedPath
     paths
 }
 
+fn profile_roots<'a>(data: &'a Path, cache: &'a Path) -> [&'a Path; 2] {
+    [data, cache]
+}
+
 #[cfg(windows)]
 pub fn restrict_private_assets() -> crate::error::Result<()> {
     use crate::{app::get_app_handle, utils::constants::SEELEN_COMMON};
@@ -32,6 +36,13 @@ pub fn restrict_private_assets() -> crate::error::Result<()> {
 
     let app = get_app_handle();
     let scope = app.asset_protocol_scope();
+    // tauri.conf.json only knows the default $APPDATA/$APPCACHE locations.
+    // AEVORA_DATA_DIR / AEVORA_CACHE_DIR can relocate the active profile, so
+    // expose those roots just like the defaults; explicit forbids below still
+    // take precedence over these allows.
+    for root in profile_roots(SEELEN_COMMON.app_data_dir(), SEELEN_COMMON.app_cache_dir()) {
+        scope.allow_directory(root, true)?;
+    }
     // Resolve the active independent profile and any explicit data/cache
     // overrides rather than assuming the static $APPDATA/$APPCACHE locations.
     let local = app.path().app_local_data_dir()?;
@@ -51,6 +62,22 @@ pub fn restrict_private_assets() -> crate::error::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_overrides_allow_active_roots_and_forbid_private_subpaths() {
+        let data = Path::new("custom-data");
+        let cache = Path::new("custom-cache");
+        assert_eq!(profile_roots(data, cache), [data, cache]);
+        let blocked = protected_paths(data, cache, Path::new("local-profile"));
+        assert!(blocked.contains(&ProtectedPath::File(data.join("permissions.json"))));
+        assert!(blocked.contains(&ProtectedPath::File(data.join("clipboard_history.bin"))));
+        assert!(blocked.contains(&ProtectedPath::File(data.join(".backup"))));
+        assert!(blocked.contains(&ProtectedPath::Directory(cache.join("gpu"))));
+        // Active roots are allowed as a whole, but the sensitive files above
+        // are explicitly forbidden (Tauri gives forbidden patterns precedence).
+        assert!(!blocked.contains(&ProtectedPath::Directory(data.to_path_buf())));
+        assert!(!blocked.contains(&ProtectedPath::Directory(cache.to_path_buf())));
+    }
 
     #[test]
     fn profile_overrides_protect_sensitive_files_and_browser_storage_not_display_assets() {

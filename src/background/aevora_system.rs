@@ -5,6 +5,7 @@ use crate::error::Result;
 
 fn windows_settings_target(page: &str) -> Result<&'static str> {
     match page {
+        "powersleep" => Ok("ms-settings:powersleep"),
         "multitasking" => Ok("ms-settings:multitasking"),
         "display" => Ok("ms-settings:display"),
         "sound" => Ok("ms-settings:sound"),

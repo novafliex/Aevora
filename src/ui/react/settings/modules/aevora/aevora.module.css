@@ -157,12 +157,24 @@
   color: var(--aevora-text-secondary);
 }
 
+.dockWallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.86;
+  pointer-events: none;
+}
+
 .dockPreviewScene {
   isolation: isolate;
+  overflow: hidden;
 
   > [role="alert"], .dockPreviewStatus {
     color: white;
-    background: transparent;
+    background: rgb(0 0 0 / 58%);
     padding: 6px 10px;
     border-radius: var(--aevora-radius-control);
     overflow-wrap: anywhere;
@@ -270,11 +282,12 @@
   position: absolute;
   right: 8px;
   bottom: 5px;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 11px;
   color: white;
-  background: transparent;
+  background: rgb(0 0 0 / 58%);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Components */

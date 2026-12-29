@@ -2,6 +2,7 @@ import { appearance } from "../../state/appearance.ts";
 import { IconPackManager, invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import type { MediaPlayer, UserAppWindow, WegItems } from "@seelen-ui/lib/types";
 import { chooseSource, loadPrefs, preferenceEvent, type MusicPrefs } from "libs/ui/music/policy";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,6 +26,24 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
   const [icons, setIcons] = useState<IconPackManager>();
   const [error, setError] = useState("");
   const [prefs, setPrefs] = useState(loadPrefs);
+  const [wallpaper, setWallpaper] = useState("");
+
+  useEffect(() => {
+    if (compact) return;
+    let disposed = false;
+    // Real wallpaper behind the capsules keeps the preview faithful to the live desktop.
+    void invoke(SeelenCommand.AevoraWallpaperGet).then((raw: string) => {
+      try {
+        const parsed = JSON.parse(raw) as { path?: string };
+        if (!disposed && parsed.path) setWallpaper(convertFileSrc(parsed.path));
+      } catch {
+        // Windows may be using a solid color or the wallpaper path may be unavailable.
+      }
+    }).catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, [compact]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -106,6 +125,9 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
   return (
     <div ref={frame} className={cs.dockPreviewScene} data-side={side.toLowerCase()}
       data-compact={compact} style={{ "--preview-scale": String(scale) }}>
+      {!compact && wallpaper && (
+        <img className={cs.dockWallpaper} src={wallpaper} alt="" decoding="async" onError={() => setWallpaper("")} />
+      )}
       {enabled && error && <span role="alert" className={cs.errorText}>{error}</span>}
       {enabled && apps.length > 0 && (
         <div className={cs.dockPreviewApps} style={{ flexDirection: vertical ? "column" : "row", gap: gap * scale }}>
