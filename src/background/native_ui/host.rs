@@ -688,6 +688,11 @@ fn paint_clock(hwnd: HWND) {
         }
         let Some(target) = clock.target.as_ref() else { return; };
         unsafe {
+            // The client rect and every draw metric are already physical pixels
+            // (scaled by `dpi_scale`). Direct2D render targets default to the
+            // system DPI, which would scale the scene a second time at 125-200%
+            // and push the date line out of the window. Pin 1 DIP to 1 pixel.
+            target.SetDpi(96.0, 96.0);
             target.BeginDraw();
             draw_clock_scene(graphics, target, width, height, scale, &clock.spec.settings);
             match target.EndDraw(None, None) {
