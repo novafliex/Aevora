@@ -62,6 +62,15 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+function aspectRatio(width: number, height: number): string {
+  if (!width || !height) return "";
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const divisor = gcd(width, height);
+  const w = width / divisor;
+  const h = height / divisor;
+  return w <= 32 && h <= 32 ? `${w}:${h}` : `${(width / height).toFixed(2)}:1`;
+}
+
 function fitStyle(position: string): React.CSSProperties["objectFit"] {
   if (position === "fit" || position === "center") return "contain";
   if (position === "stretch") return "fill";
@@ -265,13 +274,13 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
               value={screen?.id} disabled={busy} onChange={(event) => setDisplay(event.currentTarget.value)}>
               {screens.map((item, index) => (
                 <option key={item.id} value={item.id}>
-                  {label("显示器", "Display")} {index + 1} · {item.width} × {item.height}
+                  {label("显示器", "Display")} {index + 1} · {item.width} × {item.height} · {aspectRatio(item.width, item.height)}
                   {item.primary && label("（主屏）", " (Primary)")}
                 </option>
               ))}
             </select>
           )}
-          {screen && !multiple && <small>{screen.width} × {screen.height} · {label("显示器", "Display")}</small>}
+          {screen && !multiple && <small>{screen.width} × {screen.height} · {aspectRatio(screen.width, screen.height)} · {label("显示器", "Display")}</small>}
           {multiple && screen?.managed && <p>{label("此屏由壁纸管理器控制。请在多屏布局中设置其来源。", "Use Displays to manage this slideshow.")}</p>}
           <h2>{(screen?.managed ?? wall.enabled) ? label("轮换中的壁纸", "Slideshow wallpaper") : label("当前壁纸", "Current wallpaper")}</h2>
           {canStep && (

@@ -154,7 +154,7 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
           </> : <small>{zh ? "无媒体会话" : "No media session"}</small>}
         </div>
       )}
-      {(!enabled || !error && !apps.length && !showMedia) && (
+      {!compact && (!enabled || !error && !apps.length && !showMedia) && (
         <span className={cs.dockPreviewStatus}>{!enabled ? (zh ? "Dock 已关闭" : "Dock disabled") :
           items ? (zh ? "暂无应用或媒体会话" : "No apps or media session") : (zh ? "正在读取…" : "Loading…")}</span>
       )}

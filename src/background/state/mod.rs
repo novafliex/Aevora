@@ -15,7 +15,7 @@ use seelen_core::{
         by_monitor::MonitorConfiguration, by_wallpaper::WallpaperInstanceSettings,
     },
 };
-use tauri::WebviewWindow;
+use tauri::{Emitter, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::{
@@ -60,7 +60,10 @@ impl crate::tauri_handlers::Handlers {
         request_widget_permission(&webview, WidgetPerm::ModifyConfiguration)?;
         TOOLBAR_ITEMS_MANAGER.write(items.clone())?;
         // Keep open toolbars in sync when another window (e.g. settings) edits entries.
-        crate::app::emit_to_webviews("aevora://toolbar-items-changed", &items);
+        // This is an internal event consumed by the built-in toolbar webviews.
+        if let Ok(payload) = serde_json::to_string(&items) {
+            let _ = get_app_handle().emit_str("aevora://toolbar-items-changed", payload);
+        }
         Ok(())
     }
 

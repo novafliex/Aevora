@@ -1867,15 +1867,22 @@ body {
 
 .canvas[data-page="dock"] {
   .sliderField:has(.ant-input-number) {
-    width: min(100%, 296px);
+    width: min(100%, 286px);
     display: grid;
-    gap: var(--spacing-s);
-    grid-template-columns: minmax(64px, 1fr) 72px auto;
+    gap: 6px;
+    grid-template-columns: minmax(40px, 1fr) 72px 18px;
     align-items: center;
     font-variant-numeric: tabular-nums;
-    .ant-slider { width: 100% !important; }
+    overflow: visible;
+    .ant-slider { width: 100% !important; min-width: 0; }
+    .ant-input-number { width: 72px; min-width: 0; }
   }
-  .sliderUnit { color: var(--aevora-text-secondary); }
+  .sliderUnit {
+    display: inline-block;
+    min-width: 18px;
+    color: var(--aevora-text-secondary);
+    white-space: nowrap;
+  }
 }
 .dockMaterials {
   display: grid;

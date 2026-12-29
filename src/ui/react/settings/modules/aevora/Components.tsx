@@ -60,6 +60,17 @@ function kindLabel(widget: Widget, zh: boolean): string {
   return zh ? "内置组件" : "Built-in";
 }
 
+function shapePreview(id: string): { kind: string; glyph: string } | null {
+  if (id === "@seelen/fancy-toolbar") return { kind: "bar", glyph: "···" };
+  if (id === "@seelen/wallpaper-manager") return { kind: "wall", glyph: "" };
+  if (id.endsWith("aevora-notes")) return { kind: "note", glyph: "" };
+  if (id.endsWith("aevora-todo")) return { kind: "todo", glyph: "" };
+  if (id.endsWith("aevora-calendar")) return { kind: "calendar", glyph: "" };
+  if (id.endsWith("aevora-performance")) return { kind: "performance", glyph: "" };
+  if (id.endsWith("aevora-focus")) return { kind: "focus", glyph: "" };
+  return null;
+}
+
 function ComponentShape({ widget }: { widget: Widget }) {
   const config = settings.value.byWidget[widget.id];
   if (widget.id === "@seelen/weg" && config?.enabled) {
@@ -78,7 +89,7 @@ function ComponentShape({ widget }: { widget: Widget }) {
       const stride = workspace.iconSize + workspace.gap;
       const ratio = Math.min(1, 96 / (columns * stride), 64 / (rows * stride));
       return (
-        <span className={cs.workspaceSample} title={workspace.title} style={{
+        <span className={cs.workspaceSample} title={workspace.title} data-preview="workspace" style={{
           gridTemplateColumns: "repeat(" + columns + ", minmax(0, 1fr))",
           width: Math.max(24, columns * stride * ratio),
           gap: workspace.gap * ratio,
@@ -97,6 +108,20 @@ function ComponentShape({ widget }: { widget: Widget }) {
         </span>
       );
     }
+  }
+  const preview = shapePreview(widget.id);
+  if (preview) {
+    return (
+      <span className={cs.shapePreview} data-preview={preview.kind} aria-hidden="true">
+        {preview.kind === "bar" && <><i /><b /><em /></>}
+        {preview.kind === "wall" && <><i /><b /></>}
+        {preview.kind === "note" && <><i /><i /><i /></>}
+        {preview.kind === "todo" && <><span><i /><b /></span><span><i /><b /></span><span><i /><b /></span></>}
+        {preview.kind === "calendar" && <><b /><span>{Array.from({ length: 8 }, (_, index) => <i key={index} />)}</span></>}
+        {preview.kind === "performance" && <><i /><i /><i /><i /><b /></>}
+        {preview.kind === "focus" && <><i /><b /></>}
+      </span>
+    );
   }
   return <Icon iconName={(widget.icon as any) || "BiSolidWidget"} />;
 }

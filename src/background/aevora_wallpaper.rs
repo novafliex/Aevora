@@ -24,6 +24,7 @@ struct WallpaperInfo {
     bounds: Vec<serde_json::Value>,
     screens: Vec<DisplayImage>,
     path: String,
+    bytes: Option<u64>,
     position: String,
     has_backup: bool,
     backup_path: Option<String>,
@@ -266,24 +267,34 @@ impl crate::tauri_handlers::Handlers {
                 .map(|target| target.to_string_lossy().to_string())
         });
         let info = match result {
-            Ok((path, position, screens)) => WallpaperInfo {
-                bounds: crate::aevora_desktop::preview_bounds(),
-                screens,
-                path: if crate::virtual_desktops::native_wallpaper::is_wall_enabled_on_primary() {
+            Ok((path, position, screens)) => {
+                let path = if crate::virtual_desktops::native_wallpaper::is_wall_enabled_on_primary() {
                     crate::virtual_desktops::native_wallpaper::primary_static_wallpaper()
                         .map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
                 } else {
                     path
-                },
-                position: position_name(position).to_string(),
-                has_backup: backup_path.is_some(),
-                backup_path,
-                error: None,
-            },
+                };
+                let bytes = if path.is_empty() {
+                    None
+                } else {
+                    fs::metadata(&path).ok().map(|meta| meta.len())
+                };
+                WallpaperInfo {
+                    bounds: crate::aevora_desktop::preview_bounds(),
+                    screens,
+                    path,
+                    bytes,
+                    position: position_name(position).to_string(),
+                    has_backup: backup_path.is_some(),
+                    backup_path,
+                    error: None,
+                }
+            }
             Err(error) => WallpaperInfo {
                 bounds: Vec::new(),
                 screens: Vec::new(),
                 path: String::new(),
+                bytes: None,
                 position: "fill".into(),
                 has_backup: backup_path.is_some(),
                 backup_path,
