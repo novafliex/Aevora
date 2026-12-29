@@ -1,4 +1,4 @@
-import { needRestart, settings } from "../../state/mod";
+import { settings } from "../../state/mod";
 import type { PerformanceModeSettings, StartOfWeek } from "@seelen-ui/lib/types";
 
 /**
@@ -97,7 +97,6 @@ export function getHardwareAcceleration(): boolean {
  * Sets the hardware acceleration setting
  */
 export function setHardwareAcceleration(hardwareAcceleration: boolean) {
-  needRestart.value = true;
   settings.value = {
     ...settings.value,
     hardwareAcceleration,

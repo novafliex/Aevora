@@ -116,8 +116,10 @@ export function resetWidgetConfig(widgetId: WidgetId) {
       ...settings.value.byWidget,
       [widgetId]: {
         ...(DEFAULT_SETTINGS.byWidget[widgetId] ?? {}),
-        // Keep enabled state
+        // Type defaults must not delete user-created instances or shortcut overrides.
         enabled: config.enabled,
+        ...(config.$instances !== undefined && { $instances: config.$instances }),
+        ...(config.$shortcuts !== undefined && { $shortcuts: config.$shortcuts }),
       },
     },
   };

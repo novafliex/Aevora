@@ -1,29 +1,27 @@
 <script lang="ts">
   import { getPlaybackClock } from "../state.svelte";
-  const screen = getPlaybackClock();
-
   import type { MediaPlayer } from "@seelen-ui/lib/types";
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
-  import { nanosecondsToPlayingTime } from "libs/ui/utils";
   import { onDestroy, untrack } from "svelte";
   import { createControlWriter } from "libs/ui/svelte/utils/controlWriter.ts";
   import { trackKey } from "libs/ui/music/policy";
   import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
+  import { formatMediaTime, mediaTimelineInfo } from "../mediaModel.ts";
 
   interface Props {
     session: MediaPlayer;
   }
 
   let { session }: Props = $props();
-
-  const NS_PER_SECOND = 1_000_000_000;
-  const NS_PER_MS = 1_000_000;
+  const screen = getPlaybackClock();
 
   let isSeeking = $state(false);
   let seekingPositionSeconds = $state(0);
   let seekingTrackKey: string | null = null;
-
   let anchor = $state.raw<PlaybackAnchor | null>(null);
+
+  const timeline = $derived(mediaTimelineInfo(session.timeline));
+  const seekable = $derived(session.availableControls.seek && timeline.valid);
 
   $effect(() => {
     const sample = mediaPlaybackSample(session);
@@ -33,18 +31,25 @@
     if (next !== previous) anchor = next;
   });
 
-  const livePosition = $derived(playbackPositionMs(anchor, screen.now) * NS_PER_MS);
-
-  const position = $derived(
-    isSeeking ? seekingPositionSeconds * NS_PER_SECOND : livePosition,
+  const livePositionMs = $derived(playbackPositionMs(anchor, screen.now));
+  const positionMs = $derived(
+    isSeeking ? Math.max(0, seekingPositionSeconds * 1000) : livePositionMs,
   );
+  const progressPercent = $derived.by(() => {
+    if (!timeline.valid) return 0;
+    return Math.max(0, Math.min(100, ((positionMs - timeline.startMs) / (timeline.endMs - timeline.startMs)) * 100));
+  });
 
-  const writer = createControlWriter(200, (key, positionSeconds) => {
-    const [id, track] = JSON.parse(key) as [string, string];
-    // A queued scrub must not be sent to a newly selected source or song.
-    if (trackKey(session) !== track) return Promise.resolve();
-    return invoke(SeelenCommand.MediaSeek, { id, position: Math.round(positionSeconds * NS_PER_SECOND) });
-  }, (_key, error) => console.error(error));
+  const writer = createControlWriter(
+    200,
+    (key, positionSeconds) => {
+      const [id, track] = JSON.parse(key) as [string, string];
+      // A queued scrub must not be sent to a newly selected source or song.
+      if (trackKey(session) !== track) return Promise.resolve();
+      return invoke(SeelenCommand.MediaSeek, { id, position: Math.round(positionSeconds * 1_000_000_000) });
+    },
+    (_key, error) => console.error(error),
+  );
   onDestroy(() => writer.flushAndDispose());
 
   function onSeekInput(e: Event & { currentTarget: HTMLInputElement }) {
@@ -62,20 +67,33 @@
   }
 </script>
 
-<div class="media-session-progress">
-  <span class="media-session-time">{nanosecondsToPlayingTime(position)}</span>
-  <input
-    type="range"
-    disabled={!session.availableControls.seek || session.timeline.end <= session.timeline.start}
-    class="media-session-progress-bar"
-    min={Math.floor(session.timeline.start / NS_PER_SECOND)}
-    max={Math.ceil(session.timeline.end / NS_PER_SECOND)}
-    step={1}
-    value={Math.round(position / NS_PER_SECOND)}
-    oninput={onSeekInput}
-    onchange={onSeekCommit}
-    onpointercancel={onSeekCommit}
-    onblur={onSeekCommit}
-  />
-  <span class="media-session-time">{nanosecondsToPlayingTime(session.timeline.end)}</span>
-</div>
+{#if timeline.valid}
+  <div class="media-progress" class:media-progress-static={!seekable}>
+    <div class="media-progress-track">
+      {#if seekable}
+        <input
+          type="range"
+          class="aevora-range media-progress-range"
+          style:--aevora-progress={`${progressPercent}%`}
+          min={timeline.startMs / 1000}
+          max={timeline.endMs / 1000}
+          step={1}
+          value={Math.round(positionMs / 1000)}
+          aria-label="播放进度"
+          oninput={onSeekInput}
+          onchange={onSeekCommit}
+          onpointercancel={onSeekCommit}
+          onblur={onSeekCommit}
+        />
+      {:else}
+        <div class="media-progress-readonly" aria-hidden="true">
+          <span style:width={`${progressPercent}%`}></span>
+        </div>
+      {/if}
+    </div>
+    <div class="media-progress-times">
+      <span>{formatMediaTime(positionMs)}</span>
+      <span>{formatMediaTime(timeline.endMs)}</span>
+    </div>
+  </div>
+{/if}

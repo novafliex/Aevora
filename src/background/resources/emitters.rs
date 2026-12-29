@@ -101,7 +101,7 @@ impl ResourceManager {
 
         let state = FULL_STATE.load();
         let widget_refs: Vec<_> = widgets.iter().map(|w| w.as_ref()).collect();
-        let (resolved, has_conflicts) = resolve_shortcuts(&state.settings, &widget_refs);
+        let (_, has_conflicts) = resolve_shortcuts(&state.settings, &widget_refs);
         if has_conflicts {
             show_shortcut_conflict_popup().log_error();
         }

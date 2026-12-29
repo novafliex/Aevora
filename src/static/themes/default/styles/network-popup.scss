@@ -1,63 +1,51 @@
 .network-popup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
+  gap: var(--aevora-panel-gap);
 
-  .network-no-adapter {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--spacing-2xl) var(--spacing-l);
-    color: var(--slu-std-fg-muted-color);
-    font-style: italic;
+  .network-no-adapter,
+  .network-empty {
+    padding: 16px 10px;
+    color: var(--aevora-panel-fg-muted);
+    font-size: 12.5px;
     text-align: center;
   }
 
   .network-radio-control {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--spacing-xs) var(--spacing-2xs);
-    border-radius: var(--radius-s);
-    background-color: var(--slu-std-bg-light-color);
-    box-shadow: var(--shadow-s);
-
-    .network-radio-label {
-      display: flex;
-      align-items: center;
-      gap: var(--spacing-xs);
-      font-weight: 600;
-    }
+    min-height: 50px;
+    padding: 7px 10px;
   }
 
   .network-section {
     display: flex;
     flex-direction: column;
+    gap: 3px;
+    min-width: 0;
 
     &:not(:last-child) {
-      padding-bottom: var(--spacing-xs);
-      border-bottom: 1px solid var(--slu-std-fg-muted-color);
+      padding-bottom: 4px;
     }
 
     .network-section-title {
       display: flex;
       align-items: center;
       justify-content: space-between;
-
-      padding-left: var(--spacing-xs);
-      margin-bottom: var(--spacing-xs);
+      min-height: 22px;
+      padding: 0 2px;
+      color: var(--aevora-panel-fg-muted);
+      font-size: 11px;
       font-weight: 600;
-      color: var(--slu-std-fg-secondary-color);
-
+      letter-spacing: 0.04em;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
 
       .network-section-toggle {
-        display: flex;
-        padding: var(--spacing-2xs);
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border-radius: 7px;
 
         .slu-icon {
-          transition: transform 0.2s ease;
+          transition: transform var(--aevora-panel-duration) ease;
         }
 
         &.expanded .slu-icon {
@@ -68,9 +56,11 @@
       .network-scanning {
         display: flex;
         align-items: center;
-        color: var(--slu-std-fg-secondary-color);
+        color: var(--aevora-panel-fg-muted);
 
         .svg-icon {
+          width: 15px;
+          height: 15px;
           animation: rotateToTheLeft 1s linear infinite;
         }
       }
@@ -79,210 +69,255 @@
     .network-section-entries {
       display: flex;
       flex-direction: column;
-      gap: var(--spacing-xs);
-
+      gap: 2px;
       max-height: 300px;
-      overflow-x: visible;
+      overflow-x: hidden;
       overflow-y: auto;
-
-      .wlan-entry {
-        display: flex;
-        flex-direction: column;
-        gap: var(--spacing-xs);
-        padding: var(--spacing-xs);
-        border-radius: var(--radius-s);
-
-        &:hover {
-          background-color: var(--slu-std-ui-hover-overlay);
-        }
-
-        &.wlan-entry-selected {
-          background-color: var(--slu-std-ui-selected-overlay);
-        }
-
-        .wlan-entry-info {
-          display: flex;
-          align-items: center;
-          gap: var(--spacing-xs);
-
-          .svg-icon {
-            height: 20px;
-          }
-
-          .wlan-entry-ssid {
-            flex: 1;
-            font-weight: 500;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-          }
-
-          .wlan-entry-band {
-            font-weight: 600;
-            color: var(--slu-std-fg-secondary-color);
-            background-color: var(--slu-std-bg-light-color);
-            border-radius: var(--radius-xs);
-            padding: var(--spacing-2xs) var(--spacing-2xs);
-          }
-        }
-
-        .wlan-entry-sign-in {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: var(--spacing-xs);
-
-          .wlan-entry-sign-in-status {
-            color: var(--color-yellow-800);
-          }
-        }
-
-        .wlan-entry-extra-info {
-          color: var(--slu-std-fg-secondary-color);
-
-          li {
-            display: flex;
-            gap: var(--spacing-xs);
-
-            b {
-              min-width: 90px;
-              color: var(--slu-std-fg-color);
-            }
-          }
-        }
-
-        .wlan-entry-fields {
-          display: flex;
-          flex-direction: column;
-          gap: var(--spacing-xs);
-        }
-
-        .wlan-entry-actions {
-          display: flex;
-          justify-content: flex-end;
-          gap: var(--spacing-xs);
-        }
-      }
-
-      .adapter-entry {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-xs);
-        padding: var(--spacing-xs);
-        border-radius: var(--radius-s);
-
-        > .slu-icon {
-          height: 20px;
-        }
-
-        .adapter-entry-info {
-          display: flex;
-          flex-direction: column;
-          flex: 1;
-          min-width: 0;
-
-          .adapter-entry-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: var(--spacing-xs);
-            min-width: 0;
-          }
-
-          .adapter-entry-name {
-            font-weight: 500;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-          }
-
-          .adapter-entry-details {
-            display: flex;
-            align-items: center;
-            gap: var(--spacing-xs);
-            color: var(--slu-std-fg-secondary-color);
-
-            .adapter-entry-no-access {
-              color: var(--color-yellow-800);
-            }
-
-            .adapter-entry-ip {
-              overflow: hidden;
-              text-overflow: ellipsis;
-              white-space: nowrap;
-              user-select: text;
-            }
-
-            .adapter-entry-copy {
-              flex-shrink: 0;
-              padding: var(--spacing-2xs);
-            }
-          }
-        }
-      }
-
-      .network-empty {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        height: 100px;
-        color: var(--slu-std-fg-muted-color);
-        font-style: italic;
-      }
+      overscroll-behavior: contain;
     }
   }
 
-  .network-footer {
-    > button {
-      font-weight: 600;
+  .wlan-entry,
+  .adapter-entry,
+  .hotspot-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    padding: 7px 8px;
+    border-radius: 10px;
+    transition: background-color var(--aevora-panel-duration) ease;
+
+    &:hover {
+      background: var(--aevora-panel-surface-hover);
     }
   }
 
+  .wlan-entry-selected {
+    background: var(--aevora-panel-surface-active);
+  }
+
+  .wlan-entry-info,
+  .adapter-entry,
   .hotspot-entry {
     display: flex;
     align-items: center;
-    gap: var(--spacing-xs);
+    gap: 8px;
+    min-width: 0;
+  }
 
-    padding: var(--spacing-xs) var(--spacing-xs);
-    border-radius: var(--radius-s);
+  .wlan-entry-info {
+    min-height: 28px;
 
-    &:hover {
-      background-color: var(--slu-std-ui-hover-overlay);
+    > .svg-icon {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      color: var(--aevora-panel-fg-secondary);
     }
 
-    .hotspot-entry-label {
+    .wlan-entry-ssid {
       flex: 1;
-      font-weight: 500;
+      min-width: 0;
       overflow: hidden;
+      color: var(--aevora-panel-fg);
+      font-size: 13px;
+      font-weight: 500;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .hotspot-entry-status {
+    .wlan-entry-band {
+      flex: none;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--aevora-panel-surface);
+      color: var(--aevora-panel-fg-muted);
+      font-size: 10.5px;
       font-weight: 600;
-      color: var(--slu-std-fg-muted-color);
+    }
 
-      &.hotspot-entry-status-on {
-        color: var(--slu-std-fg-color);
+    > .svg-icon:last-child:not(:first-child) {
+      width: 14px;
+      height: 14px;
+      color: var(--aevora-panel-fg-muted);
+    }
+  }
+
+  .wlan-entry-sign-in {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+
+    .wlan-entry-sign-in-status {
+      color: color-mix(in srgb, #f0b35a 80%, var(--aevora-panel-fg));
+      font-size: 12px;
+    }
+  }
+
+  .wlan-entry-extra-info {
+    margin: 0;
+    padding: 0;
+    color: var(--aevora-panel-fg-muted);
+    font-size: 11.5px;
+    list-style: none;
+
+    li {
+      display: flex;
+      gap: 8px;
+
+      b {
+        min-width: 82px;
+        color: var(--aevora-panel-fg-secondary);
+        font-weight: 600;
       }
     }
+  }
+
+  .wlan-entry-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    input {
+      width: 100%;
+      box-sizing: border-box;
+    }
+  }
+
+  .wlan-entry-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .wlan-entry-connecting {
+    color: var(--aevora-panel-fg-muted);
+    font-size: 12px;
+  }
+
+  .wlan-entry-privacy-note {
+    color: var(--aevora-panel-fg-muted);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .wlan-entry-error {
+    padding: 7px 9px;
+    border: 1px solid color-mix(in srgb, #ff8f8f 28%, transparent);
+    border-radius: 9px;
+    background: color-mix(in srgb, #ff6b6b 10%, transparent);
+    color: color-mix(in srgb, #ffb4b4 84%, var(--aevora-panel-fg));
+    font-size: 11.5px;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+
+  .adapter-entry {
+    flex-direction: row;
+
+    > .slu-icon {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      color: var(--aevora-panel-fg-secondary);
+    }
+
+    .adapter-entry-info {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+
+      .adapter-entry-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .adapter-entry-name {
+        overflow: hidden;
+        color: var(--aevora-panel-fg);
+        font-size: 12.5px;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .adapter-entry-details {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        color: var(--aevora-panel-fg-muted);
+        font-size: 11px;
+
+        .adapter-entry-no-access {
+          color: color-mix(in srgb, #f0b35a 80%, var(--aevora-panel-fg));
+        }
+
+        .adapter-entry-ip {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          user-select: text;
+        }
+
+        .adapter-entry-copy {
+          flex: none;
+          padding: 2px;
+        }
+      }
+    }
+  }
+
+  .hotspot-entry-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--aevora-panel-fg);
+    font-size: 13px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hotspot-entry-status {
+    color: var(--aevora-panel-fg-muted);
+    font-size: 11.5px;
+
+    &.hotspot-entry-status-on {
+      color: var(--aevora-panel-accent);
+    }
+  }
+
+  .network-footer {
+    display: flex;
+    justify-content: flex-start;
   }
 }
 
 .hotspot-view {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
+  gap: var(--aevora-panel-gap);
 
   .hotspot-view-header {
     display: flex;
     align-items: center;
-    gap: var(--spacing-xs);
+    gap: 8px;
+    min-width: 0;
 
     .hotspot-view-title {
       flex: 1;
-      font-weight: 600;
+      min-width: 0;
       overflow: hidden;
+      font-size: var(--aevora-panel-title-size);
+      font-weight: 600;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -292,41 +327,44 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: var(--spacing-s);
-    border-radius: var(--radius-m);
-    background-color: var(--color-fixed-gray-25); // QR codes need a light background in any scheme
+    padding: 12px;
+    border-radius: 12px;
+    background: #fff;
 
     img {
-      width: 176px;
-      height: 176px;
+      width: 168px;
+      height: 168px;
     }
   }
 
   .hotspot-info {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-xs);
-    padding: var(--spacing-xs) var(--spacing-xs);
-    border-radius: var(--radius-m);
-    background-color: var(--slu-std-bg-light-color);
-    box-shadow: var(--shadow-s);
+    gap: 8px;
+    padding: 10px;
+    border-radius: 12px;
+    background: var(--aevora-panel-surface);
 
     .hotspot-info-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--spacing-xs);
+      gap: 10px;
 
       .hotspot-info-label {
+        color: var(--aevora-panel-fg-muted);
+        font-size: 11px;
         font-weight: 600;
-        color: var(--slu-std-fg-secondary-color);
+        letter-spacing: 0.03em;
         text-transform: uppercase;
-        letter-spacing: 0.5px;
       }
 
       .hotspot-info-value {
-        font-weight: 500;
+        min-width: 0;
         overflow: hidden;
+        color: var(--aevora-panel-fg);
+        font-size: 12.5px;
+        font-weight: 500;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
@@ -334,15 +372,14 @@
       .hotspot-info-password {
         display: flex;
         align-items: center;
-        gap: var(--spacing-2xs);
+        gap: 4px;
       }
     }
   }
 
   .hotspot-footer {
-    > button {
-      font-weight: 600;
-    }
+    display: flex;
+    justify-content: flex-start;
   }
 }
 
@@ -352,30 +389,5 @@
   }
   to {
     transform: rotate(-360deg);
-  }
-}
-
-
-.network-popup {
-  .wlan-entry-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacing-xs);
-  }
-
-  .wlan-entry-error {
-    padding: var(--spacing-xs);
-    border-radius: var(--radius-s);
-    background-color: var(--slu-std-bg-light-color);
-    color: var(--color-red-800);
-    font-size: 0.78rem;
-    line-height: 1.35;
-    word-break: break-word;
-  }
-
-  .wlan-entry-privacy-note {
-    color: var(--slu-std-fg-muted-color);
-    font-size: 0.72rem;
-    line-height: 1.35;
   }
 }

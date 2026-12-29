@@ -1,36 +1,68 @@
 ﻿<script lang="ts">
   import type { MediaPlayer } from "@seelen-ui/lib/types";
-  import { FileIcon, iconPackManager } from "libs/ui/svelte/components/Icon";
+  import { FileIcon } from "libs/ui/svelte/components/Icon";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { activatePlayer } from "libs/ui/music/activation";
   import MediaProgress from "./MediaProgress.svelte";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
 
   let { session }: { session: MediaPlayer } = $props();
-  const thumbnail = $derived.by(() => {
-    if(session.thumbnail) return convertFileSrc(session.thumbnail);
-    const icon=iconPackManager.value.getCustomIcon("defaultPlayerThumbnail");
-    return icon ? iconPackManager.resolve(icon).src : "";
-  });
-  let error=$state("");
-  async function openPlayer(){try{await activatePlayer(session);error=""}catch(e){error=String(e)}}
+
+  const isZh = navigator.language.toLowerCase().startsWith("zh");
+  const L = (zh: string, en: string) => (isZh ? zh : en);
+
+  const thumbnail = $derived(session.thumbnail ? convertFileSrc(session.thumbnail) : "");
+  const title = $derived(session.title || session.owner.name);
+  const source = $derived(session.owner.name || session.umid);
+  let error = $state("");
+
+  async function openPlayer() {
+    try {
+      await activatePlayer(session);
+      error = "";
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
 </script>
 
-<div class="media-session" style:background-color="#202126" style:color="#f5f5f5">
-  <button class="media-session-thumbnail-container" aria-label="Open player" title={error||"Open player"} onclick={openPlayer}>
-    <img class="media-session-thumbnail" src={thumbnail} alt="" />
-  </button>
-  <button class="media-session-info" aria-label="Open player" title={error||"Open player"} onclick={openPlayer}>
-    <h4 class="media-session-title">{session.title}</h4>
-    <span class="media-session-author">{session.author}</span>
-  </button>
-  <button class="media-app-open" title={session.owner.name} onclick={openPlayer}><FileIcon class="media-session-app-icon" umid={session.umid}/></button>
-  <MediaProgress {session}/>
-  <MediaTransport {session}/>
-  {#if error}<small role="status">{error}</small>{/if}
-</div>
-<style>
-.media-session-info,.media-session-thumbnail-container,.media-app-open{border:0;background:none;color:inherit;cursor:pointer;padding:0;text-align:left}
-.media-app-open{position:absolute;top:10px;right:10px}
-.media-app-open :global(img){width:23px;height:23px}
-</style>
+<section class="media-player" aria-label={L("当前媒体", "Current media")}>
+  <div class="media-player-head">
+    <button
+      type="button"
+      class="media-cover"
+      aria-label={L("打开当前播放器", "Open current player")}
+      title={error || L("打开当前播放器", "Open current player")}
+      onclick={openPlayer}
+    >
+      {#if thumbnail}
+        <img src={thumbnail} alt={L("专辑封面", "Album cover")} />
+      {:else}
+        <FileIcon class="media-cover-fallback" umid={session.umid} />
+      {/if}
+    </button>
+    <div class="media-meta">
+      <button
+        type="button"
+        class="media-meta-button"
+        title={error || title}
+        aria-label={title}
+        onclick={openPlayer}
+      >
+        <strong class="aevora-truncate">{title}</strong>
+        <span class="media-author aevora-truncate" title={session.author}>{session.author || source}</span>
+      </button>
+      <span class="media-source aevora-truncate" title={source}>{source}</span>
+    </div>
+  </div>
+
+  <MediaProgress {session} />
+
+  <div class="media-player-controls">
+    <MediaTransport {session} />
+  </div>
+
+  {#if error}
+    <div class="aevora-error" role="status">{error}</div>
+  {/if}
+</section>

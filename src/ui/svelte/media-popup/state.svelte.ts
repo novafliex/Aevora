@@ -30,15 +30,20 @@ subscribe(SeelenEvent.MediaSessions, mediaSessions.setByPayload);
 
 await Promise.all([mediaDevices.init(), mediaSessions.init()]);
 
-let currentView = $state<"main" | "mixer">("main");
+let currentView = $state<"main" | "devices">("main");
 let selectedDeviceId = $state<string | null>(null);
 
+function resetView() {
+  currentView = "main";
+  selectedDeviceId = null;
+}
+
+widget.onVisibilityChange((visible) => {
+  if (!visible) resetView();
+});
+
 widget.window.onFocusChanged((e) => {
-  if (!e.payload) {
-    // Reset state when popup loses focus
-    currentView = "main";
-    selectedDeviceId = null;
-  }
+  if (!e.payload) resetView();
 });
 
 class State {
@@ -66,7 +71,7 @@ class State {
     return currentView;
   }
 
-  set view(value: "main" | "mixer") {
+  set view(value: "main" | "devices") {
     currentView = value;
   }
 

@@ -406,11 +406,7 @@ fn reconcile_host(host: &mut HostRuntime, revision: Option<u64>, specs: Vec<Cloc
                     let previous = clock.spec.clone();
                     if previous != spec {
                         let rect_changed = previous.rect != spec.rect;
-                        let sizes_changed = previous.settings.time_size != spec.settings.time_size
-                            || previous.settings.date_size != spec.settings.date_size
-                            || previous.settings.time_color != spec.settings.time_color
-                            || previous.settings.date_color != spec.settings.date_color
-                            || previous.settings.accent_color != spec.settings.accent_color;
+                        let settings_changed = previous.settings != spec.settings;
                         clock.spec = spec;
                         if rect_changed {
                             let (x, y, w, h) = logical_rect_to_physical(&clock.spec.rect, Some(clock.hwnd));
@@ -426,7 +422,7 @@ fn reconcile_host(host: &mut HostRuntime, revision: Option<u64>, specs: Vec<Cloc
                                 );
                             }
                         }
-                        if rect_changed || sizes_changed {
+                        if rect_changed || settings_changed {
                             clock.target = None;
                             unsafe { let _ = InvalidateRect(Some(clock.hwnd), None, false); }
                         }
@@ -492,22 +488,14 @@ fn schedule_clock_timer(hwnd: HWND, show_seconds: bool) {
 
 fn format_with_fallback(
     graphics: &Graphics,
+    family: &str,
     sizes_px: f32,
     weight: DWRITE_FONT_WEIGHT,
+    align: DWRITE_TEXT_ALIGNMENT,
 ) -> Result<IDWriteTextFormat> {
-    match graphics.create_text_format(
-        "Segoe UI Variable Display",
-        sizes_px,
-        weight,
-        DWRITE_TEXT_ALIGNMENT_LEADING,
-    ) {
+    match graphics.create_text_format(family, sizes_px, weight, align) {
         Ok(format) => Ok(format),
-        Err(_) => graphics.create_text_format(
-            "Segoe UI",
-            sizes_px,
-            weight,
-            DWRITE_TEXT_ALIGNMENT_LEADING,
-        ),
+        Err(_) => graphics.create_text_format("Segoe UI", sizes_px, weight, align),
     }
 }
 
@@ -554,10 +542,21 @@ fn draw_clock_scene(
     };
 
     let parts = clock::local_parts();
+    let locale = crate::state::FULL_STATE.load().locale().clone();
     let time_text = parts.time_text(settings);
-    let date_text = parts.date_text();
+    let date_text = parts.date_text_with(settings, &locale);
     let time_size = settings.time_size * scale;
     let date_size = settings.date_size * scale;
+    let align = match settings.alignment {
+        1 => DWRITE_TEXT_ALIGNMENT_CENTER,
+        2 => DWRITE_TEXT_ALIGNMENT_TRAILING,
+        _ => DWRITE_TEXT_ALIGNMENT_LEADING,
+    };
+    let family = if settings.font_family.trim().is_empty() {
+        "Segoe UI Variable Display"
+    } else {
+        settings.font_family.as_str()
+    };
 
     // Fit the Classic stack vertically if a user-specified rect is smaller.
     let natural_h = time_size * 1.02 + 9.0 * scale + date_size * 1.35;
@@ -575,7 +574,13 @@ fn draw_clock_scene(
     // Wallpaper-direct: transparent black background is the layered color key.
     unsafe {
         rt.Clear(Some(&graphics::color(0.0, 0.0, 0.0, 1.0)));
-        if let Ok(time_fmt) = format_with_fallback(graphics, time_size, DWRITE_FONT_WEIGHT(720)) {
+        if let Ok(time_fmt) = format_with_fallback(
+            graphics,
+            family,
+            time_size,
+            DWRITE_FONT_WEIGHT(settings.time_weight as i32),
+            align,
+        ) {
             let units: Vec<u16> = time_text.encode_utf16().collect();
             rt.DrawText(
                 &units,
@@ -592,14 +597,34 @@ fn draw_clock_scene(
             let bar_w = (2.0 * scale * fit).max(1.0);
             let bar_top = date_top + date_size * 0.08;
             let bar_bottom = (date_top + date_size * 1.35).min(height);
-            graphics::fill_rect(rt, 0.0, bar_top, bar_w, bar_bottom, &accent_brush);
+            let leading_margin = 18.0 * scale * fit;
             let date_rect = D2D_RECT_F {
-                left: 18.0 * scale * fit,
+                left: if settings.alignment == 2 { 0.0 } else if settings.alignment == 1 { 0.0 } else { leading_margin },
                 top: date_top,
-                right: width,
+                right: if settings.alignment == 2 { (width - bar_w * 4.0).max(0.0) } else { width },
                 bottom: height,
             };
-            if let Ok(date_fmt) = format_with_fallback(graphics, date_size, DWRITE_FONT_WEIGHT(400)) {
+            if settings.show_accent {
+                if settings.alignment == 1 {
+                    let line_w = (34.0 * scale * fit).min(width * 0.4);
+                    let line_h = (2.0 * scale * fit).max(1.0);
+                    let x = (width - line_w) / 2.0;
+                    let y = (date_top - 4.0 * scale * fit).max(time_size * 1.02);
+                    graphics::fill_rect(rt, x, y, x + line_w, y + line_h, &accent_brush);
+                } else if settings.alignment == 2 {
+                    let x = (width - bar_w * 2.0).max(0.0);
+                    graphics::fill_rect(rt, x, bar_top, x + bar_w, bar_bottom, &accent_brush);
+                } else {
+                    graphics::fill_rect(rt, 0.0, bar_top, bar_w, bar_bottom, &accent_brush);
+                }
+            }
+            if let Ok(date_fmt) = format_with_fallback(
+                graphics,
+                family,
+                date_size,
+                DWRITE_FONT_WEIGHT(400),
+                align,
+            ) {
                 let units: Vec<u16> = date_text.encode_utf16().collect();
                 rt.DrawText(
                     &units,

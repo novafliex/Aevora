@@ -1,8 +1,10 @@
 <script lang="ts">
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { Alignment, FancyToolbarSide, type ToolbarItem, type WidgetId } from "@seelen-ui/lib/types";
+  import { listen } from "@tauri-apps/api/event";
   import type { createSortable } from "@dnd-kit/svelte/sortable";
   import { t } from "../i18n/index.ts";
+  import { POPUP_VISIBILITY_EVENT, type PopupVisibilityPayload } from "libs/ui/svelte/utils/popupLifecycle.ts";
   import { evalActionSanboxed } from "./Evaluated/actionEvaluator.ts";
   import { getMenuForItem } from "../itemMenu.ts";
   import { settingsState } from "../state/settings.svelte.ts";
@@ -31,6 +33,39 @@
   let { module: self, sortable = null, pluginId, placement }: Props = $props();
 
   const noopAttach = () => {};
+
+  const POPUP_BY_PLUGIN: Record<string, string> = {
+    "@seelen/tb-quick-settings": "@seelen/quick-settings",
+    "@aevora/battery-status": "@seelen/quick-settings",
+    "@aevora/display-status": "@seelen/quick-settings",
+    "@seelen/tb-network-popup": "@seelen/network-popup",
+    "@seelen/tb-bluetooth-popup": "@seelen/bluetooth-popup",
+    "@seelen/tb-media-popup": "@seelen/media-popup",
+    "@seelen/tb-notifications": "@seelen/notifications",
+    "@seelen/tb-calendar-popup": "@seelen/calendar-popup",
+    "@seelen/tb-keyboard-selector": "@seelen/keyboard-selector",
+    "@seelen/tb-system-tray": "@seelen/system-tray",
+  };
+
+  let popupOpen = $state(false);
+  const popupWidgetId = $derived(POPUP_BY_PLUGIN[self.id]);
+
+  $effect(() => {
+    const widgetId = popupWidgetId;
+    if (!widgetId) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<PopupVisibilityPayload>(POPUP_VISIBILITY_EVENT, ({ payload }) => {
+      if (payload.id === widgetId) popupOpen = payload.open;
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  });
 
   // ── Scope computation ────────────────────────────────────────────────────
 
@@ -133,6 +168,7 @@
       role="button"
       tabindex="0"
       data-plugin-id={pluginId}
+      data-popup-open={popupOpen}
       data-dragging={sortable?.isDragging}
       data-tooltip={tooltip}
       data-tooltip-align-x="Center"

@@ -83,15 +83,20 @@ impl WidgetDeployment {
             }
             WidgetInstanceMode::Multiple => {
                 let nil_id = Uuid::nil();
-                if !self.definition.lazy && self.pods.is_empty() {
+                let replicas_ids = FULL_STATE
+                    .load()
+                    .get_widget_instances_ids(&self.definition.id);
+                // A desktop multi-instance widget represents its own user-created
+                // instances: don't leave an extra unnamed default pod beside them.
+                let allow_default_pod = self.definition.preset != WidgetPreset::Desktop;
+                if !self.definition.lazy
+                    && self.pods.is_empty()
+                    && (allow_default_pod || replicas_ids.is_empty())
+                {
                     let label = WidgetWebviewLabel::new(&self.definition.id, None, Some(&nil_id));
                     let instance = WidgetPod::create(label, None, PodSource::Static);
                     self.pods.upsert(instance.label.clone(), instance);
                 }
-
-                let replicas_ids = FULL_STATE
-                    .load()
-                    .get_widget_instances_ids(&self.definition.id);
 
                 // Remove deleted static instances; runtime pods are never evicted by reconcile.
                 self.pods.retain(|(label, pod)| {
@@ -99,7 +104,8 @@ impl WidgetDeployment {
                         return true;
                     }
                     let instance_id = label.instance_id.expect("Missing instance id");
-                    instance_id == nil_id || replicas_ids.contains(&instance_id)
+                    (instance_id == nil_id && (allow_default_pod || replicas_ids.is_empty()))
+                        || replicas_ids.contains(&instance_id)
                 });
 
                 // Add new instances

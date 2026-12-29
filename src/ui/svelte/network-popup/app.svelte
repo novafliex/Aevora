@@ -3,6 +3,7 @@
   import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
   import { RadioDeviceKind } from "@seelen-ui/lib/types";
   import Icon from "libs/ui/svelte/components/Icon/Icon.svelte";
+  import Toggle from "libs/ui/svelte/popover/Toggle.svelte";
   import { t } from "./i18n";
   import WlanEntry from "./components/WlanEntry.svelte";
   import HotspotEntry from "./components/HotspotEntry.svelte";
@@ -12,21 +13,33 @@
   import { groupNetworks } from "./networkGroups.ts";
 
   const { connected, known, unknown, hidden } = $derived(groupNetworks(globalState.wlanBssEntries));
+  const isZh = navigator.language.toLowerCase().startsWith("zh");
+  const L = (zh: string, en: string) => (isZh ? zh : en);
 
   const wifiRadio = $derived(globalState.wifiRadio);
 
   let adaptersExpanded = $state(false);
+  let togglingWifi = $state(false);
+  let wifiError = $state<string | null>(null);
 
   function openNetworkSettings() {
-    invoke(SeelenCommand.OpenFile, { path: "ms-settings:network" });
+    invoke(SeelenCommand.OpenFile, { path: "ms-settings:network" }).catch(console.error);
   }
 
   async function toggleWifiRadio() {
-    if (wifiRadio) {
+    if (!wifiRadio || togglingWifi) return;
+    togglingWifi = true;
+    wifiError = null;
+    try {
       await invoke(SeelenCommand.SetRadioState, {
         kind: RadioDeviceKind.WiFi,
         enabled: !wifiRadio.isEnabled,
       });
+    } catch (error) {
+      console.error(error);
+      wifiError = error instanceof Error ? error.message : String(error);
+    } finally {
+      togglingWifi = false;
     }
   }
 
@@ -35,10 +48,25 @@
   });
 </script>
 
-<div class="slu-std-popover network-popup">
+<div class="slu-std-popover network-popup aevora-panel-stack">
   {#if globalState.view === "hotspot"}
     <HotspotView onBack={() => (globalState.view = "main")} />
   {:else}
+    <header class="aevora-panel-header">
+      <h2 class="aevora-panel-title">{L("网络", "Network")}</h2>
+      <button
+        type="button"
+        class="aevora-icon-button"
+        aria-label={$t("more")}
+        title={$t("more")}
+        onclick={openNetworkSettings}
+      >
+        <Icon iconName="MdSettings" />
+      </button>
+    </header>
+    {#if wifiError}
+      <div class="aevora-error" role="alert">{wifiError}</div>
+    {/if}
     {#if globalState.ethernetAdapters.length > 0}
       <div class="network-section">
         <div class="network-section-title">
@@ -72,16 +100,21 @@
         </div>
       {/if}
     {:else}
-      <div class="network-radio-control">
-        <div class="network-radio-label">
+      <div class="network-radio-control aevora-card">
+        <span class="aevora-list-icon" data-active={wifiRadio.isEnabled}>
           <Icon iconName="FaWifi" />
-          <span>Wi-Fi</span>
-        </div>
-        <input
-          type="checkbox"
-          data-skin="switch"
+        </span>
+        <span class="aevora-list-text">
+          <span class="aevora-list-title">Wi-Fi</span>
+          <span class="aevora-list-subtitle">
+            {wifiRadio.isEnabled ? L("已开启", "On") : L("已关闭", "Off")}
+          </span>
+        </span>
+        <Toggle
           checked={wifiRadio.isEnabled}
-          onchange={toggleWifiRadio}
+          label="Wi-Fi"
+          disabled={togglingWifi}
+          onchange={() => void toggleWifiRadio()}
         />
       </div>
       {#if globalState.hotspot}
@@ -141,7 +174,7 @@
 
     <!-- always reachable: it is the only way forward when Wi-Fi is off or missing -->
     <div class="network-footer">
-      <button data-skin="transparent" onclick={openNetworkSettings}>
+      <button type="button" class="aevora-link" onclick={openNetworkSettings}>
         {$t("more")}
       </button>
     </div>

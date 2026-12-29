@@ -1,9 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use seelen_core::{
-    handlers::SeelenEvent,
-    state::shortcuts::{ResolvedShortcut, resolve_shortcuts, system_shortcut_declarations},
-};
+use seelen_core::{handlers::SeelenEvent, state::shortcuts::resolve_shortcuts};
 use slu_ipc::messages::SvcAction;
 
 use crate::{
@@ -15,10 +12,14 @@ pub static SHORTCUTS_PAUSED: AtomicBool = AtomicBool::new(false);
 pub fn toggle_pause() -> Result<()> {
     let was_paused = SHORTCUTS_PAUSED.fetch_xor(true, Ordering::SeqCst);
     let now_paused = !was_paused;
-    if now_paused {
-        send_pause_only()?;
-    } else {
-        sync_for_desktop()?;
+    if let Err(error) = sync_for_desktop() {
+        let _ = SHORTCUTS_PAUSED.compare_exchange(
+            now_paused,
+            was_paused,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+        return Err(error);
     }
     emit_to_webviews(SeelenEvent::ShortcutsPaused, now_paused);
     Ok(())
@@ -30,44 +31,15 @@ pub fn toggle_pause() -> Result<()> {
 pub fn sync_for_desktop() -> Result<()> {
     let paused = SHORTCUTS_PAUSED.load(Ordering::SeqCst);
     let active = crate::aevora_tray::is_aevora_desktop_active();
-    if paused || !active {
+    if !active {
         return ServicePipe::request(SvcAction::SetShortcuts(Vec::new()));
     }
-    send_all()
-}
-
-fn send_all() -> Result<()> {
     let state = FULL_STATE.load();
     let widgets = RESOURCES.widgets();
-    let widget_refs: Vec<_> = widgets.iter().map(|w| w.as_ref()).collect();
-    let (resolved, _) = resolve_shortcuts(&state.settings, &widget_refs);
+    let refs: Vec<_> = widgets.iter().map(|w| w.as_ref()).collect();
+    let (mut resolved, _) = resolve_shortcuts(&state.settings, &refs);
+    if paused {
+        resolved.retain(|s| s.command.len() == 1 && s.command[0] == "toggle-shortcuts-pause");
+    }
     ServicePipe::request(SvcAction::SetShortcuts(resolved))
-}
-
-fn send_pause_only() -> Result<()> {
-    let state = FULL_STATE.load();
-    let decls = system_shortcut_declarations();
-    let shortcuts = decls
-        .iter()
-        .find(|d| d.id == "shortcuts-pause-toggle")
-        .and_then(|d| {
-            let keys = state
-                .settings
-                .shortcuts
-                .shortcuts
-                .get("shortcuts-pause-toggle")
-                .cloned()
-                .unwrap_or_else(|| d.default_keys.clone());
-            if keys.is_empty() {
-                None
-            } else {
-                Some(ResolvedShortcut {
-                    command: d.command.clone(),
-                    keys,
-                })
-            }
-        })
-        .into_iter()
-        .collect();
-    ServicePipe::request(SvcAction::SetShortcuts(shortcuts))
 }

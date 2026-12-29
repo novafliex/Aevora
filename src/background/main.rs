@@ -5,6 +5,8 @@
 mod aevora_appearance;
 mod aevora_config;
 mod aevora_desktop;
+mod aevora_quick_settings;
+mod aevora_system;
 mod aevora_tray;
 mod aevora_wallpaper;
 mod app;

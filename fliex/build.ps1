@@ -59,7 +59,7 @@ if (!$cargo) {
 if ($Bundle -and $SkipUi) { throw 'Packaging requires a fresh UI build.' }
 if ($Bundle) {
     Invoke-Logged 'Widget SDK' 'npm.cmd run build:lib'
-    foreach ($name in 'notes','todo','calendar','performance','focus') {
+    foreach ($name in 'notes','todo','calendar','performance','focus','workspace') {
         Invoke-Logged "Widget $name" "node fliex/desktop-widget-source/$name/build.mjs"
     }
 }

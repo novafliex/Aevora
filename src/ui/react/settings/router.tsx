@@ -6,14 +6,13 @@ import { DeveloperTools } from "./modules/developer/infra.tsx";
 import { Information } from "./modules/extras/infrastructure.tsx";
 import { General } from "./modules/general/infra/index.tsx";
 import { Security } from "./modules/security/infra.tsx";
-import { Shortcuts } from "./modules/shortcuts/infrastructure.tsx";
 
 import { Appearance } from "./modules/aevora/Appearance.tsx";
-import { Performance } from "./modules/aevora/Performance.tsx";
-import { Dock } from "./modules/aevora/Dock.tsx";
-import { Desktop } from "./modules/aevora/Desktop.tsx";
 import { Components } from "./modules/aevora/Components.tsx";
-import { Common } from "./modules/aevora/Common.tsx";
+import { Desktop } from "./modules/aevora/Desktop.tsx";
+import { Dock } from "./modules/aevora/Dock.tsx";
+import { Interaction } from "./modules/aevora/Interaction.tsx";
+import { System } from "./modules/aevora/System.tsx";
 
 import { Layout } from "./components/layout/index.tsx";
 import { RoutePath } from "./components/navigation/routes.tsx";
@@ -26,19 +25,25 @@ export function Routing() {
   return (
     <Routes>
       <Route Component={Layout}>
-        <Route index element={<Navigate to={RoutePath.AevoraComponents} replace />} />
+        <Route index element={<Navigate to={RoutePath.Desktop} replace />} />
 
-        <Route path={RoutePath.Performance} Component={Performance} />
-        <Route path={RoutePath.AevoraComponents} Component={Desktop} />
-        <Route path={RoutePath.Dock} Component={Dock} />
+        <Route path={RoutePath.Desktop} Component={Desktop} />
         <Route path={RoutePath.Components} Component={Components} />
-        <Route path={RoutePath.Common} Component={Common} />
+        <Route path={RoutePath.Dock} Component={Dock} />
+        <Route path={RoutePath.Appearance} Component={Appearance} />
+        <Route path={RoutePath.Interaction} Component={Interaction} />
+        <Route path={RoutePath.System} Component={System} />
 
-        {/* Legacy pages kept reachable for compatibility (not in the Aevora sidebar) */}
+        {/* Legacy paths stay reachable so old links and settings shortcuts do not break. */}
+        <Route path={RoutePath.AevoraComponents} element={<Navigate to={RoutePath.Desktop} replace />} />
+        <Route path={RoutePath.Common} element={<Navigate to={RoutePath.System} replace />} />
+        <Route path={RoutePath.Performance} element={<Navigate to={RoutePath.System} replace />} />
+        <Route path={RoutePath.About} element={<Navigate to={RoutePath.System} replace />} />
+        <Route path={RoutePath.Shortcuts} element={<Navigate to={RoutePath.Interaction} replace />} />
+
         <Route path={RoutePath.Resource + "/*"} Component={Appearance} />
         <Route path={RoutePath.General} Component={General} />
         <Route path={RoutePath.Security} Component={Security} />
-        <Route path={RoutePath.Shortcuts} Component={Shortcuts} />
         <Route path={RoutePath.SettingsByMonitor} Component={SettingsByMonitor} />
         <Route path={RoutePath.SettingsByApplication} Component={AppsConfiguration} />
         <Route path={RoutePath.Extras} Component={Information} />

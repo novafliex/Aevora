@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import type {
     AppNotification,
@@ -13,12 +13,18 @@
 
   interface Props {
     notification: AppNotification;
+    grouped?: boolean;
     onClose?: () => void;
   }
 
-  let { notification, onClose }: Props = $props();
+  let { notification, grouped = false, onClose }: Props = $props();
+
+  const isZh = navigator.language.toLowerCase().startsWith("zh");
+  const L = (zh: string, en: string) => (isZh ? zh : en);
 
   let inputData = $state<Record<string, string>>({});
+  let actionError = $state<string | null>(null);
+  let closing = $state(false);
 
   const toastContent = $derived(splitToastContent(notification));
   const logoImage = $derived(toastContent.logoImage);
@@ -31,6 +37,7 @@
   }
 
   async function handleAction(args: string, method: ToastActionActivationType) {
+    actionError = null;
     try {
       await invoke(SeelenCommand.ActivateNotification, {
         id: notification.id,
@@ -41,21 +48,28 @@
       });
     } catch (error) {
       console.error("Failed to handle notification action:", error);
+      actionError = error instanceof Error ? error.message : String(error);
     }
   }
 
   async function handleClose(e: MouseEvent) {
     e.stopPropagation();
+    if (closing) return;
+    closing = true;
+    actionError = null;
     try {
       await invoke(SeelenCommand.NotificationsClose, { id: notification.id });
       onClose?.();
     } catch (error) {
       console.error("Failed to close notification:", error);
+      actionError = error instanceof Error ? error.message : String(error);
+    } finally {
+      closing = false;
     }
   }
 
   function handleNotificationClick() {
-    handleAction(notification.content["@launch"] ?? "", notification.content["@activationType"]);
+    void handleAction(notification.content["@launch"] ?? "", notification.content["@activationType"]);
   }
 
   function splitToastContent(notification: AppNotification) {
@@ -91,56 +105,63 @@
 
 <div
   class="notification"
+  class:notification-grouped={grouped}
   role="button"
   tabindex="0"
   onclick={handleNotificationClick}
   onkeydown={(e) => {
+    if (e.target !== e.currentTarget) return;
     if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
       handleNotificationClick();
     }
   }}
 >
-  <div class="notification-header">
-    <div class="notification-header-info">
-      <FileIcon class="notification-icon" umid={notification.appUmid} />
-      <div>{notification.appName}</div>
-      <span>-</span>
-      <div>
-        {moment(notification.date).fromNow()}
-      </div>
-    </div>
-    <button data-skin="transparent" onclick={handleClose}>
+  <header class="notification-header">
+    {#if !grouped}
+      <FileIcon class="notification-app-icon" umid={notification.appUmid} />
+      <span class="notification-app-name">{notification.appName}</span>
+    {/if}
+    <time class="notification-time">{moment(notification.date).fromNow()}</time>
+    <button
+      type="button"
+      class="aevora-icon-button notification-close"
+      aria-label={L("清除通知", "Clear notification")}
+      title={L("清除通知", "Clear notification")}
+      disabled={closing}
+      onclick={handleClose}
+    >
       <Icon iconName="IoClose" />
     </button>
-  </div>
+  </header>
 
   <div class="notification-body">
     {#if logoImage && logoImage["@src"]}
       <img
         src={logoImage["@src"]}
         alt={logoImage["@alt"] || ""}
-        class="notification-body-logo-image"
-        class:notification-body-logo-image-circle={logoImage["@hint-crop"] === "Circle"}
+        class="notification-logo"
+        class:notification-logo-circle={logoImage["@hint-crop"] === "Circle"}
       />
     {/if}
 
-    <div class="notification-body-content">
+    <div class="notification-text">
       {#each body as entry, index (index)}
         {#if "text" in entry}
           <p>{entry.text.$value}</p>
         {:else if "image" in entry && entry.image["@src"]}
           {#if entry.image["@placement"] !== "AppLogoOverride" && entry.image["@placement"] !== "Hero"}
-            <img src={entry.image["@src"]} alt={entry.image["@alt"] || ""} />
+            <img class="notification-inline-image" src={entry.image["@src"]} alt={entry.image["@alt"] || ""} />
           {/if}
         {:else if "group" in entry}
-          <div class="notification-group">
+          <div class="notification-group-content">
             {#each entry.group.subgroup as subgroup, subIndex (subIndex)}
               <div class="notification-subgroup">
                 {#each subgroup.$value as subEntry, subEntryIndex (subEntryIndex)}
                   {#if "text" in subEntry}
                     <p>{subEntry.text.$value}</p>
                   {:else if "image" in subEntry && subEntry.image["@src"]}
-                    <img src={subEntry.image["@src"]} alt={subEntry.image["@alt"] || ""} />
+                    <img class="notification-inline-image" src={subEntry.image["@src"]} alt={subEntry.image["@alt"] || ""} />
                   {/if}
                 {/each}
               </div>
@@ -149,15 +170,11 @@
         {/if}
       {/each}
     </div>
-
-    {#if heroImage && heroImage["@src"]}
-      <img
-        src={heroImage["@src"]}
-        alt={heroImage["@alt"] || ""}
-        class="notification-body-hero-image"
-      />
-    {/if}
   </div>
+
+  {#if heroImage && heroImage["@src"]}
+    <img class="notification-hero" src={heroImage["@src"]} alt={heroImage["@alt"] || ""} />
+  {/if}
 
   {#if actions.length > 0}
     <div class="notification-actions">
@@ -167,7 +184,7 @@
           {#if input["@type"] === "Text"}
             <input
               type="text"
-              data-skin="default"
+              class="aevora-input"
               placeholder={input["@placeHolderContent"] || ""}
               value={inputData[input["@id"]] || ""}
               onclick={(e) => e.stopPropagation()}
@@ -175,11 +192,11 @@
             />
           {:else if input["@type"] === "Selection"}
             <select
-              data-skin="default"
+              class="aevora-select"
               value={inputData[input["@id"]]}
               onclick={(e) => e.stopPropagation()}
               onchange={(e) => handleInputChange(input["@id"], e.currentTarget.value)}
-              placeholder={input["@placeHolderContent"]}
+              aria-label={input["@placeHolderContent"] || L("选择", "Select")}
             >
               {#each input.selection as opt}
                 <option value={opt["@id"]}>{opt["@content"]}</option>
@@ -190,11 +207,12 @@
           {@const action = entry.action}
           {#if action["@placement"] !== "ContextMenu"}
             <button
-              data-skin="default"
+              type="button"
+              class="aevora-button"
               title={action["@hint-toolTip"] || ""}
               onclick={(e) => {
                 e.stopPropagation();
-                handleAction(action["@arguments"], action["@activationType"]);
+                void handleAction(action["@arguments"], action["@activationType"]);
               }}
             >
               {action["@content"]}
@@ -203,5 +221,9 @@
         {/if}
       {/each}
     </div>
+  {/if}
+
+  {#if actionError}
+    <div class="aevora-error" role="alert">{actionError}</div>
   {/if}
 </div>

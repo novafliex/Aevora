@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import App from "./app.svelte";
 import { Widget } from "@seelen-ui/lib";
+import { bindPopupLifecycle } from "libs/ui/svelte/utils/popupLifecycle.ts";
 import "moment/min/locales";
 
 import "@seelen-ui/lib/styles/reset.css";
@@ -13,13 +14,7 @@ await widget.init({
   closeOnHideDelayMs: 2000,
 });
 
-// Esc closes the popup immediately, complementing click-outside/focus-loss dismissal.
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
-    e.preventDefault();
-    widget.hide().catch(console.error);
-  }
-});
+bindPopupLifecycle(widget);
 
 mount(App, {
   target: root,

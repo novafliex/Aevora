@@ -12,6 +12,7 @@ const OPTIONAL_WIDGETS: Record<string, string> = {
   "aevora-notes": "@local/aevora-notes",
   "aevora-performance": "@local/aevora-performance",
   "aevora-todo": "@local/aevora-todo",
+  "aevora-workspace": "@local/aevora-workspace",
 };
 
 const REQUIRED_FILES = ["metadata.yml", "index.html", "index.js", "index.css"];

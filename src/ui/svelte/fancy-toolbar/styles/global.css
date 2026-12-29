@@ -146,7 +146,10 @@ body {
 }
 
 body .ft-bar {
-  background-color: color-mix(in srgb, var(--slu-std-bg-color) 68%, transparent);
+  background: var(--aevora-panel-bg, color-mix(in srgb, var(--slu-std-bg-color) 68%, transparent));
+  box-shadow: inset 0 -1px 0 var(--aevora-panel-border, transparent);
+  backdrop-filter: var(--aevora-panel-backdrop, none);
+  -webkit-backdrop-filter: var(--aevora-panel-backdrop, none);
 }
 body .ft-bar .ft-bar-center {
   font-weight: 500;
@@ -165,7 +168,7 @@ body .ft-bar .ft-bar-right {
   border-radius: 999px;
   color: color-mix(in srgb, currentColor 92%, transparent);
   background: color-mix(in srgb, currentColor 7%, transparent);
-  font: 500 12px/1 "Segoe UI Variable Text", "Microsoft YaHei UI", sans-serif;
+  font: 500 12px/1 var(--aevora-font, "Segoe UI Variable Text", "Microsoft YaHei UI", sans-serif);
   font-variant-numeric: tabular-nums;
 }
 body .ft-bar .ft-bar-right:empty {
@@ -212,9 +215,13 @@ body .ft-bar-right [data-plugin-id="@seelen/tb-notifications"] .ft-bar-item-badg
   color: inherit;
   box-shadow: none;
   border: 0;
-  font: 500 11px/1 "Segoe UI Variable Text", sans-serif;
+  font: 500 11px/1 var(--aevora-font, "Segoe UI Variable Text", sans-serif);
   font-variant-numeric: tabular-nums;
 }
 body .ft-bar-right .ft-bar-item[data-plugin-id]:is(:hover, :focus-visible) {
   background: color-mix(in srgb, currentColor 15%, transparent);
+}
+body .ft-bar-right .ft-bar-item[data-popup-open="true"] {
+  background: color-mix(in srgb, var(--system-accent-color) 18%, transparent);
+  color: color-mix(in srgb, var(--system-accent-color) 38%, currentColor);
 }

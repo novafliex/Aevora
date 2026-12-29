@@ -119,12 +119,16 @@
 </div><style>
   .context-menu {
     box-sizing: border-box; width: 212px; max-width: 100vw; max-height: 100vh;
-    padding: 7px; color: #f5f5f7; background: rgba(40, 42, 47, .77);
-    border: 1px solid rgba(255, 255, 255, .16); border-radius: 14px;
-    box-shadow: inset 0 1px rgba(255, 255, 255, .10), 0 8px 24px rgba(0, 0, 0, .24);
-    -webkit-backdrop-filter: blur(28px) saturate(130%); backdrop-filter: blur(28px) saturate(130%);
-    font: 400 13px/34px "Segoe UI Variable Text", "Segoe UI", sans-serif;
-    overflow-x: hidden; overflow-y: auto;
+    padding: 7px; color: var(--slu-std-fg-color, #f5f5f7);
+    background: color-mix(in srgb, var(--slu-std-bg-light-color, #282a2f) 88%, transparent);
+    border: 1px solid color-mix(in srgb, var(--slu-std-fg-color, #ffffff) 16%, transparent);
+    border-radius: 14px;
+    box-shadow: inset 0 1px rgb(255 255 255 / 10%), 0 8px 24px rgb(0 0 0 / 24%);
+    -webkit-backdrop-filter: blur(26px) saturate(130%); backdrop-filter: blur(26px) saturate(130%);
+    max-height: min(520px, calc(100vh - 24px));
+    overflow-y: auto;
+    overflow-x: hidden;
+    font: 400 13px/34px var(--aevora-font, "Segoe UI Variable Text", "Segoe UI", sans-serif);
     animation: menuIn 150ms cubic-bezier(.2, .8, .2, 1); transform-origin: 50% 100%;
   }
   .menu-body { display: grid; gap: 1px; }
@@ -139,25 +143,20 @@
   .context-menu :global(.menu-item .svg-icon) { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 16px; color: inherit; }
   .context-menu :global(.menu-item .svg-icon > svg) { width: 16px; height: 16px; }
   .context-menu :global(.menu-check) { flex: none; width: 16px; height: 16px; }
-  .context-menu :global(.menu-item:hover:not(:disabled)), .context-menu :global(.menu-item:focus-visible) { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .04); outline: none; }
-  .context-menu :global(.menu-item[aria-checked="true"]) { background: rgba(255, 255, 255, .055); }
+  .context-menu :global(.menu-item:hover:not(:disabled)), .context-menu :global(.menu-item:focus-visible) {
+    background: color-mix(in srgb, var(--slu-std-fg-color, #ffffff) 10%, transparent);
+    border-color: color-mix(in srgb, var(--slu-std-fg-color, #ffffff) 4%, transparent); outline: none;
+  }
+  .context-menu :global(.menu-item[aria-checked="true"]) { background: var(--slu-std-ui-selected-overlay, rgb(255 255 255 / 5.5%)); }
   .context-menu :global(.menu-item:disabled) { opacity: .42; }
-  .context-menu :global(.menu-item.danger) { color: #d1a4a4; }
+  .context-menu :global(.menu-item.danger) { color: var(--color-red-600, #d1a4a4); }
   .context-menu :global(.menu-item-row) { display: flex; }
   .context-menu :global(.menu-item-row > .menu-item) { flex: 1; min-width: 0; }
   .context-menu :global(.menu-item-row .menu-item-secondary) { flex: none; width: 34px; padding: 0 9px; justify-content: center; }
   .context-menu :global(.menu-item-img-icon) { flex: none; width: 16px; height: 16px; object-fit: contain; border-radius: 3px; }
   .context-menu :global(.menu-item-chevron) { flex: none; width: 12px; height: 12px; opacity: .55; margin-left: 9px; }
-  .menu-header { padding: 2px 9px 3px; color: rgba(255, 255, 255, .48); font-size: 11px; font-weight: 500; line-height: 18px; letter-spacing: .025em; }
-  .context-menu hr { height: 1px; margin: 5px 4px; border: 0; background: rgba(255, 255, 255, .09); }
+  .menu-header { padding: 2px 9px 3px; color: var(--slu-std-fg-muted-color, rgb(255 255 255 / 48%)); font-size: 11px; font-weight: 500; line-height: 18px; letter-spacing: .025em; }
+  .context-menu hr { height: 1px; margin: 5px 4px; border: 0; background: color-mix(in srgb, var(--slu-std-fg-color, #ffffff) 9%, transparent); }
   @keyframes menuIn { from { opacity: 0; transform: translateY(3px) scale(.975); } to { opacity: 1; transform: translateY(0) scale(1); } }
-  @media (prefers-color-scheme: light) {
-    .context-menu { color: #24262b; background: rgba(246, 247, 250, .83); border-color: rgba(25, 30, 40, .12); box-shadow: inset 0 1px rgba(255, 255, 255, .66), 0 8px 24px rgba(0, 0, 0, .13); }
-    .context-menu :global(.menu-item:hover:not(:disabled)), .context-menu :global(.menu-item:focus-visible) { background: rgba(25, 30, 40, .075); border-color: rgba(25, 30, 40, .035); }
-    .context-menu :global(.menu-item[aria-checked="true"]) { background: rgba(25, 30, 40, .04); }
-    .context-menu :global(.menu-item.danger) { color: #a14646; }
-    .menu-header { color: rgba(36, 38, 43, .52); }
-    .context-menu hr { background: rgba(25, 30, 40, .11); }
-  }
   @media (prefers-reduced-motion: reduce) { .context-menu { animation: none; } }
 </style>

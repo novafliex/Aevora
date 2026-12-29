@@ -23,7 +23,7 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.05);
   color: rgba(255, 255, 255, 0.62);
-  font: 500 11px "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font: 500 11px var(--font);
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
@@ -62,7 +62,7 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.07);
   color: rgba(255, 255, 255, 0.9);
-  font: 500 12px "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font: 500 12px var(--font);
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
 }

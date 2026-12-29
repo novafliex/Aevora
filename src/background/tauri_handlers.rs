@@ -109,8 +109,13 @@ fn settings_only(command: &str) -> bool {
             | "aevora_settings_export"
             | "state_set_plugin_placement"
             | "aevora_appearance_set_glass"
+            | "aevora_appearance_set"
+            | "aevora_open_windows_settings"
+            | "aevora_set_desktop_mode"
             | "aevora_wallpaper_set"
             | "aevora_wallpaper_reset"
+            | "aevora_desktop_edit_start"
+            | "aevora_desktop_reset_layout"
             | "aevora_layout_apply"
             | "aevora_layout_capture"
             | "debug_open_dev_tools"
@@ -132,6 +137,8 @@ mod tests {
             "state_merge_settings",
             "get_user_envs",
             "get_user_folder_content",
+            "aevora_quick_settings_get",
+            "aevora_quick_settings_set",
             "unknown",
         ] {
             assert!(!super::public_widget_command(cmd));

@@ -206,8 +206,8 @@ body {
 .taskbar [data-dock-app] .weg-item-icon {
   display: block;
   margin: 0;
-  width: calc(.75 * var(--config-item-size)) !important;
-  height: calc(.75 * var(--config-item-size)) !important;
+  width: calc(.78 * var(--config-item-size)) !important;
+  height: calc(.78 * var(--config-item-size)) !important;
   flex: none;
   pointer-events: none;
   transform-origin: center;
@@ -233,12 +233,53 @@ body {
 .taskbar.horizontal .dock-apps, .taskbar.horizontal .dock-capacity-media {
   position:relative; isolation:isolate;
 }
-.taskbar.horizontal :is(.dock-apps, .dock-capacity-media)::before {
+.taskbar.horizontal .dock-apps::before,
+.taskbar.horizontal .dock-capacity-media::before {
   content:""; position:absolute; inset:calc(-1 * var(--config-padding)) -3px;
-  background:color-mix(in srgb, var(--slu-std-bg-color) 86%, transparent);
-  box-shadow:inset 0 0 0 1px #ffffff20; border-radius:18px; pointer-events:none; z-index:-1;
+  pointer-events:none; z-index:-1;
+  border: var(--aevora-dock-border, 0 solid transparent);
+  border-radius: var(--aevora-dock-radius, 18px);
+  background: var(--aevora-dock-bg, color-mix(in srgb, var(--slu-std-bg-color) 86%, transparent));
+  box-shadow: var(--aevora-dock-shadow, inset 0 0 0 1px #ffffff20);
+  -webkit-backdrop-filter: blur(var(--aevora-dock-blur, 0px)) saturate(120%);
+  backdrop-filter: blur(var(--aevora-dock-blur, 0px)) saturate(120%);
 }
-.taskbar.horizontal .dock-capacity-media .music-capsule { border-left:0; background:none; box-shadow:none; }
+.taskbar.horizontal .dock-capacity-media::before {
+  border: var(--aevora-media-border, 0 solid transparent);
+  border-radius: var(--aevora-media-radius, 18px);
+  background: var(--aevora-media-bg, color-mix(in srgb, var(--slu-std-bg-color) 86%, transparent));
+  box-shadow: var(--aevora-media-shadow, inset 0 0 0 1px #ffffff20);
+  -webkit-backdrop-filter: blur(var(--aevora-media-blur, 0px)) saturate(120%);
+  backdrop-filter: blur(var(--aevora-media-blur, 0px)) saturate(120%);
+}
+.taskbar.horizontal .dock-capacity-media .music-capsule {
+  border-left: 0;
+  background: none;
+  box-shadow: none;
+  width: min(var(--aevora-media-width, var(--dock-media-width)), var(--dock-media-width)) !important;
+  max-width: 100% !important;
+}
 
 .taskbar.horizontal:has(.capacity-layout) { background:transparent !important; box-shadow:none !important; }
 .taskbar.horizontal > .capacity-layout { animation:none !important; }
+
+/* Vertical Dock uses the same independent appearance variables. */
+.taskbar.vertical {
+  background: var(--aevora-dock-bg, color-mix(in srgb, var(--slu-std-bg-color) 86%, transparent)) !important;
+  border: var(--aevora-dock-border, 0 solid transparent);
+  border-radius: var(--aevora-dock-radius, 18px) !important;
+  box-shadow: var(--aevora-dock-shadow, none) !important;
+  -webkit-backdrop-filter: blur(var(--aevora-dock-blur, 0px)) saturate(120%);
+  backdrop-filter: blur(var(--aevora-dock-blur, 0px)) saturate(120%);
+}
+.taskbar.vertical > .weg-items-container {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+.taskbar [data-dock-app] .weg-item-overlay {
+  transition: transform 140ms cubic-bezier(.2,.8,.2,1);
+}
+.taskbar[data-animations="off"] [data-dock-app] .weg-item-overlay {
+  transition: none !important;
+}

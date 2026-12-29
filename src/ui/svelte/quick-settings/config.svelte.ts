@@ -1,16 +1,29 @@
-import { invoke, SeelenCommand } from "@seelen-ui/lib";
+import { invoke } from "@seelen-ui/lib";
 
 import { LatestSaveQueue } from "libs/ui/svelte/utils/latestSaveQueue.ts";
 import {
   defaultQuickSettingsConfig,
+  moveQuickItem,
   normalizeQuickSettingsConfig,
   resetQuickSettingsConfig,
-  type QuickSection,
+  setQuickItemEnabled,
+  type QuickItemConfig,
+  type QuickItemId,
   type QuickSettingsConfig,
 } from "./configModel.ts";
-export { QUICK_SECTIONS, defaultQuickSettingsConfig, normalizeQuickSettingsConfig, type QuickSection } from "./configModel.ts";
+export {
+  QUICK_ITEM_DEFINITIONS,
+  QUICK_ITEM_IDS,
+  QUICK_ITEM_ORDER,
+  defaultQuickSettingsConfig,
+  normalizeQuickSettingsConfig,
+  type QuickItemConfig,
+  type QuickItemId,
+  type QuickSettingsConfig,
+} from "./configModel.ts";
 
-const STORAGE_FILE = "quick-settings.json";
+const call = (command: string, args?: Record<string, unknown>) => (invoke as any)(command, args);
+
 let config = $state<QuickSettingsConfig>(defaultQuickSettingsConfig());
 let loaded = false;
 let loading = $state(false);
@@ -19,7 +32,7 @@ let saveError = $state<string | null>(null);
 let saving = $state(false);
 
 const writer = new LatestSaveQueue<string>(
-  (content) => invoke(SeelenCommand.WriteFile, { filename: STORAGE_FILE, content }),
+  (content) => call("aevora_quick_settings_set", { content }),
   (status, error) => {
     saving = status === "saving";
     saveError = status === "error" ? String(error) : null;
@@ -34,8 +47,10 @@ export async function loadQuickSettingsConfig(): Promise<void> {
   if (loaded || loading) return;
   loading = true;
   try {
-    const text = await invoke(SeelenCommand.ReadFileIfExists, { filename: STORAGE_FILE });
-    config = text === null ? defaultQuickSettingsConfig() : normalizeQuickSettingsConfig(JSON.parse(text));
+    const text = await call("aevora_quick_settings_get");
+    config = !text || !String(text).trim()
+      ? defaultQuickSettingsConfig()
+      : normalizeQuickSettingsConfig(JSON.parse(String(text)));
     readError = null;
     loaded = true;
   } catch (error) {
@@ -48,20 +63,16 @@ export async function loadQuickSettingsConfig(): Promise<void> {
 }
 
 class QuickSettingsConfigState {
-  get order(): QuickSection[] {
-    return config.order;
+  get items(): QuickItemConfig[] {
+    return config.items;
   }
 
-  get enabled(): Record<QuickSection, boolean> {
-    return config.enabled;
+  get visibleItems(): QuickItemId[] {
+    return config.items.filter((item) => item.enabled).map((item) => item.id);
   }
 
-  get visibleSections(): QuickSection[] {
-    return config.order.filter((section) => config.enabled[section]);
-  }
-
-  isEnabled(section: QuickSection): boolean {
-    return config.enabled[section];
+  isEnabled(id: QuickItemId): boolean {
+    return config.items.find((item) => item.id === id)?.enabled ?? false;
   }
 
   get editable(): boolean { return !loading && !readError && loaded; }
@@ -71,25 +82,23 @@ class QuickSettingsConfigState {
   retryRead(): void { void loadQuickSettingsConfig(); }
   retrySave(): void { writer.retry(); }
 
-  toggle(section: QuickSection): void {
+  toggle(id: QuickItemId): void {
     if (!this.editable) return;
-    config = {
-      ...config,
-      enabled: { ...config.enabled, [section]: !config.enabled[section] },
-    };
+    config = setQuickItemEnabled(config, id, !this.isEnabled(id));
     save();
   }
 
-  move(section: QuickSection, delta: number): void {
+  setEnabled(id: QuickItemId, enabled: boolean): void {
+    if (!this.editable) return;
+    config = setQuickItemEnabled(config, id, enabled);
+    save();
+  }
+
+  move(id: QuickItemId, delta: number): void {
     if (!this.editable || !Number.isInteger(delta)) return;
-    const order = [...config.order];
-    const from = order.indexOf(section);
-    if (from < 0) return;
-    const to = Math.max(0, Math.min(order.length - 1, from + delta));
-    if (to === from) return;
-    order.splice(from, 1);
-    order.splice(to, 0, section);
-    config = { ...config, order };
+    const next = moveQuickItem(config, id, delta);
+    if (next === config) return;
+    config = next;
     save();
   }
 

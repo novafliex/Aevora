@@ -58,7 +58,10 @@ impl crate::tauri_handlers::Handlers {
 
     pub fn state_write_toolbar_items(webview: WebviewWindow, items: ToolbarState) -> Result<()> {
         request_widget_permission(&webview, WidgetPerm::ModifyConfiguration)?;
-        TOOLBAR_ITEMS_MANAGER.write(items)
+        TOOLBAR_ITEMS_MANAGER.write(items.clone())?;
+        // Keep open toolbars in sync when another window (e.g. settings) edits entries.
+        crate::app::emit_to_webviews("aevora://toolbar-items-changed", &items);
+        Ok(())
     }
 
     pub fn state_get_weg_items() -> WegItems {

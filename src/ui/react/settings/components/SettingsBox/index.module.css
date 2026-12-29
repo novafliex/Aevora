@@ -1,100 +1,143 @@
 .group {
   flex: 1;
-  background-color: var(--panel);
-  container-type: inline-size;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  padding: 16px 18px;
+  min-width: 0;
+  background-color: var(--aevora-surface);
+  border: 1px solid var(--aevora-border);
+  border-radius: var(--aevora-radius-card);
+  padding: 12px 16px;
   overflow: hidden;
   box-shadow: none;
+  container-type: inline-size;
 
   &:not(:last-child) {
-    margin-bottom: var(--spacing-s);
+    margin-bottom: 12px;
   }
 
-  .content {
+  > .content {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-s);
+  }
+
+  .subgroup {
+    min-width: 0;
+
+    &:not(:last-child) {
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      margin-bottom: 4px;
+      font-size: var(--aevora-group-title);
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      color: var(--aevora-text);
+    }
+
+    > .content {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
   }
 
   .setting {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: var(--spacing-s);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
     align-items: center;
+    min-height: var(--aevora-row-min-height);
+    padding: 8px 0;
+    min-width: 0;
 
     &.disabled {
-      opacity: 0.6;
-    }
-
-    :global(.ant-input) {
-      max-width: 150px;
-    }
-
-    :global(.ant-slider) {
-      margin: 0;
-    }
-
-    :global(.ant-slider-horizontal) {
-      width: 100%;
+      opacity: 0.55;
     }
 
     .info {
-      height: 100%;
       grid-column: 1 / 2;
       display: flex;
       flex-direction: column;
+      min-width: 0;
+      gap: 2px;
 
       .label {
-        gap: var(--spacing-2xs);
         display: flex;
         align-items: center;
+        gap: 6px;
+        font-size: var(--aevora-font-size);
         font-weight: 500;
+        color: var(--aevora-text);
+        line-height: 1.4;
+
+        :global(.slu-icon) {
+          width: 14px;
+          height: 14px;
+          color: var(--aevora-text-muted);
+        }
       }
 
       .description {
-        color: var(--color-gray-600);
-        font-size: 0.8rem;
-        line-height: 1.4em;
+        color: var(--aevora-text-muted);
+        font-size: var(--aevora-font-small);
+        line-height: 1.45;
+        overflow-wrap: anywhere;
 
         a {
-          color: var(--color-blue-500);
+          color: var(--aevora-accent);
+
+          &:hover {
+            text-decoration: underline;
+          }
         }
       }
     }
 
     .action {
       grid-column: 2 / 3;
-      width: 100%;
-      min-width: 150px;
-      height: 100%;
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      gap: var(--spacing-xs);
+      gap: 8px;
+      min-width: 90px;
+      max-width: 100%;
+      width: auto;
+    }
+
+    > :not(.info):not(.action) {
+      min-width: 0;
+    }
+
+    > :first-child:not(.info):not(.action) {
+      grid-column: 1 / 2;
+      color: var(--aevora-text-secondary);
+      font-size: var(--aevora-font-size);
+      min-width: 0;
+    }
+
+    > :nth-child(2):not(.info):not(.action) {
+      grid-column: 2 / 3;
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 0;
     }
   }
 
-  .subgroup {
-    .subtitle {
-      margin-bottom: var(--spacing-s);
-      font-weight: 600;
-    }
+  .setting + .setting {
+    border-top: 1px solid var(--aevora-border);
+  }
 
-    .content {
-      padding-left: 0;
-      border: 0;
+  .group > .content {
+    gap: 0;
+  }
 
-      .label {
-        font-size: 0.9rem;
-        font-weight: normal;
-      }
-    }
+  .subgroup .setting:first-child {
+    padding-top: 4px;
   }
 
   :global(.ant-select) {
-    min-width: 150px;
+    min-width: 96px;
   }
 
   :global(.ant-input),
@@ -103,31 +146,17 @@
   }
 }
 
-.group .subgroup .subtitle {
-  font-size: 16px;
-  margin-bottom: 12px;
-}
-.group .subgroup .content .label {
-  font-size: 14px;
-  font-weight: 500;
-}
-.group .setting .info .description {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 4px;
-}
-.group .setting + .setting {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-:global(.pair) > .group {
-  margin-bottom: 0;
-}
-@container (max-width: 430px) {
+@container (max-width: 480px) {
   .group .setting {
     display: flex;
     flex-wrap: wrap;
+    gap: 8px 12px;
   }
+
+  .group .setting .info {
+    flex: 1 1 200px;
+  }
+
   .group .setting .action {
     width: auto;
     min-width: 0;

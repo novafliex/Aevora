@@ -64,7 +64,8 @@ impl WidgetWebview {
 
         let mut builder = tauri::WebviewWindowBuilder::new(get_app_handle(), &label.raw, url)
             .title(title)
-            .zoom_hotkeys_enabled(false);
+            .zoom_hotkeys_enabled(false)
+            .initialization_script(crate::aevora_appearance::bootstrap_script());
         // Workspaces and the Settings wallpaper preview accept native file drops.
         // Tauri's drag-drop handler is the only way to receive absolute dropped paths in WebView2;
         // all other widgets keep the WebView2-native HTML5 behavior.
@@ -122,7 +123,7 @@ impl WidgetWebview {
 
         // Restore the geometry saved by the visual desktop edit mode before the widget
         // gets a chance to paint at its default position.
-        if let Some(saved) = crate::aevora_desktop::override_rect(&label.widget_id.to_string()) {
+        if let Some(saved) = crate::aevora_desktop::override_rect(label) {
             imp::set_position(&window, &saved).log_error();
         }
 

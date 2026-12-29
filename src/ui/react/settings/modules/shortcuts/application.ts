@@ -1,3 +1,4 @@
+import { bindingId, chord, withBinding } from "./chord.ts";
 import type {
   GenericWidgetSettings,
   ResourceText,
@@ -42,7 +43,7 @@ function widgetShortcutToEntry(decl: WidgetShortcutDeclaration, widgetId: Widget
   return {
     id: decl.id,
     label: decl.label,
-    keys: overrides[decl.id] ?? decl.defaultKeys,
+    keys: decl.readonly ? decl.defaultKeys : overrides[decl.id] ?? decl.defaultKeys,
     defaultKeys: decl.defaultKeys,
     readonly: decl.readonly,
     widgetId,
@@ -59,7 +60,8 @@ export function setShortcutsEnabled(enabled: boolean) {
   settings.value = { ...settings.value, shortcuts: { ...settings.value.shortcuts, enabled } };
 }
 
-export function updateShortcut(entry: ShortcutEntry, keys: string[]) {
+export function updateShortcut(entry: ShortcutEntry, keys?: string[]) {
+  if (entry.widgetId && entry.readonly) return;
   if (entry.widgetId) {
     const byWidget = settings.value.byWidget;
 
@@ -74,7 +76,7 @@ export function updateShortcut(entry: ShortcutEntry, keys: string[]) {
         ...settings.value.byWidget,
         [entry.widgetId]: {
           ...widgetUserConfig,
-          $shortcuts: { ...getWidgetShortcutsOverrides(entry.widgetId), [entry.id]: keys },
+          $shortcuts: withBinding(getWidgetShortcutsOverrides(entry.widgetId), entry.id, keys),
         },
       } as typeof settings.value.byWidget,
     };
@@ -85,7 +87,7 @@ export function updateShortcut(entry: ShortcutEntry, keys: string[]) {
     ...settings.value,
     shortcuts: {
       ...settings.value.shortcuts,
-      shortcuts: { ...settings.value.shortcuts.shortcuts, [entry.id]: keys },
+      shortcuts: withBinding(settings.value.shortcuts.shortcuts, entry.id, keys),
     },
   };
 }
@@ -93,7 +95,7 @@ export function updateShortcut(entry: ShortcutEntry, keys: string[]) {
 export function resetShortcuts() {
   const byWidget = cloneDeep(settings.value.byWidget);
   for (const value of Object.values(byWidget)) {
-    value!.$shortcuts = null;
+    if (value) value.$shortcuts = null;
   }
 
   settings.value = {
@@ -174,12 +176,12 @@ export const shortcutsError = computed(() => {
   for (const entry of allEntries) {
     if (entry.keys.length === 0) continue;
 
-    const key = entry.keys.join("+").toLowerCase();
+    const key = chord(entry.keys);
     if (seen.has(key)) {
       errors.add(seen.get(key)!);
-      errors.add(entry.id);
+      errors.add(bindingId(entry));
     } else {
-      seen.set(key, entry.id);
+      seen.set(key, bindingId(entry));
     }
   }
 

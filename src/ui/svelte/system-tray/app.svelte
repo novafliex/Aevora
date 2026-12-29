@@ -5,7 +5,11 @@
   import { move } from "@dnd-kit/helpers";
   import { onDestroy, untrack } from "svelte";
   import { createDragDropManager } from "libs/ui/dnd.ts";
+  import EmptyState from "libs/ui/svelte/popover/EmptyState.svelte";
   import TrayEntry from "./TrayEntry.svelte";
+
+  const isZh = navigator.language.toLowerCase().startsWith("zh");
+  const L = (zh: string, en: string) => (isZh ? zh : en);
 
   $effect(() => {
     Widget.getCurrent().ready();
@@ -72,10 +76,23 @@
   }
 </script>
 
-<div class={["slu-std-popover", "system-tray"]}>
-  <DragDropProvider {manager} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
-    {#each itemsSnapshop as item, index (item.sessionId)}
-      <TrayEntry {item} {index} />
-    {/each}
-  </DragDropProvider>
+<div class={["slu-std-popover", "system-tray", "aevora-panel-stack"]}>
+  <header class="aevora-panel-header">
+    <h2 class="aevora-panel-title">{L("系统托盘", "System tray")}</h2>
+  </header>
+  {#if itemsSnapshop.length === 0}
+    <EmptyState
+      icon="TbInbox"
+      title={L("暂无托盘图标", "No tray icons")}
+      description={L("后台应用显示托盘图标后会出现在这里。", "Tray icons from background apps will appear here.")}
+    />
+  {:else}
+    <div class="aevora-scroll system-tray-list">
+      <DragDropProvider {manager} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
+        {#each itemsSnapshop as item, index (item.sessionId)}
+          <TrayEntry {item} {index} />
+        {/each}
+      </DragDropProvider>
+    </div>
+  {/if}
 </div>

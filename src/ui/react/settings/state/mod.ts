@@ -53,7 +53,12 @@ export const language = computed(() => settings.value.language);
 
 const hasSettingsChanges = computed(() => initialSettings.value !== JSON.stringify(settings.value));
 export const hasChanges = computed(() => hasSettingsChanges.value || hasPermissionsChanges.value);
-export const needRestart = signal(false);
+// Keep the session baseline fixed across autosaves. Reverting or rolling back
+// either setting must remove its restart request.
+export const needRestart = computed(() =>
+  settings.value.hardwareAcceleration !== initialRaw.hardwareAcceleration ||
+  settings.value.unstableOptimizations !== initialRaw.unstableOptimizations
+);
 
 const bundledAppConfigs = await invoke(SeelenCommand.StateGetSettingsByApp);
 export const appsConfig = computed(() => [...bundledAppConfigs, ...settings.value.byApp]);
@@ -157,9 +162,29 @@ async function persist() {
     if (String(error).includes("Settings changed concurrently")) {
       requestConflictResolution(error);
     } else {
+      // A rejected response may follow a successful disk write. Prefer readback,
+      // retaining edits made after this particular request was dispatched.
+      let confirmed = expected;
+      let refreshed = false;
+      try {
+        confirmed = await invoke(SeelenCommand.StateGetSettings, { path: null });
+        refreshed = true;
+      } catch (refreshError) {
+        console.error("Settings readback failed", refreshError);
+      }
+      const displayed = displaySnapshot(confirmed);
+      const newer = applyLocalEdits(s, settings.peek(), displayed);
+      serverBaseline = JSON.stringify(confirmed);
+      batch(() => {
+        initialSettings.value = JSON.stringify(displayed);
+        settings.value = newer;
+      });
+      const zh = language.peek()?.startsWith("zh");
       Modal.error({
-        title: "Error on Save",
-        content: String(error),
+        title: zh ? "未能确认设置已保存" : "Could not confirm settings were saved",
+        content: refreshed ? String(error) : String(error) + (zh
+          ? "。读取失败，已使用上次确认的配置。"
+          : ". Readback failed. Using the last confirmed settings."),
         centered: true,
       });
     }

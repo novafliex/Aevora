@@ -8,57 +8,110 @@
 }
 
 .system-tray {
-  width: 300px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
+  gap: var(--aevora-panel-gap);
+
+  .system-tray-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: min(400px, 56vh);
+    padding-right: 2px;
+  }
 
   .system-tray-entry {
     display: flex;
     align-items: center;
-    gap: var(--spacing-xs);
+    gap: 2px;
+    min-width: 0;
+    border-radius: 10px;
+    transition: background-color var(--aevora-panel-duration) ease;
+
+    &:hover,
+    &:focus-within {
+      background: var(--aevora-panel-surface-hover);
+    }
+
+    &[data-dragging="true"] {
+      opacity: 0.45;
+    }
 
     .system-tray-item {
+      display: flex;
       flex: 1;
+      align-items: center;
+      gap: 8px;
       min-width: 0;
-      gap: var(--spacing-xs);
-      padding: var(--spacing-xs);
+      height: 36px;
+      padding: 0 8px !important;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      text-align: left;
 
-      // the icon is requesting attention, only the icon blinks (the label stays legible)
+      &:hover:enabled {
+        background: transparent !important;
+      }
+
       &[data-blinking="true"] .system-tray-item-icon-box {
         animation: system-tray-item-blinking 0.5s ease-in-out infinite alternate;
       }
 
       .system-tray-item-icon-box {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 20px;
+        height: 20px;
+
         .system-tray-item-icon {
-          width: 1rem;
-          height: 1rem;
+          width: 16px;
+          height: 16px;
           object-fit: contain;
         }
 
         .system-tray-item-icon-glyph {
           display: block;
-          background-color: var(--slu-std-fg-color);
+          width: 16px;
+          height: 16px;
+          background-color: var(--aevora-panel-fg);
           mask: var(--icon-url) center / contain no-repeat;
         }
       }
 
       .system-tray-item-label {
-        min-width: 0;
         flex: 1;
+        min-width: 0;
         overflow: hidden;
+        color: var(--aevora-panel-fg);
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 16px;
+        text-align: left;
         text-overflow: ellipsis;
         white-space: nowrap;
-
-        text-align: left;
-        font-weight: 600;
-        font-size: 0.8rem;
       }
     }
 
     .system-tray-item-pin {
-      padding: var(--spacing-xs);
-      color: var(--slu-std-fg-secondary-color);
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 28px;
+      height: 28px;
+      padding: 0 !important;
+      border-radius: 8px;
+      color: var(--aevora-panel-fg-muted);
+      opacity: 0.55;
+
+      &:hover:enabled {
+        background: var(--aevora-panel-surface-hover) !important;
+        opacity: 1;
+      }
+
+      .svg-icon {
+        width: 14px;
+        height: 14px;
+      }
     }
   }
 }

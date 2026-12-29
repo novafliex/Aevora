@@ -1,4 +1,4 @@
-.calendar-popup {
+﻿.calendar-popup {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-xs);
@@ -23,7 +23,7 @@
       cursor: pointer;
 
       &:hover {
-        background-color: var(--slu-std-ui-hover-overlay);
+        background-color: var(--aevora-panel-surface-hover);
       }
     }
 
@@ -48,7 +48,7 @@
     .calendar-weekday {
       font-weight: 600;
       padding: var(--spacing-xs) 0;
-      color: var(--slu-std-fg-secondary-color);
+      color: var(--aevora-panel-fg-secondary);
       text-align: center;
     }
   }
@@ -74,25 +74,25 @@
     cursor: pointer;
 
     &:hover {
-      background-color: var(--slu-std-ui-hover-overlay);
+      background-color: var(--aevora-panel-surface-hover);
     }
 
     &.calendar-cell-off-month {
-      color: var(--slu-std-fg-muted-color);
+      color: var(--aevora-panel-fg-muted);
     }
 
     &.calendar-cell-today {
       font-weight: 700;
-      color: var(--slu-std-ui-color);
+      color: var(--aevora-panel-accent);
     }
 
     &.calendar-cell-selected {
-      background-color: var(--slu-std-ui-color);
-      color: var(--slu-std-ui-fg-color);
+      background-color: var(--aevora-panel-accent);
+      color: #ffffff;
       font-weight: 600;
 
       &:hover {
-        background-color: var(--slu-std-ui-hover-color);
+        background-color: color-mix(in srgb, var(--aevora-panel-accent) 84%, white);
       }
     }
   }
@@ -111,13 +111,14 @@
       text-align: center;
 
       &:hover {
-        background-color: var(--slu-std-ui-hover-overlay);
+        background-color: var(--aevora-panel-surface-hover);
       }
 
       &.calendar-month-cell-current {
         font-weight: 700;
-        color: var(--slu-std-ui-color);
+        color: var(--aevora-panel-accent);
       }
     }
   }
 }
+

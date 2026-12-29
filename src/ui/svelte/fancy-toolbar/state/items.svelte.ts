@@ -130,6 +130,15 @@ listen<SyncPayload>("hidden::sync-toolbar-items", ({ payload }) => {
   }
 });
 
+// Settings and other windows edit the same toolbar state; adopt the saved layout live.
+listen<ToolbarState>("aevora://toolbar-items-changed", ({ payload }) => {
+  const next = getStateFromStored(payload);
+  if (JSON.stringify(next) !== JSON.stringify(_toolbarState)) {
+    isRemoteUpdate = true;
+    _toolbarState = next;
+  }
+});
+
 const emitSyncEvent = debounce((state: OptimisticToolbarState) => {
   emit<SyncPayload>("hidden::sync-toolbar-items", { source: CLIENT_ID, state });
 }, 300);

@@ -1,5 +1,5 @@
 //! Aevora desktop shell interactions:
-//! - right click on the empty desktop shows the Aevora desktop menu;
+//! - Explorer owns all ordinary desktop input; only the edit overlay has a layout menu;
 //! - visual desktop edit mode (drag / resize / grid snap / edge alignment / undo / redo /
 //!   reset / hide, persisted in `aevora-desktop-edit.json`).
 //!
@@ -41,12 +41,8 @@ use crate::{
     widgets::webview::WidgetWebviewLabel,
 };
 
-const WM_APP_SHOW_DESKTOP_MENU: u32 = WM_APP + 0x71;
-const WM_APP_SYNC_HOOK: u32 = WM_APP + 0x73;
-const WM_APP_SHOW_EDIT_MENU: u32 = WM_APP + 0x72;
 const EDIT_TIMER_ID: usize = 0x61;
 const EDIT_WINDOW_CLASS: &str = "AevoraDesktopEditOverlay";
-const MENU_WINDOW_CLASS: &str = "AevoraDesktopMenuHost";
 const GRID: i32 = 8;
 const SNAP_DISTANCE: i32 = 8;
 const MIN_WIDTH: i32 = 120;
@@ -54,10 +50,8 @@ const MIN_HEIGHT: i32 = 60;
 const HANDLE_HALF: i32 = 5;
 const HANDLE_GRAB: i32 = 8;
 
+static EDIT_RUNNING: AtomicBool = AtomicBool::new(false);
 static EDIT_HWND: AtomicIsize = AtomicIsize::new(0);
-static HOOK_HWND: AtomicIsize = AtomicIsize::new(0);
-static HOOK_STARTED: AtomicBool = AtomicBool::new(false);
-static RIGHT_DOWN_ON_DESKTOP: AtomicBool = AtomicBool::new(false);
 
 static STORE: LazyLock<TracedMutex<EditStore>> =
     LazyLock::new(|| TracedMutex::new(EditStore::load()));
@@ -80,22 +74,6 @@ fn label(zh_text: &'static str, en_text: &'static str) -> &'static str {
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-/// Lets our popup menu take the foreground (so it closes on outside clicks) even though the
-/// right click was consumed by our low-level hook instead of activating one of our windows.
-fn force_foreground(owner: HWND) {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU, keybd_event,
-    };
-    unsafe {
-        if GetForegroundWindow() == owner {
-            return;
-        }
-        keybd_event(VK_MENU.0 as u8, 0, KEYBD_EVENT_FLAGS::default(), 0);
-        keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        let _ = SetForegroundWindow(owner);
-    }
 }
 
 // =============================================================================
@@ -160,32 +138,9 @@ fn persist_store() {
 // =============================================================================
 // Public API used by the widget lifecycle
 
-/// The hook belongs to the menu thread. A queued transition always observes the
-/// latest tray state, even when two desktop switches race window creation.
-pub fn sync_menu_hook() -> crate::error::Result<()> {
-    let host = HOOK_HWND.load(Ordering::Acquire);
-    if host != 0 {
-        unsafe { PostMessageW(Some(HWND(host as *mut _)), WM_APP_SYNC_HOOK, WPARAM(0), LPARAM(0))? };
-        return Ok(());
-    }
-    if !crate::aevora_tray::is_aevora_desktop_active() {
-        return Ok(());
-    }
-    if HOOK_STARTED.swap(true, Ordering::AcqRel) {
-        return Ok(());
-    }
-    let _ = &*STORE; // load the saved overrides before any widget is created
-    std::thread::Builder::new()
-        .name("AevoraDesktopMenu".into())
-        .spawn(|| {
-            menu_hook_thread();
-            HOOK_STARTED.store(false, Ordering::Release);
-        })
-        .map_err(|err| {
-            HOOK_STARTED.store(false, Ordering::Release);
-            format!("Failed to spawn desktop menu thread: {err}")
-        })?;
-    Ok(())
+/// Restore saved widget bounds before the first widget is attached.
+pub(crate) fn load_layout() {
+    LazyLock::force(&STORE);
 }
 
 /// Whether the visual desktop edit mode is currently active.
@@ -193,9 +148,31 @@ pub fn edit_active() -> bool {
     EDIT_HWND.load(Ordering::Acquire) != 0
 }
 
-/// Saved geometry override (physical pixels) for a desktop widget, if the user resized/moved it.
-pub fn override_rect(widget_id: &str) -> Option<Rect> {
-    STORE.lock().overrides.get(widget_id).cloned()
+/// Stable geometry key for the per-desktop edit overrides. Single-instance widgets
+/// keep their historical widget-id key; multi-instance widgets include the instance
+/// id so independent Workspace instances no longer share one saved rectangle.
+fn geometry_key(label: &WidgetWebviewLabel) -> String {
+    let widget = label.widget_id.to_string();
+    match (&label.instance_id, &label.monitor_id) {
+        (Some(instance_id), _) => format!("{widget}#instance:{instance_id}"),
+        (None, Some(monitor_id)) => format!("{widget}#monitor:{monitor_id}"),
+        (None, None) => widget,
+    }
+}
+
+/// Saved geometry override (physical pixels) for a desktop widget window, if the
+/// user resized/moved it. Legacy widget-id entries remain readable.
+pub fn override_rect(label: &WidgetWebviewLabel) -> Option<Rect> {
+    let key = geometry_key(label);
+    let widget = label.widget_id.to_string();
+    let store = STORE.lock();
+    store.overrides.get(&key).cloned().or_else(|| {
+        if key == widget {
+            None
+        } else {
+            store.overrides.get(&widget).cloned()
+        }
+    })
 }
 
 /// Whether the widget is a real Desktop-preset component that the edit mode can arrange.
@@ -240,210 +217,38 @@ impl crate::tauri_handlers::Handlers {
         if label.widget_id.to_string() != "@seelen/settings" {
             return Err("Desktop edit mode may only be started from Aevora Settings".into());
         }
-        start_edit_mode();
+        start_edit_mode()
+    }
+
+    /// Clears saved desktop geometry overrides and returns editable widgets to their
+    /// own default positions. User layout presets and settings are not touched.
+    pub fn aevora_desktop_reset_layout(webview: tauri::WebviewWindow) -> crate::error::Result<()> {
+        let label = WidgetWebviewLabel::try_from_raw(webview.label())?;
+        if label.widget_id.to_string() != "@seelen/settings" {
+            return Err("Desktop layout may only be reset from Aevora Settings".into());
+        }
+        let defaults = {
+            let mut store = STORE.lock();
+            store.overrides.clear();
+            store.defaults.clone()
+        };
+        persist_store();
+        let app = crate::app::get_app_handle();
+        for (raw_label, window) in app.webview_windows() {
+            let Some(parsed) = is_editable_label(&raw_label) else {
+                continue;
+            };
+            let widget_id = parsed.widget_id.to_string();
+            let key = geometry_key(&parsed);
+            if let Some(rect) = defaults.get(&key).or_else(|| defaults.get(&widget_id)) {
+                if let Ok(handle) = window.hwnd() {
+                    let _ = Window::from(HWND(handle.0)).set_rect(rect);
+                }
+            } else if let Err(err) = window.reload() {
+                log::warn!("aevora_desktop: failed to reload widget {widget_id}: {err}");
+            }
+        }
         Ok(())
-    }
-}
-
-// =============================================================================
-// Right click desktop menu (global low level mouse hook)
-
-unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code < 0 {
-        return unsafe { CallNextHookEx(None, code, wparam, lparam) };
-    }
-    let msg = wparam.0 as u32;
-    if msg == WM_RBUTTONDOWN {
-        if crate::aevora_tray::is_aevora_desktop_active() {
-            let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
-            if unsafe { is_desktop_background_point(info.pt) } {
-                RIGHT_DOWN_ON_DESKTOP.store(true, Ordering::Release);
-                return LRESULT(1);
-            }
-        }
-        RIGHT_DOWN_ON_DESKTOP.store(false, Ordering::Release);
-    } else if msg == WM_RBUTTONUP {
-        if RIGHT_DOWN_ON_DESKTOP.swap(false, Ordering::AcqRel) {
-            let overlay = EDIT_HWND.load(Ordering::Acquire);
-            if overlay != 0 {
-                unsafe {
-                    let _ = PostMessageW(
-                        Some(HWND(overlay as *mut _)),
-                        WM_APP_SHOW_EDIT_MENU,
-                        WPARAM(0),
-                        LPARAM(0),
-                    );
-                }
-            } else {
-                let host = HOOK_HWND.load(Ordering::Acquire);
-                if host != 0 {
-                    unsafe {
-                        let _ = PostMessageW(
-                            Some(HWND(host as *mut _)),
-                            WM_APP_SHOW_DESKTOP_MENU,
-                            WPARAM(0),
-                            LPARAM(0),
-                        );
-                    }
-                }
-            }
-            return LRESULT(1);
-        }
-    } else if msg == WM_LBUTTONDOWN {
-        RIGHT_DOWN_ON_DESKTOP.store(false, Ordering::Release);
-    }
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
-}
-
-/// True only over the empty desktop background (not over desktop icons, windows or widgets).
-unsafe fn is_desktop_background_point(point: POINT) -> bool {
-    let hwnd = unsafe { WindowFromPoint(point) };
-    if hwnd.0.is_null() {
-        return false;
-    }
-    let class = window_class(hwnd);
-    if class == "SHELLDLL_DefView" || class == "Progman" || class == "WorkerW" {
-        return true;
-    }
-    false
-}
-
-fn window_class(hwnd: HWND) -> String {
-    crate::windows_api::WindowsApi::get_class(hwnd).unwrap_or_default()
-}
-
-fn menu_hook_thread() {
-    unsafe {
-        let Ok(module) = GetModuleHandleW(None) else {
-            return;
-        };
-        let hinstance = HINSTANCE(module.0);
-        let class_w = wide(MENU_WINDOW_CLASS);
-        let window_class = WNDCLASSW {
-            lpfnWndProc: Some(menu_wndproc),
-            hInstance: hinstance,
-            lpszClassName: PCWSTR(class_w.as_ptr()),
-            ..Default::default()
-        };
-        RegisterClassW(&window_class);
-
-        let title_w = wide("Aevora Desktop Menu");
-        let Ok(hwnd) = CreateWindowExW(
-            WS_EX_TOOLWINDOW,
-            PCWSTR(class_w.as_ptr()),
-            PCWSTR(title_w.as_ptr()),
-            WS_POPUP,
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(hinstance),
-            None,
-        ) else {
-            return;
-        };
-        HOOK_HWND.store(hwnd.0 as isize, Ordering::Release);
-
-        let mut hook = None;
-        let mut msg = MSG::default();
-        'pump: loop {
-            if crate::aevora_tray::is_aevora_desktop_active() {
-                if hook.is_none() {
-                    match SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), Some(hinstance), 0) {
-                        Ok(handle) => hook = Some(handle),
-                        Err(err) => log::warn!("Desktop menu hook failed: {err}"),
-                    }
-                }
-            } else if let Some(handle) = hook.take() {
-                RIGHT_DOWN_ON_DESKTOP.store(false, Ordering::Release);
-                if let Err(err) = UnhookWindowsHookEx(handle) {
-                    log::warn!("Desktop menu hook release failed: {err}");
-                    hook = Some(handle);
-                }
-            }
-            loop {
-                if GetMessageW(&mut msg, None, 0, 0).0 <= 0 {
-                    break 'pump;
-                }
-                if msg.message == WM_APP_SYNC_HOOK {
-                    break;
-                }
-                let _ = TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
-        if let Some(handle) = hook {
-            let _ = UnhookWindowsHookEx(handle);
-        }
-        HOOK_HWND.store(0, Ordering::Release);
-    }
-}
-
-unsafe extern "system" fn menu_wndproc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    match msg {
-        WM_APP_SHOW_DESKTOP_MENU => {
-            unsafe { show_desktop_menu(hwnd) };
-            LRESULT(0)
-        }
-        WM_DESTROY => {
-            unsafe { PostQuitMessage(0) };
-            LRESULT(0)
-        }
-        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
-    }
-}
-
-unsafe fn popup_menu_at(owner: HWND, pt: POINT, items: &[(usize, &str)]) -> usize {
-    unsafe {
-        let Ok(menu) = CreatePopupMenu() else {
-            return 0;
-        };
-        for (id, text) in items {
-            if *id == 0 {
-                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-            } else {
-                let text_w = wide(text);
-                let _ = AppendMenuW(menu, MF_STRING, *id, PCWSTR(text_w.as_ptr()));
-            }
-        }
-        force_foreground(owner);
-        let chosen = TrackPopupMenu(
-            menu,
-            TPM_RIGHTBUTTON | TPM_RETURNCMD,
-            pt.x,
-            pt.y,
-            Some(0),
-            owner,
-            None,
-        );
-        let _ = DestroyMenu(menu);
-        let _ = PostMessageW(Some(owner), WM_NULL, WPARAM(0), LPARAM(0));
-        chosen.0 as usize
-    }
-}
-
-unsafe fn show_desktop_menu(owner: HWND) {
-    let mut pt = POINT::default();
-    let _ = unsafe { GetCursorPos(&mut pt) };
-    let edit = label("编辑桌面", "Edit desktop");
-    let add = label("添加组件…", "Add component…");
-    let wallpaper = label("更换壁纸…", "Change wallpaper…");
-    let settings = label("设置…", "Settings…");
-    let items = [(1usize, edit), (2, add), (3, wallpaper), (4, settings)];
-    let chosen = unsafe { popup_menu_at(owner, pt, &items) };
-    match chosen {
-        1 => start_edit_mode(),
-        2 => open_settings(Some("/components")),
-        3 => open_settings(Some("/aevora_components")),
-        4 => open_settings(None),
-        _ => {}
     }
 }
 
@@ -462,6 +267,7 @@ fn open_settings(route: Option<&'static str>) {
 
 #[derive(Clone)]
 struct Target {
+    key: String,
     widget_id: String,
     raw_label: String,
     title: String,
@@ -477,7 +283,7 @@ enum DragKind {
 
 #[derive(Clone)]
 struct Drag {
-    widget_id: String,
+    key: String,
     kind: DragKind,
     start_cursor: (i32, i32),
     start_rect: Rect,
@@ -569,10 +375,10 @@ impl EditRuntime {
             let mut store = STORE.lock();
             let mut changed = false;
             for target in &targets {
-                if !store.overrides.contains_key(&target.widget_id)
-                    && !store.defaults.contains_key(&target.widget_id)
+                if !store.overrides.contains_key(&target.key)
+                    && !store.defaults.contains_key(&target.key)
                 {
-                    store.defaults.insert(target.widget_id.clone(), target.rect.clone());
+                    store.defaults.insert(target.key.clone(), target.rect.clone());
                     changed = true;
                 }
             }
@@ -607,8 +413,8 @@ impl EditRuntime {
         Rect { left: self.vx, top: self.vy, right: self.vx + self.vw, bottom: self.vy + self.vh }
     }
 
-    fn target_index(&self, widget_id: &str) -> Option<usize> {
-        self.targets.iter().position(|target| target.widget_id == widget_id)
+    fn target_index(&self, key: &str) -> Option<usize> {
+        self.targets.iter().position(|target| target.key == key)
     }
 
     fn hint_text(&self) -> &'static str {
@@ -642,6 +448,7 @@ fn collect_targets() -> Vec<Target> {
             continue;
         }
         targets.push(Target {
+            key: geometry_key(&parsed),
             widget_id: parsed.widget_id.to_string(),
             raw_label,
             title,
@@ -652,16 +459,24 @@ fn collect_targets() -> Vec<Target> {
     targets
 }
 
-fn start_edit_mode() {
-    if EDIT_HWND.load(Ordering::Acquire) != 0 {
-        return;
+pub(crate) fn start_edit_mode() -> crate::error::Result<()> {
+    if !crate::aevora_tray::is_aevora_desktop_active() {
+        return Err(label("请先从托盘启用 Aevora 桌面", "Enable the Aevora desktop from the tray first").into());
+    }
+    if EDIT_RUNNING.swap(true, Ordering::AcqRel) {
+        return Ok(());
     }
     if let Err(err) = std::thread::Builder::new()
         .name("AevoraDesktopEdit".into())
-        .spawn(edit_thread_main)
+        .spawn(|| {
+            edit_thread_main();
+            EDIT_RUNNING.store(false, Ordering::Release);
+        })
     {
-        log::warn!("aevora_desktop: failed to start edit thread: {err}");
+        EDIT_RUNNING.store(false, Ordering::Release);
+        return Err(format!("Failed to start desktop editor: {err}").into());
     }
+    Ok(())
 }
 
 fn edit_thread_main() {
@@ -779,7 +594,7 @@ unsafe extern "system" fn edit_wndproc(
             }
             LRESULT(0)
         }
-        WM_RBUTTONUP | WM_APP_SHOW_EDIT_MENU => {
+        WM_RBUTTONUP => {
             unsafe { show_edit_menu(hwnd) };
             LRESULT(0)
         }
@@ -839,21 +654,21 @@ fn timer_tick(hwnd: HWND) {
         if runtime.targets.len() != before {
             changed = true;
             if let Some(selected) = runtime.selected.as_ref() {
-                if !runtime.targets.iter().any(|target| &target.widget_id == selected) {
+                if !runtime.targets.iter().any(|target| &target.key == selected) {
                     runtime.selected = None;
                 }
             }
             if let Some(drag) = runtime.drag.as_ref() {
-                if !runtime.targets.iter().any(|target| target.widget_id == drag.widget_id) {
+                if !runtime.targets.iter().any(|target| target.key == drag.key) {
                     runtime.drag = None;
                     runtime.guides.clear();
                 }
             }
         }
         // Keep the overlay in sync with live geometry (e.g. a widget restored its own default).
-        let dragging_id = runtime.drag.as_ref().map(|drag| drag.widget_id.clone());
+        let dragging_id = runtime.drag.as_ref().map(|drag| drag.key.clone());
         for target in &mut runtime.targets {
-            if dragging_id.as_deref() == Some(target.widget_id.as_str()) {
+            if dragging_id.as_deref() == Some(target.key.as_str()) {
                 continue;
             }
             if let Ok(rect) = Window::from(target.hwnd).outer_rect() {
@@ -905,7 +720,7 @@ fn handle_points(rect: &Rect) -> [(i32, i32); 8] {
 
 fn hit_handle(runtime: &EditRuntime, sx: i32, sy: i32) -> Option<usize> {
     let selected = runtime.selected.as_ref()?;
-    let target = runtime.targets.iter().find(|target| &target.widget_id == selected)?;
+    let target = runtime.targets.iter().find(|target| &target.key == selected)?;
     for (index, (hx, hy)) in handle_points(&target.rect).into_iter().enumerate() {
         if (sx - hx).abs() <= HANDLE_GRAB && (sy - hy).abs() <= HANDLE_GRAB {
             return Some(index);
@@ -936,7 +751,7 @@ fn on_left_down(hwnd: HWND, lparam: LPARAM) {
                 if let Some(index) = runtime.target_index(&selected) {
                     let rect = runtime.targets[index].rect.clone();
                     runtime.drag = Some(Drag {
-                        widget_id: selected,
+                        key: selected,
                         kind: DragKind::Resize(handle),
                         start_cursor: (sx, sy),
                         start_rect: rect,
@@ -950,14 +765,14 @@ fn on_left_down(hwnd: HWND, lparam: LPARAM) {
             return;
         }
         if let Some(index) = hit_target(runtime, sx, sy) {
-            let widget_id = runtime.targets[index].widget_id.clone();
+            let key = runtime.targets[index].key.clone();
             let rect = runtime.targets[index].rect.clone();
-            if runtime.selected.as_deref() != Some(widget_id.as_str()) {
-                runtime.selected = Some(widget_id.clone());
+            if runtime.selected.as_deref() != Some(key.as_str()) {
+                runtime.selected = Some(key.clone());
                 selected_changed = true;
             }
             runtime.drag = Some(Drag {
-                widget_id,
+                key,
                 kind: DragKind::Move,
                 start_cursor: (sx, sy),
                 start_rect: rect,
@@ -999,7 +814,7 @@ fn on_mouse_move(hwnd: HWND, lparam: LPARAM) {
         let others: Vec<Rect> = runtime
             .targets
             .iter()
-            .filter(|target| target.widget_id != drag.widget_id)
+            .filter(|target| target.key != drag.key)
             .map(|target| target.rect.clone())
             .collect();
 
@@ -1008,7 +823,7 @@ fn on_mouse_move(hwnd: HWND, lparam: LPARAM) {
             DragKind::Resize(handle) => snap_resize(&drag.start_rect, handle, dx, dy, &others, &bounds),
         };
         let mut moved = false;
-        if let Some(index) = runtime.target_index(&drag.widget_id) {
+        if let Some(index) = runtime.target_index(&drag.key) {
             let target = &mut runtime.targets[index];
             if target.rect != new_rect {
                 target.rect = new_rect.clone();
@@ -1038,17 +853,17 @@ fn on_left_up(hwnd: HWND) {
         };
         if let Some(drag) = runtime.drag.take() {
             runtime.guides.clear();
-            if let Some(index) = runtime.target_index(&drag.widget_id) {
+            if let Some(index) = runtime.target_index(&drag.key) {
                 let rect = runtime.targets[index].rect.clone();
                 if rect != drag.start_rect {
                     {
                         let mut store = STORE.lock();
-                        if !store.overrides.contains_key(&drag.widget_id)
-                            && !store.defaults.contains_key(&drag.widget_id)
+                        if !store.overrides.contains_key(&drag.key)
+                            && !store.defaults.contains_key(&drag.key)
                         {
-                            store.defaults.insert(drag.widget_id.clone(), drag.start_rect.clone());
+                            store.defaults.insert(drag.key.clone(), drag.start_rect.clone());
                         }
-                        store.overrides.insert(drag.widget_id.clone(), rect.clone());
+                        store.overrides.insert(drag.key.clone(), rect.clone());
                         runtime.push_history(store.overrides.clone());
                     }
                     persist_store();
@@ -1094,10 +909,10 @@ impl EditRuntime {
         };
         persist_store();
         for target in &mut self.targets {
-            if let Some(rect) = overrides.get(&target.widget_id).cloned() {
+            if let Some(rect) = overrides.get(&target.key).cloned() {
                 let _ = Window::from(target.hwnd).set_rect(&rect);
                 target.rect = rect;
-            } else if let Some(rect) = defaults.get(&target.widget_id).cloned() {
+            } else if let Some(rect) = defaults.get(&target.key).cloned() {
                 let _ = Window::from(target.hwnd).set_rect(&rect);
                 target.rect = rect;
             } else if let Some(webview) = crate::app::get_app_handle().get_webview_window(&target.raw_label) {
@@ -1165,8 +980,8 @@ fn restore_default_layout() {
         let defaults = STORE.lock().defaults.clone();
         let mut restored = BTreeMap::new();
         for target in &runtime.targets {
-            if let Some(rect) = defaults.get(&target.widget_id).cloned() {
-                restored.insert(target.widget_id.clone(), rect);
+            if let Some(rect) = defaults.get(&target.key).cloned() {
+                restored.insert(target.key.clone(), rect);
             }
         }
         runtime.push_history(restored.clone());
@@ -1189,7 +1004,12 @@ fn hide_selected_widget() {
     let selected = EDIT.with(|cell| {
         let borrow = cell.try_borrow().ok()?;
         let runtime = borrow.as_ref()?;
-        runtime.selected.clone()
+        let selected = runtime.selected.as_ref()?;
+        runtime
+            .targets
+            .iter()
+            .find(|target| &target.key == selected)
+            .map(|target| target.widget_id.clone())
     });
     let Some(widget_id) = selected else {
         return;
@@ -1219,7 +1039,7 @@ unsafe fn show_edit_menu(owner: HWND) {
                     runtime
                         .targets
                         .iter()
-                        .find(|target| &target.widget_id == selected)
+                        .find(|target| &target.key == selected)
                         .map(|target| target.title.clone())
                 });
                 (runtime.can_undo(), runtime.can_redo(), title)
@@ -1277,7 +1097,8 @@ unsafe fn show_edit_menu(owner: HWND) {
                 let _ = AppendMenuW(menu, MF_STRING, *id, PCWSTR(text_w.as_ptr()));
             }
         }
-        force_foreground(owner);
+        // This HWND received the click itself. Never inject a key to steal focus.
+        let _ = SetForegroundWindow(owner);
         let result = TrackPopupMenu(
             menu,
             TPM_RIGHTBUTTON | TPM_RETURNCMD,
@@ -1314,7 +1135,7 @@ unsafe fn show_edit_menu(owner: HWND) {
             unsafe {
                 let _ = DestroyWindow(owner);
             }
-            open_settings(Some("/aevora_components"));
+            open_settings(Some("/desktop"));
         }
         8 => {
             unsafe {
@@ -1624,7 +1445,7 @@ fn draw_scene(graphics: &Graphics, rt: &ID2D1RenderTarget, runtime: &EditRuntime
         if right <= left || bottom <= top {
             continue;
         }
-        let selected = runtime.selected.as_deref() == Some(target.widget_id.as_str());
+        let selected = runtime.selected.as_deref() == Some(target.key.as_str());
         fill_rect(rt, if selected { &selected_fill } else { &idle_fill }, left, top, right, bottom);
         if selected {
             stroke_rect(rt, &border, left, top, right, bottom, 2.0);

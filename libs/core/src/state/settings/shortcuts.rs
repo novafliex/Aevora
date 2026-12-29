@@ -295,20 +295,9 @@ pub fn resolve_shortcuts(
         });
     }
 
-    // Detect duplicate key combinations across all resolved entries.
-    let has_conflicts = {
-        use std::collections::HashSet;
-        let mut seen = HashSet::new();
-        resolved.iter().any(|r| {
-            let normalized = r
-                .keys
-                .iter()
-                .map(|k| k.to_lowercase())
-                .collect::<Vec<_>>()
-                .join("+");
-            !seen.insert(normalized)
-        })
-    };
-
-    (resolved, has_conflicts)
+    let conflicts = registration::filter(&mut resolved, |item| &item.keys);
+    (resolved, conflicts)
 }
+
+#[path = "shortcut_registration.rs"]
+mod registration;

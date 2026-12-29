@@ -1,0 +1,219 @@
+/*
+ * Aevora Design System — global tokens.
+ * Settings, desktop surfaces, Dock, media capsule and popups consume these
+ * semantic tokens. Dark is the default brand presentation; light and system
+ * modes override the same names so components never need their own palette.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Core surfaces */
+  --aevora-bg: #111214;
+  --aevora-bg-elevated: #151619;
+  --aevora-surface: #191a1d;
+  --aevora-surface-raised: #1f2024;
+  --aevora-control: #232529;
+  --aevora-control-hover: #2a2c31;
+  --aevora-control-active: #32343a;
+  --aevora-border: #303238;
+  --aevora-border-strong: #3d4047;
+  --aevora-hover: rgba(255, 255, 255, 0.06);
+  --aevora-active: rgba(255, 255, 255, 0.1);
+  --aevora-disabled: rgba(255, 255, 255, 0.34);
+
+  /* Text */
+  --aevora-text: #f2f3f5;
+  --aevora-text-secondary: #c7c9cf;
+  --aevora-text-muted: #8b8e96;
+  --aevora-text-inverse: #111214;
+
+  /* Brand & status */
+  --aevora-accent: #e05252;
+  --aevora-accent-hover: #ea6a6a;
+  --aevora-accent-pressed: #c94545;
+  --aevora-accent-contrast: #ffffff;
+  --aevora-accent-soft: rgba(224, 82, 82, 0.14);
+  --aevora-accent-line: rgba(224, 82, 82, 0.55);
+  --aevora-success: #4caf7a;
+  --aevora-warning: #e6a23c;
+  --aevora-danger: #ff6b6b;
+
+  /* Radii */
+  --aevora-radius-control: 7px;
+  --aevora-radius-card: 10px;
+  --aevora-radius-panel: 12px;
+  --aevora-radius-pill: 999px;
+
+  /* Geometry */
+  --aevora-sidebar-width: 212px;
+  --aevora-page-title: 28px;
+  --aevora-group-title: 15px;
+  --aevora-font-size: 13px;
+  --aevora-font-small: 12px;
+  --aevora-icon-size: 18px;
+  --aevora-control-height: 32px;
+  --aevora-row-min-height: 46px;
+  --aevora-page-pad: 28px;
+
+  /* Typography */
+  --aevora-font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --aevora-font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --aevora-font-mono: "Cascadia Code", "Consolas", monospace;
+
+  /* Elevation */
+  --aevora-shadow-s: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --aevora-shadow-m: 0 10px 28px rgba(0, 0, 0, 0.28);
+  --aevora-shadow-l: 0 20px 52px rgba(0, 0, 0, 0.38);
+
+  /* Motion */
+  --aevora-motion-fast: 120ms;
+  --aevora-motion: 160ms;
+  --aevora-motion-slow: 220ms;
+  --aevora-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Compatibility aliases for legacy Seelen/Aevora components. */
+  --base: var(--aevora-bg);
+  --panel: var(--aevora-surface);
+  --control: var(--aevora-control);
+  --line: var(--aevora-border);
+  --ink: var(--aevora-text);
+  --muted: var(--aevora-text-muted);
+  --hover: var(--aevora-hover);
+  --brand: var(--aevora-accent);
+  --radius-m: var(--aevora-radius-card);
+  --radius-s: var(--aevora-radius-control);
+  --radius-full: 999px;
+  --engage-radius: var(--aevora-radius-control);
+  --spacing-2xs: 4px;
+  --spacing-xs: 8px;
+  --spacing-s: 12px;
+  --spacing-m: 16px;
+  --spacing-l: 20px;
+  --spacing-xl: 24px;
+  --spacing-2xl: 32px;
+
+  --system-accent-color: var(--aevora-accent);
+  --system-accent-dark-color: var(--aevora-accent-pressed);
+  --system-accent-darker-color: #9f3333;
+  --system-accent-darkest-color: #7f2626;
+  --system-accent-light-color: var(--aevora-accent-hover);
+  --system-accent-lighter-color: #f18d8d;
+  --system-accent-lightest-color: #f7b7b7;
+
+  /* Legacy upstream gray scale. */
+  --color-gray-25: #141518;
+  --color-gray-50: #191a1d;
+  --color-gray-75: #1f2024;
+  --color-gray-100: #232529;
+  --color-gray-200: #303238;
+  --color-gray-300: #3d4047;
+  --color-gray-400: #5a5e67;
+  --color-gray-500: #8b8e96;
+  --color-gray-600: #a0a3ab;
+  --color-gray-700: #c7c9cf;
+  --color-gray-800: #dfe1e5;
+  --color-gray-900: #f2f3f5;
+  --color-blue-100: rgba(224, 82, 82, 0.12);
+  --color-blue-300: rgba(224, 82, 82, 0.35);
+  --color-blue-500: #e05252;
+  --color-blue-800: #f2a1a1;
+  --color-blue-900: #f7c4c4;
+  --color-red-100: rgba(255, 107, 107, 0.12);
+  --color-red-500: #e05252;
+  --color-red-600: #ff6b6b;
+  --color-red-800: #ff8a8a;
+  --color-red-900: #ffb3b3;
+  --color-purple-900: #c8a7ff;
+  --color-persist-gray-900: #151619;
+  --color-persist-gray-100: #e7e8eb;
+
+  --slu-std-fg-color: var(--aevora-text);
+  --slu-std-fg-secondary-color: var(--aevora-text-secondary);
+  --slu-std-fg-muted-color: var(--aevora-text-muted);
+  --slu-std-fg-disabled-color: var(--aevora-disabled);
+  --slu-std-bg-color: var(--aevora-bg);
+  --slu-std-bg-light-color: var(--aevora-surface);
+  --slu-std-bg-dark-color: var(--aevora-bg-elevated);
+  --slu-std-ui-color: var(--aevora-accent);
+  --slu-std-ui-fg-color: var(--aevora-accent-contrast);
+  --slu-std-ui-hover-color: var(--aevora-accent-hover);
+  --slu-std-ui-hover-overlay: var(--aevora-accent-soft);
+  --slu-std-ui-pressed-overlay: rgba(224, 82, 82, 0.24);
+  --slu-std-ui-selected-overlay: rgba(224, 82, 82, 0.12);
+  --shadow-s: var(--aevora-shadow-s);
+  --shadow-m: var(--aevora-shadow-m);
+  --shadow-l: var(--aevora-shadow-l);
+}
+
+:root[data-aevora-theme="light"] {
+  color-scheme: light;
+  --aevora-bg: #f4f5f7;
+  --aevora-bg-elevated: #eef0f3;
+  --aevora-surface: #ffffff;
+  --aevora-surface-raised: #fafbfc;
+  --aevora-control: #eceef2;
+  --aevora-control-hover: #e2e5eb;
+  --aevora-control-active: #d8dce4;
+  --aevora-border: #d9dce3;
+  --aevora-border-strong: #c4c8d1;
+  --aevora-hover: rgba(20, 24, 32, 0.055);
+  --aevora-active: rgba(20, 24, 32, 0.09);
+  --aevora-disabled: rgba(20, 24, 32, 0.34);
+  --aevora-text: #181a1f;
+  --aevora-text-secondary: #3f434c;
+  --aevora-text-muted: #6c707a;
+  --aevora-text-inverse: #ffffff;
+  --aevora-accent: #d94848;
+  --aevora-accent-hover: #c93e3e;
+  --aevora-accent-pressed: #b53535;
+  --aevora-accent-soft: rgba(217, 72, 72, 0.1);
+  --aevora-accent-line: rgba(217, 72, 72, 0.45);
+  --aevora-shadow-s: 0 1px 2px rgba(20, 24, 32, 0.08);
+  --aevora-shadow-m: 0 10px 28px rgba(20, 24, 32, 0.12);
+  --aevora-shadow-l: 0 20px 52px rgba(20, 24, 32, 0.18);
+  --color-gray-25: #fafbfc;
+  --color-gray-50: #f4f5f7;
+  --color-gray-75: #eef0f3;
+  --color-gray-100: #eceef2;
+  --color-gray-200: #d9dce3;
+  --color-gray-300: #c4c8d1;
+  --color-gray-400: #9aa0ab;
+  --color-gray-500: #737985;
+  --color-gray-600: #5c626e;
+  --color-gray-700: #444a54;
+  --color-gray-800: #2b3038;
+  --color-gray-900: #181a1f;
+  --color-blue-100: rgba(217, 72, 72, 0.1);
+  --color-blue-300: rgba(217, 72, 72, 0.32);
+  --color-blue-500: #d94848;
+  --color-blue-800: #a83232;
+  --color-blue-900: #7c2626;
+  --color-red-100: rgba(217, 72, 72, 0.1);
+  --color-red-500: #d94848;
+  --color-red-600: #c93e3e;
+  --color-red-800: #a83232;
+  --color-red-900: #7c2626;
+  --color-purple-900: #6f42c1;
+  --color-persist-gray-900: #f4f5f7;
+  --color-persist-gray-100: #181a1f;
+}
+
+:root[data-aevora-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-aevora-animation="reduced"],
+:root[data-aevora-animation="off"] {
+  --aevora-motion-fast: 0ms;
+  --aevora-motion: 0ms;
+  --aevora-motion-slow: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --aevora-motion-fast: 0ms;
+    --aevora-motion: 0ms;
+    --aevora-motion-slow: 0ms;
+  }
+}

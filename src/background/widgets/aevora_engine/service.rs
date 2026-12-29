@@ -5,7 +5,10 @@
 use std::{path::PathBuf, sync::LazyLock};
 
 use crate::utils::{atomic_write_file, constants::SEELEN_COMMON, lock_free::TracedMutex};
-use crate::widgets::aevora_engine::{Layout, LayoutDocument, LayoutError, LayoutOperation};
+use crate::widgets::aevora_engine::{
+    CLASSIC_ID, Grid, LAYOUT_VERSION, Layout, LayoutDocument, LayoutError, LayoutInstance,
+    LayoutOperation, LayoutRect, Zone,
+};
 
 /// The native engine has its own versioned file. This service never rewrites
 /// the upstream settings.json or the legacy widgets' stored state.
@@ -32,6 +35,74 @@ impl LayoutService {
             *state = Some(LayoutDocument::load(&self.path)?);
         }
         state.as_ref().cloned().ok_or(LayoutError::NotInitialized)
+    }
+
+    /// First-run Aevora Signature layout: classic clock at top-left, with a
+    /// read-only Classic record kept for the existing restoration contract.
+    /// An existing layout document always wins and is never overwritten.
+    pub fn ensure_signature(&self) -> Result<LayoutDocument, LayoutError> {
+        let document = {
+            let mut state = self.loaded.lock();
+            if let Some(existing) = state.as_ref() {
+                existing.clone()
+            } else {
+                let document = match LayoutDocument::load(&self.path) {
+                    Ok(existing) => existing,
+                    Err(LayoutError::NotInitialized) => {
+                        let clock = LayoutInstance {
+                            instance_id: "signature-clock".into(),
+                            component: crate::native_ui::NATIVE_CLOCK_COMPONENT.into(),
+                            enabled: true,
+                            pinned: false,
+                            rect: LayoutRect { x: 28, y: 28, w: 420, h: 140 },
+                            z_order: 0,
+                            settings: Default::default(),
+                            extension: Default::default(),
+                        };
+                        let desktop = Zone {
+                            id: "desktop".into(),
+                            monitors: vec!["*".into()],
+                            grid: Grid::default(),
+                            items: vec![clock],
+                            extension: Default::default(),
+                        };
+                        let classic = Layout {
+                            id: CLASSIC_ID.into(),
+                            name: "Aevora Classic".into(),
+                            builtin: true,
+                            locked: true,
+                            zones: vec![Zone { items: Vec::new(), ..desktop.clone() }],
+                            extension: Default::default(),
+                        };
+                        let signature = Layout {
+                            id: "aevora-signature".into(),
+                            name: "Aevora Signature".into(),
+                            builtin: false,
+                            locked: false,
+                            zones: vec![desktop],
+                            extension: Default::default(),
+                        };
+                        let document = LayoutDocument {
+                            version: LAYOUT_VERSION,
+                            revision: 0,
+                            active_layout_id: "aevora-signature".into(),
+                            layouts: vec![classic, signature],
+                            components: Default::default(),
+                            extension: Default::default(),
+                        };
+                        let content = document.encode()?;
+                        atomic_write_file(&self.path, &content)
+                            .map_err(|e| LayoutError::Io(e.to_string()))?;
+                        document
+                    }
+                    Err(error) => return Err(error),
+                };
+                *state = Some(document.clone());
+                document
+            }
+        };
+        reconcile_host(&document);
+        Ok(document)
     }
 
     /// One explicit capture using measured/actual Classic layout from the
@@ -107,6 +178,23 @@ fn reconcile_host(document: &LayoutDocument) {
 mod tests {
     use super::*;
     use crate::widgets::aevora_engine::{Grid, Zone};
+
+    #[test]
+    fn signature_layout_is_created_once_and_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("aevora-signature-test-{}", std::process::id()));
+        let path = dir.join("layout.json");
+        let store = LayoutService::new(path.clone());
+        let first = store.ensure_signature().unwrap();
+        assert_eq!(first.active_layout_id, "aevora-signature");
+        let signature = first.layouts.iter().find(|layout| layout.id == "aevora-signature").unwrap();
+        let items = signature.zones.iter().flat_map(|zone| &zone.items).collect::<Vec<_>>();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].component, "@aevora/clock");
+        assert!(items[0].enabled);
+        assert_eq!(store.ensure_signature().unwrap(), first);
+        assert_eq!(LayoutService::new(path).read().unwrap(), first);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn persistence_uses_actual_atomic_writer_and_rejects_stale_revision() {

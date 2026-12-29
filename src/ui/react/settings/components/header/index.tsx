@@ -5,29 +5,19 @@ import { Button } from "antd";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useLocation, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
+import { LuArrowLeft, LuMinus, LuSquare, LuX } from "react-icons/lu";
 
 import { RouteExtraInfo } from "./ExtraInfo.tsx";
 import { pages } from "../navigation/index.tsx";
-import { LuArrowLeft, LuMinus, LuSquare, LuX } from "react-icons/lu";
-import { useNavigate } from "react-router";
 import { themes as themeList, widgets as widgetList } from "../../state/resources.ts";
 import { needRestart, saveSettingsUntilClean } from "../../state/mod.ts";
-
-const AEVORA_HEADER: Record<string, [string, string]> = {
-  resources: ["外观", "Appearance"],
-  aevora_components: ["桌面", "Desktop"],
-  dock: ["Dock", "Dock"],
-  components: ["组件", "Components"],
-  common: ["通用", "General"],
-  system: ["系统", "System"],
-  performance: ["性能", "Performance"],
-  about: ["关于", "About"],
-};
 
 export const Header = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { t, i18n } = useTranslation();
+  const zh = i18n.language.startsWith("zh");
 
   const SaveOrQuit = async () => {
     if (!(await saveSettingsUntilClean())) return;
@@ -39,10 +29,8 @@ export const Header = () => {
     await invoke(SeelenCommand.AppRestart);
   };
 
-  const saveBtnLabel = needRestart.value ? t("save_and_restart") : t("save");
-
-  let label: React.ReactNode = <span>null!?</span>;
-  let parts = location.pathname === "/" ? ["home"] : location.pathname.split("/").filter(Boolean);
+  let label: React.ReactNode = null;
+  let parts = location.pathname === "/" ? [] : location.pathname.split("/").filter(Boolean);
 
   if (parts[0] === "widget") {
     const widgetId = searchParams.get("id");
@@ -52,48 +40,41 @@ export const Header = () => {
     const themeId = searchParams.get("id");
     const theme = themeList.value.find((t) => t.id === themeId);
     label = theme ? <ResourceText text={theme.metadata.displayName} /> : <span>{themeId}</span>;
-  } else {
-    if (parts[0] === "wallpaper") {
-      parts = ["resources", "wallpaper", "config"];
-    }
-
-    const aevoraLabel = parts.length === 1 && parts[0] ? AEVORA_HEADER[parts[0]] : undefined;
-    if (aevoraLabel) {
-      label = <span>{i18n.language.startsWith("zh") ? aevoraLabel[0] : aevoraLabel[1]}</span>;
-    } else {
-      label = parts.map((part, idx) => (
-        <React.Fragment key={part}>
-          {idx !== parts.length - 1
-            ? (
-              <NavLink to={`/${parts.slice(0, idx + 1).join("/")}`}>
-                {t(`header.labels.${part}`)}
-              </NavLink>
-            )
-            : <span>{t(`header.labels.${part}`)}</span>}
-          {++idx < parts.length ? ">" : ""}
-        </React.Fragment>
-      ));
-    }
+  } else if (parts.length > 0 && !pages.some(([path]) => path === location.pathname)) {
+    if (parts[0] === "wallpaper") parts = ["resources", "wallpaper", "config"];
+    label = parts.map((part, idx) => (
+      <React.Fragment key={part}>
+        {idx > 0 && <span className="crumb-separator">/</span>}
+        {idx !== parts.length - 1 ? (
+          <NavLink to={`/${parts.slice(0, idx + 1).join("/")}`}>
+            {t(`header.labels.${part}`, { defaultValue: part })}
+          </NavLink>
+        ) : (
+          <span>{t(`header.labels.${part}`, { defaultValue: part })}</span>
+        )}
+      </React.Fragment>
+    ));
   }
 
   const ExtraInfo = RouteExtraInfo[location.pathname];
-
-  const page = pages.find(([path]) => path === location.pathname);
-  const zh = i18n.language.startsWith("zh");
   const win = getCurrentWebviewWindow();
   const navigate = useNavigate();
-  if (page) label = zh ? page[1] : page[2];
+
   return (
     <header className="bar" data-tauri-drag-region="">
-      {!page && (
+      {parts.length > 0 && !pages.some(([path]) => path === location.pathname) && (
         <button title={zh ? "返回" : "Back"} onClick={() => navigate(-1)}>
           <LuArrowLeft />
         </button>
       )}
-      <div>
-        {zh ? "设置" : "Settings"}　/　<strong>{label}</strong> {ExtraInfo && <ExtraInfo />}
+      <div className="bar-crumbs">
+        {label} {ExtraInfo && <ExtraInfo />}
       </div>
-      {needRestart.value && <Button onClick={RestartNow}>{saveBtnLabel}</Button>}
+      {needRestart.value && (
+        <Button size="small" type="primary" onClick={RestartNow}>
+          {t("save_and_restart")}
+        </Button>
+      )}
       <button title={zh ? "最小化" : "Minimize"} onClick={() => win.minimize()}>
         <LuMinus />
       </button>

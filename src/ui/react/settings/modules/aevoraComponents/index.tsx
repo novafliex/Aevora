@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Alert, Button, Input, InputNumber, Popconfirm, Select, Space, Switch, Tag } from "antd";
+import { Alert, Button, ColorPicker, Input, InputNumber, Popconfirm, Select, Space, Switch, Tag } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingsGroup, SettingsOption } from "../../components/SettingsBox/index.tsx";
@@ -65,6 +65,11 @@ function ClockRow({ item, disabled, ready, tr, apply }: {
   const [rect, setRect] = useState<Partial<Rect>>(item.rect);
   useEffect(() => setRect(item.rect), [item.rect.x, item.rect.y, item.rect.w, item.rect.h]);
   const target = { instanceId: item.instanceId };
+  const settings = item.settings;
+  const set = (patch: Record<string, unknown>) => apply({
+    type: "setInstanceSettings", ...target, settings: patch,
+  });
+  const color = (value: unknown, fallback: string) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
   return (
     <>
       <SettingsOption
@@ -91,11 +96,117 @@ function ClockRow({ item, disabled, ready, tr, apply }: {
         })} />}
       />
       <SettingsOption
-        label={tr("显示秒数", "Show seconds")}
-        action={<Switch checked={item.settings.showSeconds === true} disabled={disabled} onChange={(showSeconds) => apply({
-          type: "setInstanceSettings", ...target, settings: { showSeconds },
-        })} />}
+        label={tr("时间格式", "Time format")}
+        action={<Switch checked={settings.use24Hour !== false} disabled={disabled} onChange={(use24Hour) => set({ use24Hour })} />}
       />
+      <SettingsOption
+        label={tr("显示秒数", "Show seconds")}
+        action={<Switch checked={settings.showSeconds === true} disabled={disabled} onChange={(showSeconds) => set({ showSeconds })} />}
+      />
+      <SettingsOption
+        label={tr("显示日期", "Show date")}
+        action={<Switch checked={settings.showDate !== false} disabled={disabled} onChange={(showDate) => set({ showDate })} />}
+      />
+      <SettingsOption
+        label={tr("红色装饰线", "Red accent line")}
+        action={<Switch checked={settings.showAccent !== false} disabled={disabled} onChange={(showAccent) => set({ showAccent })} />}
+      />
+      <SettingsOption
+        label={tr("对齐方式", "Alignment")}
+        action={<Select
+          style={{ width: 140 }}
+          value={String(settings.alignment ?? "left")}
+          disabled={disabled}
+          options={[
+            { value: "left", label: tr("左对齐", "Left") },
+            { value: "center", label: tr("居中", "Center") },
+            { value: "right", label: tr("右对齐", "Right") },
+          ]}
+          onChange={(alignment) => set({ alignment })}
+        />}
+      />
+      <SettingsOption label={tr("字体", "Font family")}>
+        <Input
+          style={{ width: 230 }}
+          value={String(settings.fontFamily ?? "Segoe UI Variable Display")}
+          disabled={disabled}
+          onChange={(event) => set({ fontFamily: event.currentTarget.value })}
+        />
+      </SettingsOption>
+      <SettingsOption label={tr("字重", "Font weight")}>
+        <Space wrap>
+          <InputNumber
+            min={100}
+            max={900}
+            step={50}
+            value={Number(settings.timeWeight ?? 720)}
+            disabled={disabled}
+            onChange={(timeWeight) => timeWeight !== null && set({ timeWeight })}
+          />
+          <span>{tr("时间字号", "Time size")}</span>
+          <InputNumber
+            min={24}
+            max={240}
+            value={Number(settings.timeSize ?? 86)}
+            disabled={disabled}
+            onChange={(timeSize) => timeSize !== null && set({ timeSize })}
+          />
+          <span>{tr("日期字号", "Date size")}</span>
+          <InputNumber
+            min={10}
+            max={72}
+            value={Number(settings.dateSize ?? 20)}
+            disabled={disabled}
+            onChange={(dateSize) => dateSize !== null && set({ dateSize })}
+          />
+        </Space>
+      </SettingsOption>
+      <SettingsOption label={tr("日期格式", "Date format")}>
+        <Input
+          style={{ width: 230 }}
+          placeholder="dddd, D MMMM YYYY"
+          value={String(settings.dateFormat ?? "")}
+          disabled={disabled}
+          onChange={(event) => set({ dateFormat: event.currentTarget.value })}
+        />
+      </SettingsOption>
+      <SettingsOption
+        label={tr("日期语言", "Date language")}
+        description={tr("支持 YYYY、MMMM/MMM/MM/M、DDDD/DDD/DD/D、dddd/ddd", "Supports YYYY, MMMM/MMM/MM/M, DDDD/DDD/DD/D, dddd/ddd")}
+        action={<Select
+          style={{ width: 140 }}
+          value={String(settings.dateLanguage ?? "auto")}
+          disabled={disabled}
+          options={[
+            { value: "auto", label: tr("跟随系统", "System") },
+            { value: "zh", label: "简体中文" },
+            { value: "en", label: "English" },
+          ]}
+          onChange={(dateLanguage) => set({ dateLanguage })}
+        />}
+      />
+      <SettingsOption label={tr("文字与强调色", "Text & accent colors")}>
+        <Space wrap>
+          <ColorPicker
+            size="small"
+            disabled={disabled}
+            value={color(settings.timeColor, "#faf8f5")}
+            onChangeComplete={(value) => set({ timeColor: value.toHexString() })}
+          />
+          <ColorPicker
+            size="small"
+            disabled={disabled}
+            value={color(settings.dateColor, "#faf8f5")}
+            onChangeComplete={(value) => set({ dateColor: value.toHexString() })}
+          />
+          <ColorPicker
+            size="small"
+            disabled={disabled}
+            value={color(settings.accentColor, "#ed2638")}
+            onChangeComplete={(value) => set({ accentColor: value.toHexString() })}
+          />
+        </Space>
+      </SettingsOption>
       <SettingsOption label={tr("移除原生时钟", "Remove native clock")} action={
         <Popconfirm title={tr("移除当前布局中的此组件？", "Remove this component from the layout?")}
           onConfirm={() => apply({ type: "removeInstance", ...target })} disabled={disabled}>

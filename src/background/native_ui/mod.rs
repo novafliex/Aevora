@@ -169,6 +169,32 @@ pub(crate) fn schedule_classic_layout_adoption() {
 
 pub(crate) fn adopt_classic_layout_when_ready() {
     let legacy_clock = LEGACY_CLOCK_WIDGET.to_string();
+    let legacy_enabled = crate::state::FULL_STATE
+        .load()
+        .is_widget_enabled(&seelen_core::resource::WidgetId::from(legacy_clock.as_str()));
+    if !legacy_enabled {
+        // Fresh desktop without the legacy clock: create the Signature layout
+        // once the desktop is active and free of game mode.
+        for _ in 0..24 {
+            if !crate::aevora_tray::is_aevora_desktop_active() {
+                return;
+            }
+            if !crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+                let result = (|| -> crate::error::Result<()> {
+                    let document = AEVORA_LAYOUTS
+                        .ensure_signature()
+                        .map_err(|error| crate::error::AppError::from(error.to_string()))?;
+                    reconcile(&document)
+                })();
+                if let Err(error) = result {
+                    log::warn!("Signature layout adoption failed: {error}");
+                }
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+        return;
+    }
     let mut ready = false;
     for _ in 0..60 {
         if !crate::aevora_tray::is_aevora_desktop_active() {

@@ -50,7 +50,7 @@ pub fn set_aevora_desktop(active: bool) -> Result<()> {
         &AEVORA_DESKTOP_ACTIVE,
         active,
         || -> Result<()> {
-            crate::aevora_desktop::sync_menu_hook().log_error();
+            crate::aevora_desktop::load_layout();
             if crate::state::FULL_STATE.load().is_weg_enabled() {
                 crate::widgets::weg::SeelenWeg::hide_native_taskbar()?;
             } else {
@@ -64,7 +64,6 @@ pub fn set_aevora_desktop(active: bool) -> Result<()> {
             Ok(())
         },
         || {
-            crate::aevora_desktop::sync_menu_hook().log_error();
             crate::widgets::manager::WIDGET_MANAGER.suspend_all();
             crate::widgets::weg::SeelenWeg::restore_native_taskbar()
         },
@@ -150,6 +149,8 @@ mod imp {
     const MENU_USE_WINDOWS: usize = 2;
     const MENU_OPEN_SETTINGS: usize = 3;
     const MENU_QUIT: usize = 4;
+    const MENU_EDIT_DESKTOP: usize = 5;
+    const MENU_ADD_COMPONENT: usize = 6;
 
     static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
     static TASKBAR_CREATED: std::sync::LazyLock<u32> =
@@ -328,7 +329,10 @@ mod imp {
             };
             let a = WindowsString::from_str(&t!("tray.use_aevora"));
             let w = WindowsString::from_str(&t!("tray.use_windows"));
-            let settings = WindowsString::from_str(&t!("tray.open_settings"));
+            let zh = crate::state::FULL_STATE.load().locale().starts_with("zh");
+            let edit = WindowsString::from_str(if zh { "编辑桌面" } else { "Edit desktop" });
+            let add = WindowsString::from_str(if zh { "添加组件" } else { "Add component" });
+            let settings = WindowsString::from_str(if zh { "Aevora 设置" } else { "Aevora settings" });
             let quit = WindowsString::from_str(&t!("tray.quit"));
 
             let a_flags = if active { MF_STRING | MF_CHECKED } else { MF_STRING };
@@ -337,6 +341,10 @@ mod imp {
             let _ = AppendMenuW(menu, a_flags, MENU_USE_AEVORA, a.as_pcwstr());
             let _ = AppendMenuW(menu, w_flags, MENU_USE_WINDOWS, w.as_pcwstr());
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            if active {
+                let _ = AppendMenuW(menu, MF_STRING, MENU_EDIT_DESKTOP, edit.as_pcwstr());
+            }
+            let _ = AppendMenuW(menu, MF_STRING, MENU_ADD_COMPONENT, add.as_pcwstr());
             let _ = AppendMenuW(menu, MF_STRING, MENU_OPEN_SETTINGS, settings.as_pcwstr());
             let _ = AppendMenuW(menu, MF_STRING, MENU_QUIT, quit.as_pcwstr());
 
@@ -359,6 +367,10 @@ mod imp {
             match chosen.0 as usize {
                 MENU_USE_AEVORA => super::set_aevora_desktop(true).log_error(),
                 MENU_USE_WINDOWS => super::set_aevora_desktop(false).log_error(),
+                MENU_EDIT_DESKTOP if super::is_aevora_desktop_active() => {
+                    crate::aevora_desktop::start_edit_mode().log_error();
+                }
+                MENU_ADD_COMPONENT => crate::widgets::show_settings_at("/components#component-library").log_error(),
                 MENU_OPEN_SETTINGS => crate::widgets::show_settings().log_error(),
                 MENU_QUIT => crate::tauri_handlers::Handlers::app_exit(),
                 _ => {}

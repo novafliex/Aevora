@@ -1,34 +1,55 @@
-import { NavLink } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   LuDock,
-  LuFlaskConical,
   LuLayoutGrid,
   LuMonitor,
   LuMousePointerClick,
   LuPalette,
-  LuPuzzle,
   LuSettings,
 } from "react-icons/lu";
 import { EnvConfig } from "../../modules/shared/config/infra.ts";
 import { useTranslation } from "react-i18next";
 
 export const pages = [
-  ["/aevora_components", "桌面", "Desktop", "定制你的桌面工作空间", LuMonitor],
-  ["/components", "组件", "Components", "管理桌面组件与布局", LuLayoutGrid],
-  ["/dock", "Dock", "Dock", "调整程序坞的位置与行为", LuDock],
-  ["/resources", "外观", "Appearance", "管理主题、色彩与材质", LuPalette],
-  ["/shortcuts", "交互", "Interaction", "自定义键盘快捷方式", LuMousePointerClick],
-  ["/common", "系统", "System", "启动、性能与配置管理", LuSettings],
-  ["/resources/plugin", "插件管理", "Plugins", "管理已安装的扩展", LuPuzzle],
-  ["/performance", "实验功能", "Experiments", "调整渲染与节能策略", LuFlaskConical],
+  ["/desktop", "桌面", "Desktop", "壁纸、桌面布局与编辑", LuMonitor],
+  ["/components", "组件", "Components", "工作区、桌面组件与扩展插件", LuLayoutGrid],
+  ["/dock", "Dock", "Dock", "程序坞布局、媒体胶囊与独立外观", LuDock],
+  ["/appearance", "外观", "Appearance", "主题、强调色、材质与字体", LuPalette],
+  ["/interaction", "交互", "Interaction", "窗口行为、鼠标操作与快捷键", LuMousePointerClick],
+  ["/system", "系统", "System", "启动、语言、性能与配置管理", LuSettings],
 ] as const;
 
+const ALIASES: Record<string, string> = {
+  "/widget": "/components",
+  "/monitors": "/desktop",
+  "/specific_apps": "/desktop",
+  "/security": "/system",
+  "/developer": "/system",
+  "/aevora_components": "/desktop",
+  "/resources": "/appearance",
+  "/shortcuts": "/interaction",
+  "/common": "/system",
+  "/performance": "/system",
+  "/about": "/system",
+};
+
+function isActive(path: string, pathname: string): boolean {
+  const normalized = pathname.startsWith("/resources/") ? "/resources" : pathname;
+  const canonical = ALIASES[normalized] || normalized;
+  if (path === "/appearance") {
+    return canonical === "/appearance" || normalized.startsWith("/resources");
+  }
+  return canonical === path;
+}
+
 export function Navigation() {
-  const zh = useTranslation().i18n.language.startsWith("zh");
+  const { i18n } = useTranslation();
+  const zh = i18n.language.startsWith("zh");
+  const location = useLocation();
   return (
     <aside className="rail">
       <div className="brand" data-tauri-drag-region="">
-        <svg viewBox="0 0 60 60" width="42" aria-hidden="true">
+        <svg viewBox="0 0 60 60" width="28" aria-hidden="true">
           <path
             d="M4 55L30 5L41 25M46 35L56 55"
             fill="none"
@@ -43,27 +64,20 @@ export function Navigation() {
           Aevora<small>Personal Desktop</small>
         </span>
       </div>
-      <nav>
-        {pages.map(([path, cn, en, , Glyph], i) => (
-          <div key={path}>
-            {i === 6 && <small>{zh ? "扩展" : "Extensions"}</small>}
-            <NavLink end to={path} title={zh ? cn : en}>
-              <Glyph size={19} strokeWidth={1.65} />
-              <span>{zh ? cn : en}</span>
-            </NavLink>
-          </div>
+      <nav aria-label={zh ? "设置导航" : "Settings navigation"}>
+        {pages.map(([path, cn, en, desc, Glyph]) => (
+          <Link
+            key={path}
+            to={path}
+            title={zh ? desc : en}
+            aria-current={isActive(path, location.pathname) ? "page" : undefined}
+          >
+            <Glyph size={18} strokeWidth={1.7} />
+            <span>{zh ? cn : en}</span>
+          </Link>
         ))}
       </nav>
-      <svg className="terrain" viewBox="0 0 240 130" aria-hidden="true">
-        {Array.from({ length: 31 }, (_, i) => (
-          <path
-            key={i}
-            d={`M-5 ${92 + i} L${70 + i * 3} ${58 + i * 1.8} L${183 - i * 4} ${12 + i * 3.5} L245 ${50 + i * 2.5}`}
-          />
-        ))}
-      </svg>
       <footer>
-        <i>⁄⁄</i>
         <span>
           Aevora v{EnvConfig.version}
           <small>Built for Focus</small>

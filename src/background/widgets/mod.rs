@@ -162,6 +162,35 @@ fn dispatch_widget_actions() {
     }
 }
 
+/// Top-bar popovers share one open slot. Triggering one dismisses the others
+/// (except the target itself, whose own trigger handler implements toggle-on-click).
+const EXCLUSIVE_POPUPS: &[&str] = &[
+    "@seelen/quick-settings",
+    "@seelen/network-popup",
+    "@seelen/bluetooth-popup",
+    "@seelen/media-popup",
+    "@seelen/notifications",
+    "@seelen/calendar-popup",
+    "@seelen/keyboard-selector",
+    "@seelen/system-tray",
+    "@seelen/user-menu",
+    "@seelen/power-menu",
+];
+
+fn dismiss_other_popups(current: &WidgetId) {
+    let current = current.to_string();
+    for id in EXCLUSIVE_POPUPS {
+        if *id == current {
+            continue;
+        }
+        let _ = crate::tauri_handlers::Handlers::dismiss_widget(
+            WidgetId::from((*id).to_string()),
+            None,
+            None,
+        );
+    }
+}
+
 fn trigger_widget_inner(
     mut payload: WidgetTriggerPayload,
     owner_hwnd: Option<WindowHandle>,
@@ -175,6 +204,10 @@ fn trigger_widget_inner(
         .widgets
         .read_sync(&payload.id, |_, w| w.clone())
         .ok_or("Widget not found")?;
+
+    if EXCLUSIVE_POPUPS.contains(&payload.id.to_string().as_str()) {
+        dismiss_other_popups(&payload.id);
+    }
 
     let monitor_id = payload.monitor_id.as_ref().map(|id| id.to_string());
     let label = WidgetWebviewLabel::new(
@@ -567,7 +600,7 @@ impl crate::tauri_handlers::Handlers {
                     if !crate::aevora_desktop::self_position_allowed(&widget_id) {
                         return Ok(());
                     }
-                } else if let Some(saved) = crate::aevora_desktop::override_rect(&widget_id) {
+                } else if let Some(saved) = crate::aevora_desktop::override_rect(&label) {
                     return webview::set_position(&webview, &saved);
                 }
             }

@@ -9,6 +9,7 @@ import { App } from "./app.tsx";
 
 import i18n from "./i18n/index.ts";
 
+import "./styles/design-tokens.css";
 import "./styles/variables.css";
 import "@seelen-ui/lib/styles/reset.css";
 import "./styles/global.css";
@@ -32,13 +33,26 @@ await window.center();
 await Widget.self.init({ useThemes: false });
 await Widget.self.show();
 
+function openRoute(route: string) {
+  // HashRouter owns the first `#`; an extra anchor such as
+  // `/components#component-library` must not be written into the hash path.
+  const [rawPath = "", anchor = ""] = route.split("#");
+  const path = `#${rawPath.replace(/^#/, "")}`;
+  try {
+    if (anchor) sessionStorage.setItem("aevora.routeAnchor", anchor);
+    else sessionStorage.removeItem("aevora.routeAnchor");
+  } catch {
+    // sessionStorage is only a fallback for a freshly opened window.
+  }
+  globalThis.location.hash = path;
+  globalThis.dispatchEvent(new CustomEvent("aevora:navigate-route", { detail: { path, anchor } }));
+}
+
 Widget.self.onTrigger((payload) => {
   window.unminimize();
   window.setFocus();
   const route = payload.customArgs?.["route"] as string | undefined;
-  if (route) {
-    globalThis.location.hash = route;
-  }
+  if (route) openRoute(route);
 });
 
 const container = getRootContainer();

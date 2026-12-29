@@ -1,9 +1,11 @@
+use slu_ipc::messages::SvcAction;
 use tauri::{AppHandle, Emitter, Wry};
 
 use seelen_core::{handlers::SeelenEvent, state::shortcuts::resolve_shortcuts};
 
 use crate::{
     APP_HANDLE,
+    cli::ServicePipe,
     error::{Result, ResultLogExt},
     migrations::Migrations,
     platform::{self, startup},
@@ -140,7 +142,7 @@ impl SeelenUI {
 
         let widgets = RESOURCES.widgets();
         let widget_refs: Vec<_> = widgets.iter().map(|w| w.as_ref()).collect();
-        let (resolved, has_conflicts) = resolve_shortcuts(&state.settings, &widget_refs);
+        let (_, has_conflicts) = resolve_shortcuts(&state.settings, &widget_refs);
         if has_conflicts {
             show_shortcut_conflict_popup().log_error();
         }

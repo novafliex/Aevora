@@ -1,90 +1,51 @@
-import { invoke } from "@seelen-ui/lib";
-import { message, Slider } from "antd";
-import { useEffect, useState } from "react";
-
+import { Slider } from "antd";
+import { useTranslation } from "react-i18next";
+import { appearance, appearanceLoaded, applyLocalAppearance, patchAppearance } from "../../state/appearance.ts";
 import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
-
-const call = (command: string, args?: Record<string, unknown>) => (invoke as any)(command, args);
-
-let latest = 100, saved = 100;
-import { flushGlass, queueGlass } from "../../state/glass.ts";
-function applyLocalGlass(opacity: number) {
-  const factor = Math.min(1, Math.max(0.4, opacity / 100));
-  document.documentElement.style.setProperty("--aevora-glass", factor.toFixed(3));
-}
+import { useState } from "react";
 
 /** Global glass surface opacity for Aevora-owned surfaces (settings, notes, calendar, workspaces). */
 export function GlassSection() {
-  const zh = navigator.language.startsWith("zh");
+  const { i18n } = useTranslation();
+  const zh = i18n.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
-  const [opacity, setOpacity] = useState(100);
-  const [loaded, setLoaded] = useState(false);
+  const current = appearance.value;
+  const [preview, setPreview] = useState<number | null>(null);
+  const value = preview ?? current.glassOpacity;
 
-  useEffect(() => {
-    let cancelled = false;
-    flushGlass().then(() => call("aevora_appearance_get"))
-      .then((raw: string) => {
-        if (cancelled) return;
-        try {
-          const data = JSON.parse(String(raw));
-          const value = Math.min(100, Math.max(40, Number(data.glassOpacity ?? 100)));
-          saved = value;
-          setOpacity(value);
-          applyLocalGlass(value);
-        } catch {
-          // keep the default
-        }
-        setLoaded(true);
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  function previewOpacity(next: number) {
+    setPreview(next);
+    applyLocalAppearance({ ...current, glassOpacity: next });
+  }
 
-  function change(next: number) {
-    setOpacity(next);
-    applyLocalGlass(next);
-    queueGlass(async () => {
-      if (next !== latest) return;
-      try {
-        await call("aevora_appearance_set_glass", { opacity: next });
-        saved = next;
-      } catch (error) {
-        if (next === latest) {
-          setOpacity(saved);
-          applyLocalGlass(saved);
-          message.error(String(error));
-        }
-      }
-    });
-    latest = next;
+  function commit(next: number) {
+    setPreview(null);
+    void patchAppearance({ glassOpacity: next });
   }
 
   return (
     <SettingsGroup>
       <SettingsSubGroup label={label("玻璃透明度", "Glass opacity")}>
         <SettingsOption
-          label={label("玻璃基底不透明度", "Glass surface opacity")}
+          label={label("全局默认不透明度", "Default surface opacity")}
           description={label(
-            "调整便签、待办、月历、性能监视与工作区卡片的玻璃透明度，100% 为当前外观。",
-            "Adjusts the glass opacity of notes, todo, calendar, performance and workspace cards (100% is the current look).",
+            "作为便签、待办、月历、性能监视与工作区等组件的默认值；Dock 与媒体胶囊可单独覆盖。",
+            "Default for notes, todo, calendar, performance, workspace and similar components. Dock and media can override it independently.",
           )}
           action={
-            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 230 }}>
+            <div className="sliderField">
               <Slider
-                style={{ width: 160, margin: 0 }}
+                style={{ width: 168, margin: 0 }}
                 min={40}
                 max={100}
                 step={5}
-                value={opacity}
-                disabled={!loaded}
-                onChange={(value) => change(Number(value))}
-                tooltip={{ formatter: (value) => `${value}%` }}
+                value={value}
+                disabled={!appearanceLoaded.value}
+                onChange={(next) => previewOpacity(Number(next))}
+                onChangeComplete={(next) => commit(Number(next))}
+                tooltip={{ formatter: (v) => `${v}%` }}
               />
-              <span style={{ width: 38, textAlign: "right", fontSize: 12 }}>{opacity}%</span>
+              <span className="sliderValue">{value}%</span>
             </div>
           }
         />

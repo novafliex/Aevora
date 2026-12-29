@@ -1,0 +1,10 @@
+id: "@local/aevora-workspace"
+metadata:
+  displayName: 工作区
+  description: 自由命名、可创建多个实例的通用桌面工作区，支持应用、文件夹、文件和网页入口
+icon: LuLayoutGrid
+preset: Desktop
+instances: Multiple
+html: !include index.html
+js: !include index.js
+css: !include index.css

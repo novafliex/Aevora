@@ -437,10 +437,29 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         aevora_desktop_edit_start(),
+    AevoraDesktopResetLayout =
+        @webview()
+        @fallible()
+        aevora_desktop_reset_layout(),
     AevoraAppearanceGet = aevora_appearance_get() -> String,
+    AevoraAppearanceSet =
+        @fallible()
+        aevora_appearance_set(patch: String),
     AevoraAppearanceSetGlass =
         @fallible()
         aevora_appearance_set_glass(opacity: u32),
+    AevoraQuickSettingsGet =
+        @fallible()
+        aevora_quick_settings_get() -> String,
+    AevoraQuickSettingsSet =
+        @fallible()
+        aevora_quick_settings_set(content: String),
+    AevoraOpenWindowsSettings =
+        @fallible()
+        aevora_open_windows_settings(page: String),
+    AevoraSetDesktopMode =
+        @fallible()
+        aevora_set_desktop_mode(active: bool),
     // Widgets
     DebugGetWidgetsStatuses = debug_get_widgets_statuses() -> Vec<WidgetDebugInfo>,
     DebugOpenDevTools =

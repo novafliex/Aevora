@@ -17,7 +17,15 @@ pub const LEGACY_CLOCK_WIDGET: &str = "@local/fliex-clock";
 pub struct ClockSettings {
     pub show_seconds: bool,
     pub show_date: bool,
+    pub show_accent: bool,
     pub use_24h: bool,
+    /// 0 = left, 1 = center, 2 = right
+    pub alignment: u8,
+    pub time_weight: u16,
+    pub font_family: String,
+    pub date_format: String,
+    /// `auto`, `zh` or `en`
+    pub date_language: String,
     /// Logical (96-DPI) pixel sizes, matching the Classic CSS before scale.
     pub time_size: f32,
     pub date_size: f32,
@@ -31,13 +39,34 @@ impl Default for ClockSettings {
         Self {
             show_seconds: false,
             show_date: true,
+            show_accent: true,
             use_24h: true,
+            alignment: 0,
+            time_weight: 720,
+            font_family: "Segoe UI Variable Display".into(),
+            date_format: String::new(),
+            date_language: "auto".into(),
             time_size: 86.0,
             date_size: 20.0,
             time_color: [0.98, 0.973, 0.961, 1.0], // #faf8f5 (Classic body color)
             date_color: [0.98, 0.973, 0.961, 1.0],
             accent_color: [0.929, 0.149, 0.22, 1.0], // #ed2638 (Classic date border)
         }
+    }
+}
+
+fn sanitize_font_family(value: &str) -> String {
+    let cleaned: String = value
+        .trim()
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '-' | '_'))
+        .take(80)
+        .collect();
+    let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if cleaned.is_empty() {
+        "Segoe UI Variable Display".into()
+    } else {
+        cleaned
     }
 }
 
@@ -50,8 +79,34 @@ impl ClockSettings {
         if let Some(v) = map.get("showDate").and_then(Value::as_bool) {
             out.show_date = v;
         }
+        if let Some(v) = map.get("showAccent").and_then(Value::as_bool) {
+            out.show_accent = v;
+        }
         if let Some(v) = map.get("use24Hour").and_then(Value::as_bool) {
             out.use_24h = v;
+        }
+        if let Some(v) = map.get("alignment").and_then(Value::as_str) {
+            out.alignment = match v.trim().to_ascii_lowercase().as_str() {
+                "center" => 1,
+                "right" => 2,
+                _ => 0,
+            };
+        }
+        if let Some(v) = map.get("timeWeight").and_then(Value::as_u64) {
+            out.time_weight = (v as u16).clamp(100, 900);
+        }
+        if let Some(v) = map.get("fontFamily").and_then(Value::as_str) {
+            out.font_family = sanitize_font_family(v);
+        }
+        if let Some(v) = map.get("dateFormat").and_then(Value::as_str) {
+            out.date_format = v.trim().chars().take(64).collect();
+        }
+        if let Some(v) = map.get("dateLanguage").and_then(Value::as_str) {
+            out.date_language = match v.trim().to_ascii_lowercase().as_str() {
+                "zh" => "zh".into(),
+                "en" => "en".into(),
+                _ => "auto".into(),
+            };
         }
         if let Some(v) = map.get("timeSize").and_then(Value::as_f64) {
             out.time_size = (v as f32).clamp(24.0, 240.0);
@@ -149,6 +204,7 @@ impl LocalParts {
     }
 
     /// Same en-GB style used by the Classic `@local/fliex-clock` widget.
+    #[cfg(test)]
     pub fn date_text(&self) -> String {
         format!(
             "{}, {} {} {}",
@@ -157,6 +213,53 @@ impl LocalParts {
             month_name(self.month),
             self.year
         )
+    }
+
+    /// Formats the date using user settings. Supports YYYY/YY, MMMM/MMM/MM/M,
+    /// DDDD/DDD/DD/D and dddd/ddd tokens; empty format keeps the Classic text.
+    pub fn date_text_with(&self, settings: &ClockSettings, locale: &str) -> String {
+        let chinese = match settings.date_language.as_str() {
+            "zh" => true,
+            "en" => false,
+            _ => locale.to_ascii_lowercase().starts_with("zh"),
+        };
+        let format = if settings.date_format.trim().is_empty() {
+            if chinese {
+                "M月D日 dddd"
+            } else {
+                "dddd, D MMMM YYYY"
+            }
+        } else {
+            settings.date_format.as_str()
+        };
+        let tokens: [(&str, String); 13] = [
+            ("YYYY", format!("{:04}", self.year)),
+            ("YY", format!("{:02}", self.year % 100)),
+            ("MMMM", month_name_locale(self.month, chinese, false)),
+            ("MMM", month_name_locale(self.month, chinese, true)),
+            ("MM", format!("{:02}", self.month)),
+            ("M", self.month.to_string()),
+            ("DDDD", weekday_name_locale(self.weekday, chinese, false)),
+            ("DDD", weekday_name_locale(self.weekday, chinese, true)),
+            ("DD", format!("{:02}", self.day)),
+            ("D", self.day.to_string()),
+            ("dddd", weekday_name_locale(self.weekday, chinese, false)),
+            ("ddd", weekday_name_locale(self.weekday, chinese, true)),
+            ("dd", format!("{:02}", self.day)),
+        ];
+        let mut output = format.to_string();
+        let mut sentinels: Vec<(String, String)> = Vec::new();
+        for (index, (token, value)) in tokens.iter().enumerate() {
+            let marker = format!("\u{e000}{index}\u{e001}");
+            if output.contains(token) {
+                output = output.replace(token, &marker);
+                sentinels.push((marker, value.clone()));
+            }
+        }
+        for (marker, value) in sentinels {
+            output = output.replace(&marker, &value);
+        }
+        output
     }
 
     pub fn ms_to_next_tick(&self, show_seconds: bool) -> u32 {
@@ -199,6 +302,37 @@ pub fn month_name(month: u16) -> &'static str {
     }
 }
 
+fn weekday_name_locale(weekday: u16, chinese: bool, short: bool) -> String {
+    if !chinese {
+        return if short {
+            match weekday_name(weekday) {
+                "Sunday" => "Sun",
+                "Monday" => "Mon",
+                "Tuesday" => "Tue",
+                "Wednesday" => "Wed",
+                "Thursday" => "Thu",
+                "Friday" => "Fri",
+                _ => "Sat",
+            }
+            .into()
+        } else {
+            weekday_name(weekday).into()
+        };
+    }
+    let long = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+    let short_names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    let index = (weekday as usize).min(6);
+    if short { short_names[index] } else { long[index] }.into()
+}
+
+fn month_name_locale(month: u16, chinese: bool, short: bool) -> String {
+    if chinese {
+        return format!("{}月", month.clamp(1, 12));
+    }
+    let name = month_name(month);
+    if short { name[..3].to_string() } else { name.to_string() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,13 +352,41 @@ mod tests {
         let mut map = Map::new();
         map.insert("showSeconds".into(), json!(true));
         map.insert("showDate".into(), json!(false));
+        map.insert("use24Hour".into(), json!(false));
+        map.insert("showAccent".into(), json!(false));
+        map.insert("alignment".into(), json!("center"));
+        map.insert("timeWeight".into(), json!(600));
+        map.insert("fontFamily".into(), json!("Segoe UI; bad{}"));
+        map.insert("dateFormat".into(), json!("YYYY-MM-DD"));
+        map.insert("dateLanguage".into(), json!("zh"));
         map.insert("timeSize".into(), json!(100));
         map.insert("timeColor".into(), json!("#112233"));
         let parsed = ClockSettings::from_map(&map);
         assert!(parsed.show_seconds);
         assert!(!parsed.show_date);
+        assert!(!parsed.use_24h);
+        assert!(!parsed.show_accent);
+        assert_eq!(parsed.alignment, 1);
+        assert_eq!(parsed.time_weight, 600);
+        assert_eq!(parsed.font_family, "Segoe UI bad");
+        assert_eq!(parsed.date_format, "YYYY-MM-DD");
+        assert_eq!(parsed.date_language, "zh");
         assert_eq!(parsed.time_size, 100.0);
         assert_eq!(parsed.time_color, [0x11 as f32 / 255.0, 0x22 as f32 / 255.0, 0x33 as f32 / 255.0, 1.0]);
+    }
+
+    #[test]
+    fn date_format_and_language_are_real() {
+        let parts = LocalParts { year: 2026, month: 12, day: 28, weekday: 1, hour: 9, minute: 41, second: 5, millis: 0 };
+        let mut settings = ClockSettings::default();
+        assert_eq!(parts.date_text_with(&settings, "en-US"), "Monday, 28 December 2026");
+        settings.date_language = "zh".into();
+        assert_eq!(parts.date_text_with(&settings, "en-US"), "12月28日 星期一");
+        settings.date_format = "YYYY-MM-DD ddd".into();
+        assert_eq!(parts.date_text_with(&settings, "zh-CN"), "2026-12-28 周一");
+        settings.date_language = "en".into();
+        settings.date_format = "DD/MM/YYYY ddd".into();
+        assert_eq!(parts.date_text_with(&settings, "zh-CN"), "28/12/2026 Mon");
     }
 
     #[test]

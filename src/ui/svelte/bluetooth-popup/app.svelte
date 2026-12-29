@@ -3,6 +3,7 @@
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { RadioDeviceKind } from "@seelen-ui/lib/types";
   import Icon from "libs/ui/svelte/components/Icon/Icon.svelte";
+  import Toggle from "libs/ui/svelte/popover/Toggle.svelte";
   import { t } from "./i18n";
   import BluetoothDevice from "./components/BluetoothDevice.svelte";
   import { Widget } from "@seelen-ui/lib";
@@ -49,26 +50,40 @@
   });
 </script>
 
-<div class="slu-std-popover bluetooth-popup">
+<div class="slu-std-popover bluetooth-popup aevora-panel-stack">
+  <header class="aevora-panel-header">
+    <h2 class="aevora-panel-title">{L("蓝牙", "Bluetooth")}</h2>
+    <button
+      type="button"
+      class="aevora-icon-button"
+      aria-label={L("更多蓝牙设置", "More Bluetooth settings")}
+      title={L("更多蓝牙设置", "More Bluetooth settings")}
+      onclick={openBluetoothSettings}
+    >
+      <Icon iconName="MdSettings" />
+    </button>
+  </header>
   {#if !bluetoothRadio}
     <div class="bluetooth-no-adapter">
       {$t("no_adapter")}
     </div>
   {:else}
-    <div class="bluetooth-radio-control">
-      <div class="bluetooth-radio-label">
+    <div class="bluetooth-radio-control aevora-card">
+      <span class="aevora-list-icon" data-active={bluetoothRadio.isEnabled}>
         <Icon iconName="IoBluetooth" />
-        <span>Bluetooth</span>
-      </div>
-      <label class="bluetooth-radio-switch">
-        <input
-          type="checkbox"
-          data-skin="switch"
-          checked={bluetoothRadio.isEnabled}
-          disabled={toggling}
-          onchange={toggleBluetoothRadio}
-        />
-      </label>
+      </span>
+      <span class="aevora-list-text">
+        <span class="aevora-list-title">Bluetooth</span>
+        <span class="aevora-list-subtitle">
+          {bluetoothRadio.isEnabled ? L("已开启", "On") : L("已关闭", "Off")}
+        </span>
+      </span>
+      <Toggle
+        checked={bluetoothRadio.isEnabled}
+        label="Bluetooth"
+        disabled={toggling}
+        onchange={() => void toggleBluetoothRadio()}
+      />
     </div>
 
   {#if toggleError}
@@ -122,7 +137,7 @@
   <!-- Always reachable: fallback to Windows Bluetooth settings, including when the radio
        cannot be controlled by the OS API or a pairing flow needs system UI. -->
   <div class="bluetooth-footer">
-    <button data-skin="transparent" onclick={openBluetoothSettings}>
+    <button type="button" class="aevora-link" onclick={openBluetoothSettings}>
       {$t("more")}
     </button>
   </div>

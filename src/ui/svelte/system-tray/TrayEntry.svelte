@@ -112,7 +112,7 @@
       {/if}
     </div>
 
-    <span class="system-tray-item-label">
+    <span class="system-tray-item-label" title={item.tooltip || item.guid || `${item.windowHandle}::${item.uid}`}>
       {item.tooltip || item.guid || `${item.windowHandle}::${item.uid}`}
     </span>
   </button>
