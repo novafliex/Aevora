@@ -33,8 +33,8 @@ pub(crate) fn signature_document() -> LayoutDocument {
         rect: crate::native_ui::SIGNATURE_RECT,
         z_order: 0,
         settings: [
-            ("dateLanguage".into(), serde_json::json!("en")),
-            ("dateFormat".into(), serde_json::json!("dddd, D MMMM YYYY")),
+            ("dateLanguage".into(), serde_json::json!("en-GB")),
+            ("dateFormat".into(), serde_json::json!("EEEE, d MMMM yyyy")),
         ].into_iter().collect(),
         extension: Default::default(),
     };
@@ -219,8 +219,8 @@ mod tests {
         assert_eq!(items[0].component, "@aevora/clock");
         assert!(items[0].enabled);
         assert_eq!(items[0].rect, crate::native_ui::SIGNATURE_RECT);
-        assert_eq!(items[0].settings["dateLanguage"], "en");
-        assert_eq!(items[0].settings["dateFormat"], "dddd, D MMMM YYYY");
+        assert_eq!(items[0].settings["dateLanguage"], "en-GB");
+        assert_eq!(items[0].settings["dateFormat"], "EEEE, d MMMM yyyy");
         assert_eq!(store.ensure_signature().unwrap(), first);
         assert_eq!(LayoutService::new(path).read().unwrap(), first);
         let _ = std::fs::remove_dir_all(dir);
