@@ -81,13 +81,13 @@ function normalizeConfig(value: Record<string, unknown>): WorkspaceConfig {
   const rawEntries = Array.isArray(value.entries) ? value.entries : [];
   const seen = new Set<string>();
   const entries: WorkspaceEntry[] = [];
-  for (const raw of rawEntries.slice(0, 64)) {
+  for (const [index, raw] of rawEntries.slice(0, 64).entries()) {
     if (!record(raw)) continue;
     const type = ENTRY_TYPES.includes(raw.type as EntryType) ? (raw.type as EntryType) : null;
     const target = cleanText(raw.target, 2048);
     if (!type || !target) continue;
-    let id = cleanText(raw.id, 80) || crypto.randomUUID();
-    if (seen.has(id)) id = crypto.randomUUID();
+    let id = cleanText(raw.id, 80) || "legacy-" + index;
+    while (seen.has(id)) id += "-";
     seen.add(id);
     entries.push({
       id,
@@ -134,13 +134,15 @@ function readConfig(settings: Settings): WorkspaceConfig {
 let icons: IconPackManager | null = null;
 let currentConfig: WorkspaceConfig | null = null;
 let renderQueued = false;
+let iconsDirty = false;
+let renderedEntries = "";
 
 function scheduleRender() {
-  if (renderQueued) return;
+  if (renderQueued || document.hidden || currentConfig?.hidden) return;
   renderQueued = true;
   requestAnimationFrame(() => {
     renderQueued = false;
-    if (currentConfig) render(currentConfig);
+    if (currentConfig && !currentConfig.hidden && !document.hidden) render(currentConfig);
   });
 }
 
@@ -275,6 +277,10 @@ function render(config: WorkspaceConfig) {
   entriesEl.style.gridTemplateColumns = config.columns && config.layout === "grid"
     ? `repeat(${config.columns}, minmax(0, 1fr))` : "";
 
+  // Button handlers capture entries, not layout. Keep their focus and images
+  // when only the title, opacity or grid changes.
+  const key = JSON.stringify(config.entries);
+  if (key === renderedEntries && !iconsDirty) return;
   const fragment = document.createDocumentFragment();
   for (const entry of config.entries) {
     const button = document.createElement("button");
@@ -312,6 +318,8 @@ function render(config: WorkspaceConfig) {
     fragment.append(button);
   }
   entriesEl.replaceChildren(fragment);
+  renderedEntries = key;
+  iconsDirty = false;
   emptyEl.hidden = config.entries.length > 0;
 }
 
@@ -370,16 +378,22 @@ async function main() {
 
   try {
     icons = await IconPackManager.create();
-    await icons.onChange(scheduleRender);
+    await icons.onChange(() => {
+      iconsDirty = true;
+      scheduleRender();
+    });
   } catch {
     icons = null;
   }
 
   try {
-    currentConfig = readConfig(initial);
     render(currentConfig);
+    let snapshot = JSON.stringify(currentConfig);
     await Settings.onChange((next) => {
       const nextConfig = readConfig(next);
+      const incoming = JSON.stringify(nextConfig);
+      if (incoming === snapshot) return;
+      snapshot = incoming;
       const visibilityChanged = nextConfig.hidden !== currentConfig?.hidden;
       currentConfig = nextConfig;
       scheduleRender();

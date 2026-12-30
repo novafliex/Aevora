@@ -170,19 +170,21 @@ function DraftInput({ value, commit, ...props }: {
     if (text !== undefined) latest.current(text);
   }
 
-  function finish() {
-    if (pending.current === undefined) return;
-    flush();
-    setDraft(undefined);
-  }
-
+  // Only the field with uncommitted text needs a close listener.
+  const dirty = draft !== undefined;
   useLayoutEffect(() => {
+    if (!dirty) return;
+    function finish() {
+      flush();
+      setDraft(undefined);
+    }
     window.addEventListener("aevora:flush-settings", finish);
     return () => {
       window.removeEventListener("aevora:flush-settings", finish);
-      flush();
     };
-  }, []);
+  }, [dirty]);
+
+  useLayoutEffect(() => () => flush(), []);
 
   return (
     <input {...props} className={cs.workspaceText} value={draft ?? value}
@@ -638,17 +640,22 @@ export function WorkspaceManager() {
     }
   }
 
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const isClosed = (id: string) => collapsed[id] ?? (id !== instances[0]?.[0]);
+  const needsIcons = instances.some(([id, raw]) => !isClosed(id) && record(raw)
+    && Array.isArray(raw.entries) && raw.entries.length > 0);
   const [icons, setIcons] = useState<IconPackManager>();
   useEffect(() => {
+    if (!needsIcons) {
+      setIcons(undefined);
+      return;
+    }
     let active = true;
     void IconPackManager.create().then(manager => {
       if (active) setIcons(manager);
     }).catch(console.error);
     return () => { active = false; };
-  }, []);
-  // Keep a single editor mounted on first open. Respect explicit expansion of other groups.
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const isClosed = (id: string) => collapsed[id] ?? (id !== instances[0]?.[0]);
+  }, [needsIcons]);
 
   function addInstance(copyFrom?: WorkspaceInstanceConfig) {
     const id = crypto.randomUUID();
