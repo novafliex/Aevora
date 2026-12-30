@@ -13,6 +13,7 @@
   import { jumpListsState } from "../../state/jumpLists.ts";
   import { getAppTrayIcons } from "../../state/tray.svelte.ts";
   import {
+    dismissPreviewWidget,
     hoverPreviewDelay,
     onHoverPreviewItemLeave,
     triggerPreviewWidget,
@@ -69,6 +70,7 @@
 
   function onClick() {
     cancelHover();
+    dismissPreviewWidget();
     // Launch or Activate: one entry for every application (see appManagement/launchOrActivate.ts).
     launchOrActivate(item, windows, trayIcons).catch(console.error);
   }
@@ -84,6 +86,8 @@
   }
 
   function onContextMenu(e: MouseEvent) {
+    cancelHover();
+    dismissPreviewWidget();
     e.stopPropagation();
     openUserApplicationContextMenu({
       t: $t,
