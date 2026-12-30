@@ -92,3 +92,64 @@ $itemSize: 256px;
 :root[data-widget-hidden] .weg-item-preview-container {
   pointer-events: none;
 }
+
+/* No live surface and no snapshot: a compact row keeps the popup small and useful. */
+.weg-item-preview.wegp-compact {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: $itemSize + var(--spacing-xs) * 2;
+  padding: 4px 6px 4px 4px;
+  border-radius: var(--radius-m);
+  background-color: var(--slu-std-bg-light-color);
+  box-shadow: var(--shadow-s);
+  flex-direction: row;
+
+  .wegp-compact-main {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 4px;
+    border-radius: calc(var(--radius-m) - 4px);
+    text-align: left;
+
+    &:hover {
+      background-color: var(--slu-std-ui-hover-overlay);
+    }
+  }
+
+  .wegp-compact-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    opacity: .9;
+  }
+
+  .wegp-compact-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  > button:last-child {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    border-radius: calc(var(--radius-m) - 4px);
+    color: var(--slu-std-fg-muted-color);
+
+    &:hover {
+      background-color: var(--slu-std-ui-hover-overlay);
+      color: var(--slu-std-fg-color);
+    }
+  }
+}

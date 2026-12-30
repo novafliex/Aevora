@@ -231,3 +231,20 @@ test("opacity changes are sent while geometry stays fixed", async () => {
   }
   assert.deepEqual(calls.map((value) => value.opacity), [0, 80, 160, 255]);
 });
+
+import { previewFallback } from "./livePreview.ts";
+
+test("preview fallback keeps the full target while the live state is unknown", () => {
+  assert.equal(previewFallback({ live: false, snapshot: false, checked: false }), "loading");
+});
+
+test("preview fallback prefers live surfaces, then snapshots, then a compact row", () => {
+  assert.equal(previewFallback({ live: true, snapshot: true, checked: true }), "live");
+  assert.equal(previewFallback({ live: false, snapshot: true, checked: true }), "snapshot");
+  assert.equal(previewFallback({ live: false, snapshot: false, checked: true }), "compact");
+});
+
+test("preview fallback becomes compact only after the live state is known", () => {
+  assert.equal(previewFallback({ live: false, snapshot: false, checked: false }), "loading");
+  assert.equal(previewFallback({ live: false, snapshot: false, checked: true }), "compact");
+});

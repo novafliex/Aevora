@@ -16,6 +16,7 @@
   import { dockCapacity } from "../state/capacity.svelte.ts";
   import { dockShouldBeHidden, setDockIsDraggingItem } from "../state/hidden.svelte.ts";
   import { getSeelenWegMenu } from "../dockMenu.ts";
+  import { dismissPreviewWidget } from "../previewWidget.ts";
   import { createDragDropManager } from "libs/ui/dnd.ts";
   import { basename, chooseSource, loadPrefs, preferenceEvent, type MusicPrefs } from "libs/ui/music/policy";
   import type { SwItem } from "../types.ts";
@@ -96,6 +97,7 @@
   });
 
   function onContextMenu(e: MouseEvent) {
+    dismissPreviewWidget();
     const alignX = settingsState.popupAlignX;
     const alignY = settingsState.popupAlignY;
     const cursor = { x: e.clientX, y: e.clientY };

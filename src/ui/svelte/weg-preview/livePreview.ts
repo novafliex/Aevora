@@ -108,3 +108,25 @@ export class LivePreviewController {
     if (token) this.bridge.clear(token).catch(console.error);
   }
 }
+
+export interface PreviewFallbackInput {
+  /** A live frame has been composed for this window by the native host. */
+  live: boolean;
+  /** A static snapshot (captured before minimize/hide) is available. */
+  snapshot: boolean;
+  /** The first live frame has been answered, so the live state is known. */
+  checked: boolean;
+}
+
+/**
+ * Decides how a window card renders:
+ * - `live`: the native host composes the thumbnail over the target area.
+ * - `snapshot`: a static snapshot fills the image area.
+ * - `loading`: live state unknown; keep the full target area so a late live frame can attach.
+ * - `compact`: no live surface and no snapshot: show a compact row instead of a large blank image.
+ */
+export function previewFallback(input: PreviewFallbackInput): "live" | "snapshot" | "loading" | "compact" {
+  if (input.live) return "live";
+  if (input.snapshot) return "snapshot";
+  return input.checked ? "compact" : "loading";
+}

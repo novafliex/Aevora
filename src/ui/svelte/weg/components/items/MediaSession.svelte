@@ -21,6 +21,7 @@
   import { triggerWidget } from "../../pluginEval.svelte";
   import { musicMenuItems } from "../../appManagement/menuGeometry";
   import type { MediaWegItem } from "../../types";
+  import { dismissPreviewWidget } from "../../previewWidget.ts";
 
   let { item }: { item: MediaWegItem } = $props();
   let prefs = $state(loadPrefs());
@@ -136,6 +137,7 @@
   function menuItem(key: string, label: string, icon: string, checked?: boolean): ContextMenuItem { return { type: "Item", key, label, icon, checked, callbackEvent }; }
   function onContextMenu(e: MouseEvent) {
     e.preventDefault(); e.stopPropagation();
+    dismissPreviewWidget();
     void invoke(SeelenCommand.TriggerContextMenu, { menu: {
       identifier: crypto.randomUUID(),
       items: musicMenuItems(prefs, callbackEvent, navigator.language.startsWith("zh"), menuItem),

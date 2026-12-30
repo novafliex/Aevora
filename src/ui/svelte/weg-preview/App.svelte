@@ -9,6 +9,7 @@
   import {
     contentViewport,
     LivePreviewController,
+    previewFallback,
     type LivePreviewFrame,
     type LivePreviewStatus,
     visiblePreviewTargets,
@@ -107,6 +108,23 @@
     if (!widget.visible || opacity < 255) schedule();
   }
 
+  /** `compact` cards keep a small target area so a late live surface can still attach. */
+  function fallbackFor(win: { id: string }): "live" | "snapshot" | "loading" | "compact" {
+    return previewFallback({
+      live: liveWindows.includes(win.id),
+      snapshot: !!previewState.previews.value[win.id],
+      checked: previewChecked,
+    });
+  }
+
+  // A live surface or snapshot arriving late must re-measure the card rectangles.
+  $effect(() => {
+    void liveWindows.length;
+    void previewChecked;
+    void previewState.previews.value;
+    invalidate();
+  });
+
   function onClickPreview(hwnd: string): void {
     invoke(SeelenCommand.WegToggleWindowState, { id: hwnd, wasFocused: false });
     widget.hide();
@@ -190,6 +208,34 @@
   <div bind:this={list} class="weg-item-preview-list" onscroll={invalidate}>
     {#each previewState.currentInteractables as win (win.id)}
       {@const preview = previewState.previews.value[win.id]}
+      {@const fallback = fallbackFor(win)}
+      {#if fallback === "compact"}
+        <!-- No live surface and no snapshot: one compact row instead of a large blank image. -->
+        <div class="weg-item-preview wegp-compact">
+          <button
+            data-skin="transparent"
+            class="wegp-compact-main"
+            data-preview-hwnd={win.id}
+            aria-label={win.title}
+            onclick={() => onClickPreview(win.id)}
+            onauxclick={(e) => onAuxClickPreview(e, win.id)}
+          >
+            <FileIcon
+              class="wegp-compact-icon"
+              path={(win as any).process?.path?.toString?.() ?? ""}
+              umid={win.umid}
+            />
+            <span class="wegp-compact-title">{win.title || $t("preview.unavailable")}</span>
+          </button>
+          <button
+            data-skin="transparent"
+            aria-label={$t("preview.close_window")}
+            onclick={(e) => onClosePreview(e, win.id)}
+          >
+            <Icon iconName="IoClose" />
+          </button>
+        </div>
+      {:else}
       <div class="weg-item-preview">
         <div class="weg-item-preview-topbar">
           <div class="weg-item-preview-title">{win.title}</div>
@@ -210,7 +256,7 @@
           onauxclick={(e) => onAuxClickPreview(e, win.id)}
         >
           <!-- Live windows are composed natively by DWM over this area, which stays empty. -->
-          {#if liveWindows.includes(win.id)}{:else if preview}
+          {#if fallback === "snapshot" && preview}
             <img class="weg-item-preview-image" src="data:image/webp;base64,{preview.data}" alt={win.title} />
           {:else}
             <div class="weg-preview-placeholder">
@@ -219,11 +265,12 @@
                 path={(win as any).process?.path?.toString?.() ?? ""}
                 umid={win.umid}
               />
-              <span>{win.title || $t(previewChecked ? "preview.unavailable" : "preview.loading")}</span>
+              <span>{$t("preview.loading")}</span>
             </div>
           {/if}
         </button>
       </div>
+      {/if}
     {/each}
   </div>
   <MediaControls windows={previewState.currentInteractables} />
@@ -231,8 +278,8 @@
 
 <style>
   :global(.weg-preview-fallback-icon) {
-    width: 48px;
-    height: 48px;
-    opacity: .85;
+    width: 28px;
+    height: 28px;
+    opacity: .8;
   }
 </style>

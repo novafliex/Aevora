@@ -48,3 +48,23 @@ export class PreviewRequestTracker {
     }
   }
 }
+
+/**
+ * Blocks hover-triggered previews while another surface (context menu) owns the
+ * pointer. Click-triggered previews stay allowed and `release()` restores hovering.
+ */
+export class HoverGate {
+  private held = false;
+
+  hold(): void {
+    this.held = true;
+  }
+
+  release(): void {
+    this.held = false;
+  }
+
+  allowsHover(): boolean {
+    return !this.held;
+  }
+}

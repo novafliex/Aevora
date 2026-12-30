@@ -1,9 +1,23 @@
+import { listen } from "@tauri-apps/api/event";
 import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
 import { Alignment, SeelenWegSide, TriggerSource, type UserAppWindow } from "@seelen-ui/lib/types";
-import { PreviewRequestTracker } from "./previewRequest.ts";
+import { POPUP_VISIBILITY_EVENT, type PopupVisibilityPayload } from "libs/ui/svelte/utils/popupLifecycle.ts";
+import { HoverGate, PreviewRequestTracker } from "./previewRequest.ts";
 import { PREVIEW_WIDGET_ID, settingsState } from "./state/settings.svelte.ts";
 
 const previewRequests = new PreviewRequestTracker(() => invoke(SeelenCommand.DismissWidget, { id: PREVIEW_WIDGET_ID }));
+/** A context menu (ours or an app's tray menu) owns the pointer while open. */
+const contextMenuGate = new HoverGate();
+
+void listen<PopupVisibilityPayload>(POPUP_VISIBILITY_EVENT, ({ payload }) => {
+  if (payload.id !== "@seelen/context-menu") return;
+  if (payload.open) {
+    contextMenuGate.hold();
+    dismissPreviewWidget();
+  } else {
+    contextMenuGate.release();
+  }
+});
 
 /** Hover time on a dock item before its preview opens. */
 const HOVER_DWELL_MS = 350;
@@ -40,6 +54,7 @@ export async function triggerPreviewWidget(
   windows: UserAppWindow[],
   hover = false,
 ): Promise<void> {
+  if (hover && !contextMenuGate.allowsHover()) return;
   const token = previewRequests.beginTrigger();
   hoverPreviewItem = hover ? itemEl : null;
   hoverPreviewLeftAt = -Infinity;

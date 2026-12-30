@@ -1,7 +1,8 @@
 ﻿<script lang="ts">
-  import { listen } from "@tauri-apps/api/event";
+  import { emit, listen } from "@tauri-apps/api/event";
   import { invoke, SeelenCommand, Widget } from "@seelen-ui/lib";
   import { onMount } from "svelte";
+  import { POPUP_VISIBILITY_EVENT } from "libs/ui/svelte/utils/popupLifecycle.ts";
   import { state } from "./state.svelte";
   import MenuItem from "./MenuItem.svelte";
   import Submenu from "./Submenu.svelte";
@@ -72,6 +73,13 @@
       : nextMenuIndex(at, event.key === "ArrowDown" ? 1 : -1, rows.map((_, i) => i));
     rows[next]?.focus({ preventScroll: true });
   }
+  // Other popups (Dock window previews) use the shared visibility event to stay
+  // mutually exclusive with an open menu, including while the menu is unfocused.
+  $effect(() => {
+    const open = !!state.data;
+    void emit(POPUP_VISIBILITY_EVENT, { id: Widget.getCurrent().id, open }).catch(() => {});
+  });
+
   onMount(() => {
     const onPointer = (e: PointerEvent) => {
       if (state.data && e.button === 0 && !(menu && e.composedPath().includes(menu))) state.clear();
@@ -89,6 +97,9 @@
     const dismiss = listen<string>("fliex::menu-dismiss", ({ payload }) => {
       if (state.data && payload !== state.owner) state.clear();
     });
+    const unsubscribeVisibility = Widget.getCurrent().onVisibilityChange((visible) => {
+      if (!visible) void emit(POPUP_VISIBILITY_EVENT, { id: Widget.getCurrent().id, open: false }).catch(() => {});
+    });
     return () => {
       window.removeEventListener("pointerdown", onPointer, true);
       window.removeEventListener("pointerup", onPointer, true);
@@ -96,6 +107,7 @@
       window.removeEventListener("wheel", cancel);
       window.removeEventListener("contextmenu", cancel, true);
       void dismiss.then(fn => fn());
+      unsubscribeVisibility();
     };
   });
 </script>
