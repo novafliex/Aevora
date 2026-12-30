@@ -1,23 +1,7 @@
-<svg width="100%" height="100%" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Aevora">
-  <defs>
-    <linearGradient id="aevora-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#2B3245"/>
-      <stop offset="55%" stop-color="#1E2433"/>
-      <stop offset="100%" stop-color="#151923"/>
-    </linearGradient>
-    <radialGradient id="aevora-glow" cx="28%" cy="18%" r="70%">
-      <stop offset="0%" stop-color="#DCE6FF" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#DCE6FF" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="aevora-leg-r" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F4F7FD"/>
-      <stop offset="100%" stop-color="#C7D5F5"/>
-    </linearGradient>
-  </defs>
-  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#aevora-bg)"/>
-  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#aevora-glow)"/>
-  <rect x="15.25" y="15.25" width="225.5" height="225.5" rx="52.75" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2.5"/>
-  <path d="M78 188 L128 68" fill="none" stroke="#F1F5FD" stroke-width="22" stroke-linecap="round"/>
-  <path d="M128 68 L178 188" fill="none" stroke="url(#aevora-leg-r)" stroke-width="22" stroke-linecap="round"/>
-  <path d="M97 154 L159 154" fill="none" stroke="#9FB4E2" stroke-width="18" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="127 134 1000 1000" width="1000" height="1000" role="img" aria-label="Aevora">
+  <rect x="158" y="158" width="938" height="952" rx="230" fill="#fff" stroke="#d6d6d6" stroke-width="3"/>
+  <g fill="#101010">
+    <path d="M583 402 C601 369 653 369 671 402 L754 557 A27 27 0 0 1 707 583 L640 450 Q627 428 614 450 L416 843 C392 888 342 854 363 813 Z M751 671 A29 29 0 0 1 801 645 L891 813 C912 854 862 888 838 843 Z"/>
+    <circle cx="627" cy="676" r="27"/>
+  </g>
 </svg>

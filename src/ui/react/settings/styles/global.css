@@ -82,11 +82,9 @@ body {
   letter-spacing: -0.01em;
   color: var(--aevora-text);
 
-  svg {
+  > img {
     flex: none;
-    width: 26px;
-    height: 26px;
-    color: var(--aevora-indicator);
+    pointer-events: none;
   }
 
   > span {

@@ -49,17 +49,7 @@ export function Navigation() {
   return (
     <aside className="rail">
       <div className="brand" data-tauri-drag-region="">
-        <svg viewBox="0 0 60 60" width="28" aria-hidden="true">
-          <path
-            d="M4 55L30 5L41 25M46 35L56 55"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="5.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle cx="30" cy="35" r="3.7" fill="currentColor" />
-        </svg>
+        <img src="./logo.svg" width="26" height="26" alt="" draggable={false} />
         <span>
           Aevora<small>{zh ? "桌面设置" : "Desktop settings"}</small>
         </span>
