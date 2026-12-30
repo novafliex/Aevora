@@ -67,7 +67,9 @@ settings:
         - type: switch
           key: showVolumeChange
           label: !extend i18n/settings/show-volume-change.yml
-          defaultValue: true
+          # Windows already shows its own native volume OSD. Showing this flyout
+          # by default duplicated the volume indicator (top HUD + native OSD).
+          defaultValue: false
 
         - type: switch
           key: showMediaPlayerChange

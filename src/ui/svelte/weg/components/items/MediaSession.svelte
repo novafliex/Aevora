@@ -12,7 +12,7 @@
   import { FileIcon, Icon } from "libs/ui/svelte/components/Icon/index.ts";
   import { activatePlayer } from "libs/ui/music/activation";
   import { chooseSource, formatTime, linesAt, loadLyrics, loadPrefs, savePrefs, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sameSource, trackKey, storeLyrics, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
-  import { getQqLyrics, isQqMusic, showQqDesktopLyrics, supportsQqLocalLyrics } from "libs/ui/music/local-source";
+  import { getQqLyrics, isQqMusic, supportsQqLocalLyrics } from "libs/ui/music/local-source";
   import { mediaPlaybackSample, playbackPositionMs, timelineChanged, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import { players } from "../../state/getters.svelte";
@@ -49,8 +49,9 @@
       lyricRevision++;
       return;
     }
-    const enabled = await showQqDesktopLyrics(player);
-    if (!enabled && prefs.mode === "lyrics" && session && trackKey(session) === key) displayDetails();
+    // Never auto-open QQ Music's separate desktop-lyrics window from the Dock
+    // capsule toggle. When no local LRC is available the capsule stays in song
+    // info mode; QQ desktop lyrics remain an explicit opt-in from media details.
   }
   function displayDetails() { triggerWidget("@seelen/media-popup" as WidgetId, item.id); }
   async function openPlayer() {
