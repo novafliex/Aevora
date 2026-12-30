@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/static/icons/app/icon.svg" width="96" alt="Aevora logo" />
+  <img src="src/static/icons/app/icon.svg" width="88" alt="Aevora logo" />
 </p>
 
 <h1 align="center">Aevora</h1>
@@ -7,27 +7,61 @@
 <p align="center"><strong>Redefine Your Desktop.</strong><br />
 English | <a href="README.zh-CN.md">简体中文</a></p>
 
+<p align="center">
+  <a href="https://github.com/novafliex/Aevora/releases/latest"><strong>Download Aevora 1.0.0 for Windows</strong></a><br />
+  Windows 10/11 x64 · AGPL-3.0-or-later · Local-first
+</p>
+
 > Aevora is an independently maintained derivative of Seelen UI 2.8.13, developed and maintained by
 > [Fliex](https://github.com/novafliex).
 >
 > Aevora is not affiliated with or endorsed by the original Seelen UI project.
 
-Aevora is a Windows desktop shell and personalization workspace. It keeps the Seelen UI resource/widget ecosystem while
-adding a redesigned settings center, visual desktop editing, optional desktop widgets, glass opacity controls,
-Dock/media fixes, and a local-only build mode that avoids upstream telemetry, cloud sync, account login and official
-auto-updates.
-
-**License:** AGPL-3.0-or-later · **Platform:** Windows 10/11 x64 · **Downloads:**
-[GitHub Releases](https://github.com/novafliex/Aevora/releases)
+Aevora is a quiet, local-first Windows desktop workspace. Version **1.0.0** brings the **Quiet Minimalism** settings
+center, a default **Signature** desktop template with a native clock and two workspace groups, visual desktop editing,
+an optional Dock and widget set, and a local-only build that avoids upstream telemetry, cloud sync, account login and
+official auto-updates.
 
 ![Aevora Settings — Appearance](docs/assets/settings-appearance.png)
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/desktop-light.png" alt="Desktop settings — light theme" /></td>
+    <td width="50%"><img src="docs/assets/screenshots/components-dark.png" alt="Components settings — dark theme" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/dock-dark.png" alt="Dock settings with live preview" /></td>
+    <td><img src="docs/assets/screenshots/appearance-dark.png" alt="Appearance settings" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/interaction-dark.png" alt="Interaction settings" /></td>
+    <td><img src="docs/assets/screenshots/system-dark.png" alt="System settings" /></td>
+  </tr>
+</table>
+
+## What's new in 1.0.0
+
+- **Quiet Minimalism settings center** — six focused pages (Desktop, Components, Dock, Appearance, Interaction, System),
+  aligned sidebar branding, light / dark / system themes and auto-save.
+- **Signature default desktop** — a native clock in the top-left with a large time, red accent bar and full English date
+  (for example `Sunday, 20 December 2026`), plus two workspace groups (3 top / 4 bottom) with resolution-relative sizing.
+  Existing wallpapers, layouts, workspaces and Dock settings are kept when upgrading.
+- **Real-state controls** — selected-display wallpaper preview, a live Dock preview that matches the real Dock,
+  component enable/disable that keeps instances, a searchable component library, workspace manager and settings
+  archive / import / export / reset.
+- **Refreshed identity** — the split-arch-and-dot logo across the settings center, tray, installer, executable and startup
+  resources, with product version `1.0.0`.
 
 ## Features
 
 | Area                       | What you get                                                                                                                                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Settings center**        | Redesigned desktop shell with Desktop, Components, Dock, Appearance, Interaction, System, Plugin Manager and Experimental pages; auto-save; light / dark / system modes.                                                 |
-| **Appearance & wallpaper** | Theme and accent controls, live glass opacity (40–100%) applied to Aevora cards, native Windows wallpaper picker with fill modes, backup and restore.                                                                    |
+| **Settings center**        | Quiet Minimalism shell with Desktop, Components, Dock, Appearance, Interaction and System pages; auto-save; light / dark / system modes; aligned sidebar brand header.                                                  |
+| **Default desktop**        | Signature template enabled on first run: native clock with English full date, two workspace groups, relative sizing for any resolution or DPI. Classic layout remains available for existing users.                      |
+| **Components**             | Searchable component library with real shape previews, enable/disable switches, instance counts, Edit position and Workspaces manager.                                                    |
+| **Appearance & wallpaper** | Theme and accent controls, live glass opacity (40–100%) applied to Aevora cards, native Windows wallpaper picker with per-display preview, fill modes, backup and restore.                                               |
 | **Desktop layout editing** | Right-click the desktop for the Aevora menu; enter visual edit mode to move/resize widgets with 8 px grid and edge snapping, guides, undo/redo, reset, hide selected widget and persistent layout overrides.             |
 | **Optional widgets**       | Notes, Calendar, Todo, Performance Monitor and Focus Timer are bundled in the installer. They are disabled by default; enable them in **Settings → Components**. User widgets override bundled widgets with the same ID. |
 | **Dock & shell**           | Seelen UI-compatible Dock/toolbar/media/window-manager resources, plus Aevora Dock capacity/overflow work, auto-hide recovery and desktop widget z-order fixes.                                                          |
@@ -63,19 +97,19 @@ Aevora is a **derivative**, not an official Seelen UI release. It retains the up
 copyright notices and third-party attributions.
 
 - **Base:** Seelen UI 2.8.13 (upstream commit `f3b80ed`).
-- **Added / changed by Aevora:** settings center redesign, glass opacity, native desktop menu and visual edit mode,
-  wallpaper backup/restore, optional desktop widgets, local-only build gates, Dock and media fixes, documentation and
-  packaging cleanup.
+- **Added / changed by Aevora:** Quiet Minimalism settings center, Signature default desktop template, glass opacity,
+  native desktop menu and visual edit mode, wallpaper backup/restore, optional desktop widgets, local-only build gates,
+  Dock and media fixes, split-arch-and-dot branding, documentation and packaging cleanup.
 
-## Independent build status
+## Install
 
-Unsigned internal test build. Older public installers can still share Seelen UI identifiers.
-The installation directory is Fliex\Aevora Desktop. The supervisor uses \Aevora\Aevora Service.
-Exit legacy Aevora and Seelen UI before launching. Windows remains the default desktop.
-Use the tray menu, `aevora://settings`, `aevora-cli settings`, `aevora-cli desktop aevora` or
-`aevora-cli desktop windows`. Uninstall retains profiles. Plan optional migration **before first launch**.
-See [phase gates and migration](docs/roadmap.md). No automatic import or replacement of existing data.
-Resource keys, JS package names and serialized events remain compatible.
+- **Installer:** [Aevora 1.0.0 for Windows x64](https://github.com/novafliex/Aevora/releases/latest) (unsigned build).
+- **Requirements:** Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime.
+- Installs to `Fliex\Aevora Desktop`; the supervisor uses `\Aevora\Aevora Service`; settings open through `aevora://settings`.
+- Exit legacy Aevora and Seelen UI before launching. Windows remains the default desktop; switch with the tray menu,
+  `aevora-cli desktop aevora` or `aevora-cli desktop windows`. Open settings with `aevora-cli settings`.
+- Uninstalling keeps user profiles. Existing profiles are not moved automatically; see
+  [phase gates and migration](docs/roadmap.md).
 
 ## Build from Source
 

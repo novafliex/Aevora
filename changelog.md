@@ -3,8 +3,28 @@
 All notable changes to Aevora are documented here. Aevora is an independently maintained derivative of Seelen UI 2.8.13;
 the upstream release history is preserved in [`docs/upstream-changelog.md`](docs/upstream-changelog.md).
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning
-with an Aevora pre-release suffix.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
+
+## [1.0.0] - 2026-12-30
+
+### Added
+
+- Quiet Minimalism settings center with six focused pages (Desktop, Components, Dock, Appearance, Interaction, System),
+  aligned sidebar brand header, automatic saving and light / dark / system themes.
+- Signature default desktop template: native top-left clock with large time, red accent bar and full English date
+  (`Sunday, 20 December 2026`), plus two workspace groups (3 top / 4 bottom) using resolution-relative sizing.
+- Component library with real shape previews, instance counts, enable/disable switches and an Edit position action;
+  workspace manager and settings archive / import / export / reset.
+- Split-arch-and-dot Aevora logo across the settings center, tray, installer, executable and startup resources.
+- Product version unified at `1.0.0` across the app, embedded resources and Windows installer.
+
+### Fixed
+
+- Sidebar brand header no longer stretches the 26 px logo to the full header width; the mark is centered over the
+  navigation icon column and the wordmark shares the navigation label column.
+- Settings window revalidates an unedited snapshot after loading and on focus, so first-run widget defaults can be
+  picked up without discarding local edits.
+- Dock preview geometry, contrast-aware accent text and workspace layout styles for high-DPI displays.
 
 ## [Unreleased]
 
