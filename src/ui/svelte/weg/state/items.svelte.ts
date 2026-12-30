@@ -105,12 +105,13 @@ subscribe(SeelenEvent.PluginEnabled, (e) => {
   dockStateActions.addPlugin(e.payload);
 });
 
+let isRemoteUpdate = false;
 subscribe(SeelenEvent.WegItemsChanged, (e) => {
-  // Reload the entire dock state from the backend
+  // Reload the entire dock state from the backend. Events emitted after our
+  // own save must not schedule another write loop.
+  isRemoteUpdate = true;
   _dockState = getStateFromStored(e.payload);
 });
-
-let isRemoteUpdate = false;
 listen<SyncPayload>("hidden::sync-dock-items", ({ payload }) => {
   if (payload.source === CLIENT_ID) return;
   if (JSON.stringify(payload.state) !== JSON.stringify(_dockState)) {

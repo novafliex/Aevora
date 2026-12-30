@@ -54,6 +54,12 @@
 .taskbar {
   background-color: oklch(from var(--slu-std-bg-color) l c h / 0.8);
 
+  /* The capacity rail paints its own capsule backgrounds; the outer taskbar stays
+     transparent so the two capsules never double-stack their glass. */
+  &.horizontal:has(.capacity-layout) {
+    background-color: transparent;
+  }
+
   &.horizontal {
     > .weg-items-container {
       animation: shadow-on-horizontal-scroll linear;

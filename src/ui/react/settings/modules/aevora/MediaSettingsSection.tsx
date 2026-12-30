@@ -1,11 +1,13 @@
 import { invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
-import type { MediaPlayer } from "@seelen-ui/lib/types";
+import { useComputed } from "@preact/signals";
+import type { MediaPlayer, WegItems } from "@seelen-ui/lib/types";
 import { Button } from "antd";
 import { emit, listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LuRotateCcw } from "react-icons/lu";
 import {
+  chooseSource,
   defaults,
   lyricImportEvent,
   loadPrefs,
@@ -18,6 +20,7 @@ import {
   type MusicPrefs,
 } from "libs/ui/music/policy.ts";
 import { SettingsGroup, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
+import { settings } from "../../state/mod.ts";
 import cs from "./aevora.module.css";
 
 const DEFAULT_SOURCES = [
@@ -28,6 +31,10 @@ const DEFAULT_SOURCES = [
   { id: "kugou.exe", zh: "酷狗音乐", en: "Kugou Music" },
 ];
 
+function hasMediaItem(items: WegItems) {
+  return [...items.left, ...items.center, ...items.right].some((item) => item.type === "Media");
+}
+
 export function MediaSettingsSection() {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
@@ -35,8 +42,44 @@ export function MediaSettingsSection() {
   const [prefs, setPrefs] = useState<MusicPrefs>(() => loadPrefs());
   const [sessions, setSessions] = useState<MediaPlayer[]>([]);
   const [message, setMessage] = useState("");
+  const [hasCapsule, setHasCapsule] = useState<boolean>();
+  const [adding, setAdding] = useState(false);
+  const dockEnabled = useComputed(() => settings.value.byWidget["@seelen/weg"]?.enabled ?? false);
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+
+  useEffect(() => {
+    if (!dockEnabled.value) return;
+    let disposed = false;
+    let received = false;
+    const off = subscribe(SeelenEvent.WegItemsChanged, ({ payload }) => {
+      received = true;
+      if (!disposed) setHasCapsule(hasMediaItem(payload));
+    });
+    void invoke(SeelenCommand.StateGetWegItems).then((items) => {
+      if (!disposed && !received) setHasCapsule(hasMediaItem(items));
+    }).catch((error) => {
+      if (!disposed) setMessage(String(error));
+    });
+    return () => {
+      disposed = true;
+      void off.then((dispose) => dispose());
+    };
+  }, [dockEnabled.value]);
+
+  async function addCapsule() {
+    if (adding) return;
+    setAdding(true);
+    setMessage("");
+    try {
+      await invoke(SeelenCommand.StateAddWegMedia);
+      setHasCapsule(true);
+    } catch (error) {
+      setMessage(String(error));
+    } finally {
+      setAdding(false);
+    }
+  }
 
   useEffect(() => {
     let disposed = false;
@@ -76,11 +119,7 @@ export function MediaSettingsSection() {
   }
 
   const uniqueSessions = [...new Map(sessions.map((session) => [session.umid, session])).values()];
-  const importTarget =
-    uniqueSessions.find((session) => session.umid === prefs.lockedId) ??
-    uniqueSessions.find((session) => session.umid === prefs.manualId) ??
-    uniqueSessions[0] ??
-    null;
+  const importTarget = chooseSource(sessions, prefs);
 
   async function importLrc(event: Event & { currentTarget: HTMLInputElement }) {
     const input = event.currentTarget;
@@ -113,12 +152,20 @@ export function MediaSettingsSection() {
     <div className={cs.mediaSettings}>
       <SettingsGroup>
         <SettingsSubGroup label={label("媒体高级设置", "Media advanced settings")}>
-          <p className={cs.hintText}>
-            {label(
-              "播放器锁定、默认来源、歌词模式、偏移与 LRC 导入已从声音与媒体弹出面板移到这里。所有设置自动保存，并实时同步到 Dock 音乐胶囊与媒体面板。",
-              "Player lock, default source, lyric mode, offset and LRC import now live here instead of the sound & media popover. Settings save automatically and stay in sync with the Dock music capsule and media panel.",
+          <div className={cs.mediaImportRow}>
+            <span className={cs.hintText}>
+              {!dockEnabled.value
+                ? label("Dock 已关闭。启用 Dock 后可显示音乐胶囊。", "Enable the Dock to display the music capsule.")
+                : hasCapsule === false
+                ? label("Dock 尚未添加音乐胶囊，无法在 Dock 显示歌词。", "Add the music capsule to show lyrics in the Dock.")
+                : label("播放与歌词设置自动保存，同步到音乐胶囊和媒体面板。", "Playback and lyric settings sync to the music capsule and media panel.")}
+            </span>
+            {dockEnabled.value && hasCapsule === false && (
+              <Button size="small" loading={adding} onClick={addCapsule}>
+                {label("添加音乐胶囊到 Dock", "Add music capsule to Dock")}
+              </Button>
             )}
-          </p>
+          </div>
 
           <div className={cs.mediaForm}>
             <label>

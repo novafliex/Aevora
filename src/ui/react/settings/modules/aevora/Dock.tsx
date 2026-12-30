@@ -10,6 +10,7 @@ import {
 import { Button, InputNumber, Popconfirm, Select, Slider, Switch, message } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { NavLink } from "react-router";
 import { DockPreview } from "./DockPreview.tsx";
 
 import { $is_touch_primary } from "libs/ui/react/utils/signals";
@@ -401,11 +402,18 @@ export function Dock() {
           />
         </SettingsGroup>
         <SettingsGroup>
-          <div id="dock-media"><AppearanceControls
-            target="media"
-            value={mediaAppearance}
-            title={label("媒体胶囊", "Media capsule")}
-          /></div>
+          <div id="dock-media">
+            <AppearanceControls
+              target="media"
+              value={mediaAppearance}
+              title={label("媒体胶囊", "Media capsule")}
+            />
+            <div className={cs.dockMediaLink}>
+              <NavLink className={cs.link} to="/components#media-settings">
+                {label("媒体与歌词高级设置", "Media & lyrics settings")}
+              </NavLink>
+            </div>
+          </div>
         </SettingsGroup>
       </div>
 

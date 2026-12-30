@@ -181,17 +181,17 @@
 </div>
 
 <style>
-  .music-capsule {position:relative;display:flex;align-items:center;gap:12px;width:396px;min-width:396px;height:100%;padding:0 4px 0 13px;border-left:1px solid #ffffff3b;border-radius:0!important;}
+  .music-capsule {position:relative;display:flex;align-items:center;gap:12px;width:396px;min-width:396px;height:100%;padding:0 4px 0 10px;border-left:0;border-radius:0!important;}
   .music-empty {display:none!important}
   .music-info {display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left;color:inherit;background:none;border:0;padding:0;cursor:pointer}
   .album,.music-copy {display:block;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
   .music-cover {display:block;width:42px;height:42px;flex:none;object-fit:cover;border-radius:8px}
-  .music-copy {flex:1;min-width:0;align-self:flex-start;padding:1px 0 7px}
-  .music-title {font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .music-subline {display:flex;gap:6px;align-items:center;font-size:11px;opacity:.83;margin-top:3px}
+  .music-copy {flex:1;min-width:0;align-self:flex-start;padding:3px 0 7px}
+  .music-title {font-size:15px;font-weight:700;line-height:20px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .music-subline {display:flex;gap:6px;align-items:center;font-size:12px;opacity:.86;margin-top:2px}
   .music-artist {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-  .music-time {font-size:9px;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .music-progress {position:absolute;left:66px;right:158px;bottom:4px;width:calc(100% - 224px);height:9px;margin:0;appearance:none;background:transparent;cursor:pointer;}
+  .music-time {font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums;opacity:.9}
+  .music-progress {position:absolute;left:66px;right:158px;bottom:2px;width:calc(100% - 224px);height:9px;margin:0;appearance:none;background:transparent;cursor:pointer;}
   .music-progress::-webkit-slider-runnable-track {height:3px;border-radius:5px;background:linear-gradient(to right,#f14c55 0 var(--progress),#ffffff36 var(--progress) 100%);}
   .music-progress::-webkit-slider-thumb {appearance:none;width:5px;height:5px;border-radius:50%;background:#f5a6a8;margin-top:-1px}
   .music-progress:disabled {opacity:.55;cursor:default}

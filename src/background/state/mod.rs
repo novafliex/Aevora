@@ -71,9 +71,20 @@ impl crate::tauri_handlers::Handlers {
         WEG_ITEMS_MANAGER.get()
     }
 
+    pub fn state_add_weg_media(webview: WebviewWindow) -> Result<()> {
+        request_widget_permission(&webview, WidgetPerm::ModifyConfiguration)?;
+        let items = WEG_ITEMS_MANAGER.add_media()?;
+        emit_to_webviews(SeelenEvent::WegItemsChanged, items);
+        Ok(())
+    }
+
     pub fn state_write_weg_items(webview: WebviewWindow, items: WegItems) -> Result<()> {
         request_widget_permission(&webview, WidgetPerm::ModifyConfiguration)?;
-        WEG_ITEMS_MANAGER.write(items)
+        WEG_ITEMS_MANAGER.write(items)?;
+        // Dock edits (reorder/remove) and Settings must see the same persisted
+        // snapshot without waiting for a restart.
+        emit_to_webviews(SeelenEvent::WegItemsChanged, WEG_ITEMS_MANAGER.get());
+        Ok(())
     }
 
     pub fn state_get_settings(path: Option<PathBuf>) -> Result<Settings> {

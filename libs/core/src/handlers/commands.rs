@@ -356,6 +356,10 @@ slu_commands_declaration! {
         remove_resource(id: ResourceId, kind: ResourceKind),
 
     StateGetWegItems = state_get_weg_items() -> WegItems,
+    StateAddWegMedia =
+        @webview()
+        @fallible()
+        state_add_weg_media(),
     StateWriteWegItems =
         @webview()
         @fallible()

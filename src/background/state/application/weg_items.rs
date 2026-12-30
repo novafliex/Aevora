@@ -38,6 +38,13 @@ impl WegItemsManager {
         })
     }
 
+    pub fn add_media(&self) -> Result<WegItems> {
+        self.update(|items| {
+            ensure_media_item(items);
+            Ok(items.clone())
+        })
+    }
+
     pub(crate) fn update<T>(&self, edit: impl FnOnce(&mut WegItems) -> Result<T>) -> Result<T> {
         let path = SEELEN_COMMON
             .widget_data_dir(&WidgetId::known_weg())
@@ -233,6 +240,18 @@ fn fresh_dock_center(imported: Vec<WegItem>, explorer_fallback: Option<WegItem>)
     center
 }
 
+fn ensure_media_item(items: &mut WegItems) {
+    let present = items
+        .left
+        .iter()
+        .chain(&items.center)
+        .chain(&items.right)
+        .any(|item| matches!(item, WegItem::Media { .. }));
+    if !present {
+        items.right.push(WegItem::Media { id: Uuid::new_v4() });
+    }
+}
+
 fn initial_items() -> WegItems {
     WegItems {
         is_reorder_disabled: false,
@@ -293,6 +312,28 @@ fn resolve_msix_paths(weg_items: &mut WegItems) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adding_media_keeps_pins_and_respects_existing_placement() {
+        let mut items = initial_items();
+        items.right.retain(|item| !matches!(item, WegItem::Media { .. }));
+        let original = serde_json::to_value(&items).unwrap();
+        ensure_media_item(&mut items);
+        let media = items.right.pop().unwrap();
+        assert!(matches!(media, WegItem::Media { .. }));
+        assert_eq!(serde_json::to_value(&items).unwrap(), original);
+
+        items.left.push(media);
+        let placed = serde_json::to_value(&items).unwrap();
+        ensure_media_item(&mut items);
+        assert_eq!(serde_json::to_value(&items).unwrap(), placed);
+
+        // Repeated calls are idempotent and never append a second capsule.
+        ensure_media_item(&mut items);
+        let repeated = serde_json::to_value(&items).unwrap();
+        assert_eq!(repeated, placed);
+        assert_eq!(repeated["left"].as_array().unwrap().iter().filter(|item| item["type"] == "Media").count(), 1);
+    }
 
     #[test]
     fn test_initial_items_structure() {

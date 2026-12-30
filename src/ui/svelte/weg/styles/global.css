@@ -203,6 +203,15 @@ body {
   box-shadow: none !important;
   overflow: visible;
 }
+/* First-run Signature favourite tile: only real app entries get the soft glass tile. */
+.taskbar.horizontal [data-dock-app] .weg-item-overlay > .weg-item {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+.taskbar.horizontal [data-dock-app]:not(:has(.weg-item-icon)) .weg-item {
+  background: transparent !important;
+}
 .taskbar [data-dock-app] .weg-item-icon {
   display: block;
   margin: 0;

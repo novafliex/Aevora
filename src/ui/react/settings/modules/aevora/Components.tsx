@@ -5,9 +5,9 @@ import { useComputed } from "@preact/signals";
 import { invoke } from "@seelen-ui/lib";
 import type { Widget, WidgetId } from "@seelen-ui/lib/types";
 import { Button, Input, Popconfirm, Switch, message } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, useLocation, useNavigate } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import {
   LuBox,
   LuExternalLink,
@@ -279,26 +279,28 @@ function ComponentSection({
 }
 
 export function Components() {
-  const { hash } = useLocation();
-  const navigate = useNavigate();
+  const { hash, key } = useLocation();
   const [mediaOpen, setMediaOpen] = useState(hash === "#media-settings");
-  useEffect(() => {
-    if (hash === "#component-library" || hash === "#media-settings" || hash === "#workspace-manager") {
-      if (hash === "#media-settings") setMediaOpen(true);
-      const frame = requestAnimationFrame(() => {
-        document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
-        void navigate({ hash: "" }, { replace: true });
+  const scrollFrame = useRef<number | undefined>(undefined);
+
+  function scrollToAnchor(anchor: string) {
+    if (!anchor) return;
+    if (anchor === "media-settings") setMediaOpen(true);
+    if (scrollFrame.current !== undefined) cancelAnimationFrame(scrollFrame.current);
+    // Wait for React to open the target <details> and for Layout's scroll-to-top
+    // to settle before moving the canvas to the anchor.
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = requestAnimationFrame(() => {
+        scrollFrame.current = undefined;
+        document.getElementById(anchor)?.scrollIntoView({ block: "start" });
       });
-      return () => cancelAnimationFrame(frame);
-    }
-    return undefined;
-  }, [hash, navigate]);
+    });
+  }
+
   useEffect(() => {
     const anchors = ["component-library", "media-settings", "workspace-manager"];
     const locate = (explicitAnchor?: string) => {
-      const raw = window.location.hash;
-      const trailing = anchors.find((name) => raw.endsWith(`#${name}`));
-      let anchor = explicitAnchor || trailing || "";
+      let anchor = explicitAnchor || "";
       try {
         const stored = sessionStorage.getItem("aevora.routeAnchor") || "";
         if (!anchor && anchors.includes(stored)) anchor = stored;
@@ -307,28 +309,21 @@ export function Components() {
         // Storage can be unavailable in isolated previews.
       }
       if (!anchors.includes(anchor)) return;
-      if (anchor === "media-settings") setMediaOpen(true);
-      const target = document.getElementById(anchor);
-      const details = target?.closest("details");
-      if (details) details.open = true;
-      target?.scrollIntoView({ block: "start" });
-      if (trailing) {
-        const base = raw.slice(0, -(trailing.length + 1));
-        if (base.startsWith("#/")) window.history.replaceState(null, "", base);
-      }
+      scrollToAnchor(anchor);
     };
-    locate();
+    locate(hash.slice(1));
     const onRoute = (event: Event) => {
-      const detail = (event as CustomEvent<{ anchor?: string }>).detail;
-      locate(detail?.anchor);
+      const { path, anchor } = (event as CustomEvent<{ path: string; anchor?: string }>).detail;
+      if (path === "#/components") locate(anchor);
     };
-    const onHash = () => locate();
     window.addEventListener("aevora:navigate-route", onRoute);
-    window.addEventListener("hashchange", onHash);
     return () => {
       window.removeEventListener("aevora:navigate-route", onRoute);
-      window.removeEventListener("hashchange", onHash);
     };
+  }, [hash, key]);
+
+  useEffect(() => () => {
+    if (scrollFrame.current !== undefined) cancelAnimationFrame(scrollFrame.current);
   }, []);
 
   const { i18n } = useTranslation();
@@ -363,9 +358,9 @@ export function Components() {
         <Input allowClear placeholder={label("搜索组件", "Find components")}
           aria-label={label("搜索组件", "Search components")}
           value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
-        <NavLink to="#component-library">{label("组件库", "Library")} · {libraryList.length}</NavLink>
-        <NavLink to="#workspace-manager">{label("工作区", "Workspaces")}</NavLink>
-        <NavLink to="#media-settings">{label("媒体设置", "Media settings")}</NavLink>
+        <NavLink to="#component-library" onClick={() => scrollToAnchor("component-library")}>{label("组件库", "Library")} · {libraryList.length}</NavLink>
+        <NavLink to="#workspace-manager" onClick={() => scrollToAnchor("workspace-manager")}>{label("工作区", "Workspaces")}</NavLink>
+        <NavLink to="#media-settings" onClick={() => scrollToAnchor("media-settings")}>{label("媒体设置", "Media settings")}</NavLink>
         <button type="button" aria-controls="plugin-settings" aria-expanded={pluginsOpen} onClick={() => {
           setPluginsOpen(true);
           const group = document.getElementById("plugin-settings");
