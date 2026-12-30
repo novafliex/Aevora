@@ -1,10 +1,11 @@
 import { invoke } from "@seelen-ui/lib";
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Popconfirm, Switch, message } from "antd";
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router";
 import {
+  LuGamepad2,
   LuLayoutDashboard,
+  LuSave,
   LuMonitor,
   LuPanelsTopLeft,
   LuRotateCcw,
@@ -17,7 +18,7 @@ import cs from "./aevora.module.css";
 
 const call = (command: string, args?: Record<string, unknown>) => (invoke as any)(command, args);
 
-export function LayoutTools({ primary = false }: { primary?: boolean }) {
+function LayoutTools() {
   const zh = navigator.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
   const [busy, setBusy] = useState(false);
@@ -54,25 +55,8 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
     }
   }
   useEffect(() => {
-    if (!primary) void template("status");
-  }, [primary]);
-
-  async function startEdit() {
-    setBusy(true);
-    setError("");
-    try {
-      if (!(await saveSettingsUntilClean())) {
-        setError(label("请先重试保存设置，再编辑桌面。", "Retry saving settings before editing."));
-        setBusy(false);
-        return;
-      }
-      await call("aevora_desktop_edit_start");
-      await getCurrentWebviewWindow().close();
-    } catch (e) {
-      setError(String(e));
-      setBusy(false);
-    }
-  }
+    void template("status");
+  }, []);
 
   async function resetLayout() {
     setBusy(true);
@@ -87,32 +71,12 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
     }
   }
 
-  if (primary) return (
-    <>
-      <div className="desktopActions">
-        <button type="button" disabled={busy} onClick={() => void startEdit()}>
-          <LuLayoutDashboard />
-          {label("编辑桌面", "Edit desktop")}
-        </button>
-        <NavLink to="/components">
-          <LuPanelsTopLeft />
-          {label("管理组件", "Components")}
-        </NavLink>
-        <NavLink to="/monitors">
-          <LuMonitor />
-          {label("多屏布局", "Displays")}
-        </NavLink>
-      </div>
-      {error && <div role="alert" className={cs.errorText}>{error}</div>}
-    </>
-  );
-
   function layoutAction(key: typeof actions[number][0]) {
     const action = actions.find(([id]) => id === key);
     if (!action || (key === "restore" && !available.saved) || (key === "undo" && !available.undo)) return null;
     const [, title, detail] = action;
     if (key === "save" && ready && !available.saved) {
-      return <button type="button" disabled={busy} onClick={() => void template("save")}>{title}</button>;
+      return <button type="button" disabled={busy} onClick={() => void template("save")}><LuSave />{title}</button>;
     }
     const confirm = key === "save" ? label("覆盖已保存的布局", "Overwrite saved layout") : title;
     return (
@@ -123,21 +87,23 @@ export function LayoutTools({ primary = false }: { primary?: boolean }) {
         okText={confirm} cancelText={label("取消", "Cancel")}
         okButtonProps={{ danger: key === "clear" }}
         disabled={busy} onConfirm={() => template(key)}>
-        <button type="button" disabled={busy}>{title}</button>
+        <button type="button" disabled={busy}>{key === "save" && <LuSave />}{title}</button>
       </Popconfirm>
     );
   }
 
   return (
     <section className="panel layoutPanel" aria-busy={busy}>
-      <h2>{label("桌面布局", "Desktop layout")}</h2>
-      <div className="choices templateChoices">
-        {ready && layoutAction("save")}
-        {layoutAction("restore")}
-        {layoutAction("undo")}
-        {!ready && !busy && <button type="button" onClick={() => void template("status")}>{label("重新读取布局", "Retry loading layouts")}</button>}
+      <div className="layoutLine">
+        <h2><LuLayoutDashboard />{label("桌面布局", "Desktop layout")}</h2>
+        <div className="choices templateChoices">
+          {ready && layoutAction("save")}
+          {layoutAction("restore")}
+          {layoutAction("undo")}
+          {!ready && !busy && <button type="button" onClick={() => void template("status")}>{label("重新读取布局", "Retry loading layouts")}</button>}
+        </div>
       </div>
-      <details className={cs.advanced}>
+      <details className="layoutReset">
         <summary>{label("重置与清空", "Reset or clear widgets")}</summary>
         <div className="choices templateChoices">
           <Popconfirm
@@ -167,35 +133,29 @@ export function Desktop() {
   const label = (cn: string, en: string) => (zh ? cn : en);
   return (
     <>
-      <WallpaperSection tools={<LayoutTools primary />} />
+      <WallpaperSection tools={
+        <div className="desktopLinks">
+          <NavLink to="/components">
+            <LuPanelsTopLeft />
+            {label("管理组件", "Components")}
+          </NavLink>
+          <NavLink to="/monitors">
+            <LuMonitor />
+            {label("多屏布局", "Displays")}
+          </NavLink>
+        </div>
+      } />
       <div className="pair desktopTools">
         <LayoutTools />
-        <section className="panel">
-          <h2>{label("游戏模式", "Game mode")}</h2>
-          <div className={cs.optionList}>
-            <label className={cs.optionRow}>
-              <span>
-                <b>{label("全屏游戏时暂停组件活动", "Suspend desktop widgets in game mode")}</b>
-                <small>
-                  {label(
-                    "全屏游戏运行时暂停非必要动画和轮询，退出后恢复。",
-                    "Pauses non-essential animation and polling during fullscreen games, then restores them afterwards.",
-                  )}
-                </small>
-              </span>
-              <Switch
-                size="small"
-                checked={getSuspendOnGameMode()}
-                onChange={setSuspendOnGameMode}
-              />
-            </label>
-          </div>
-          <div className={cs.links}>
-            <NavLink className={cs.link} to="/specific_apps">
-              {label("应用专属设置", "Per-app settings")}
-            </NavLink>
-
-          </div>
+        <section className="panel gameLine">
+          <label>
+            <span>
+              <b><LuGamepad2 />{label("游戏模式", "Game mode")}</b>
+              <small>{label("全屏游戏时暂停非必要动画和轮询，退出后自动恢复。", "Pause non-essential animations and polling during fullscreen games.")}</small>
+            </span>
+            <Switch aria-label={label("游戏模式", "Game mode")} checked={getSuspendOnGameMode()} onChange={setSuspendOnGameMode} />
+          </label>
+          <NavLink to="/specific_apps">{label("应用专属设置", "Per-app settings")} ›</NavLink>
         </section>
       </div>
     </>

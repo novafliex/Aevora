@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { Outlet, useLocation } from "react-router";
 
+import { EditDesktop } from "../../modules/aevora/EditDesktop.tsx";
 import { Header } from "../header/index.tsx";
 import { Navigation, pages } from "../navigation/index.tsx";
 import { useTranslation } from "react-i18next";
@@ -35,8 +36,9 @@ export function Layout() {
           <div className="pageHead">
             <div>
               <h1>{zh ? page[1] : page[2]}</h1>
-              {zh && <p>{page[3]}</p>}
+              {zh && page[0] !== "/desktop" && <p>{page[3]}</p>}
             </div>
+            {page[0] === "/desktop" && <EditDesktop zh={zh} />}
           </div>
         )}
         <Outlet />

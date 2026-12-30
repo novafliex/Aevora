@@ -215,16 +215,16 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
   });
   const resolution = image.src === src ? image.resolution : "";
   const ext = name.includes(".") ? name.split(".").pop() : "";
+  const displayRatio = screen?.width && screen.height ? `${screen.width} / ${screen.height}` : "16 / 9";
   const systemWallpaper = name === "TranscodedWallpaper" || /^Shift-.*UID/i.test(name);
   return (
     <>
       <div className="hero">
-        <div className="displayStage">
+        <div className="displayStage" style={{ aspectRatio: displayRatio }}>
         <button
           ref={photo}
           className="photo"
           disabled={!path || busy}
-          title={label("放大预览", "Preview")}
           aria-label={label("放大预览", "Preview") + " " + name}
           onClick={() => {
             const dialog = preview.current;
@@ -234,7 +234,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
             dialog.showModal();
           }}
           style={{
-            aspectRatio: screen ? screen.width / screen.height : 16 / 9,
+            aspectRatio: displayRatio,
             width: screen ? "min(100%, " + 380 * screen.width / screen.height + "px)" : "100%",
             ...(position === "tile" ? { backgroundImage: 'url("' + src + '")', backgroundSize: "33% auto" } : {}),
           }}
@@ -266,7 +266,6 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
             );
           })}
           {src && <LuMaximize />}
-          {path && resolution && <small>{resolution}{ext && " · " + ext.toUpperCase()}{!multiple && info?.bytes != null && " · " + new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumSignificantDigits: 3 }).format(info.bytes / 1_000_000)}</small>}
         </button>
         </div>
         <dialog ref={preview} className="full" aria-label={name}
@@ -288,24 +287,26 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
           )}
           {screen && !multiple && <small>{screen.width} × {screen.height} · {aspectRatio(screen.width, screen.height)} · {label("显示器", "Display")}</small>}
           {multiple && screen?.managed && <p>{label("此屏由壁纸管理器控制。请在多屏布局中设置其来源。", "Use Displays to manage this slideshow.")}</p>}
-          <h2>{(screen?.managed ?? wall.enabled) ? label("轮换中的壁纸", "Slideshow wallpaper") : label("当前壁纸", "Current wallpaper")}</h2>
-          {canStep && (
-            <div className="wallStep">
-              <button title={label("上一张", "Previous")} disabled={busy} onClick={() => step(false)}>
-                <LuChevronLeft />
-              </button>
-              <button title={label("下一张", "Next")} disabled={busy} onClick={() => step(true)}>
-                <LuChevronRight />
-              </button>
-            </div>
-          )}
-          <p title={path} dir="auto">
+          <div className="wallTitle">
+            <h2>{(screen?.managed ?? wall.enabled) ? label("轮换中的壁纸", "Slideshow wallpaper") : label("当前壁纸", "Current wallpaper")}</h2>
+            {canStep && (
+              <div className="wallStep">
+                <button title={label("上一张", "Previous")} disabled={busy} onClick={() => step(false)}>
+                  <LuChevronLeft />
+                </button>
+                <button title={label("下一张", "Next")} disabled={busy} onClick={() => step(true)}>
+                  <LuChevronRight />
+                </button>
+              </div>
+            )}
+          </div>
+          <p className="wallName" title={path} dir="auto">
             {systemWallpaper
               ? label("Windows 桌面壁纸", "Windows wallpaper")
               : name || label("未设置", "No wallpaper")}
           </p>
           {!multiple && wall.enabled && <p>{label("手动更换将暂停轮换", "Choosing a picture pauses the slideshow.")}</p>}
-          {tools}
+          {path && resolution && <small>{resolution}{ext && " · " + ext.toUpperCase()}{!multiple && info?.bytes != null && " · " + new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumSignificantDigits: 3 }).format(info.bytes / 1_000_000)}</small>}
           {!(multiple && screen?.managed) && (
             <div className="choices wallpaperActions">
               <button disabled={busy || !info} onClick={choose}>
@@ -318,6 +319,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
               )}
             </div>
           )}
+          {tools}
         </div>
       </div>
       {error && <div role="alert" className={cs.errorText}>{error}</div>}
