@@ -51,6 +51,42 @@ subscribe(SeelenEvent.StateSettingsChanged, ({ payload }) => {
   if (!dirty && !settingsWriteActive && !writingSettings.peek() && !resolvingConflict) acceptSnapshot(payload);
 });
 
+// Widgets can write first-run defaults (for example workspace instances) right
+// after the settings window loads. Re-read the server snapshot while the draft
+// is still pristine so a later toggle never saves a stale baseline over them.
+let pristineRefreshInFlight = false;
+async function refreshIfPristine() {
+  if (
+    typeof window === "undefined" ||
+    pristineRefreshInFlight ||
+    settingsWriteActive ||
+    writingSettings.peek() ||
+    resolvingConflict
+  ) return;
+  if (JSON.stringify(settings.peek()) !== initialSettings.peek()) return;
+  pristineRefreshInFlight = true;
+  try {
+    const raw = await invoke(SeelenCommand.StateGetSettings, { path: null });
+    if (JSON.stringify(raw) === serverBaseline) return;
+    if (settingsWriteActive || writingSettings.peek() || resolvingConflict) return;
+    if (JSON.stringify(settings.peek()) !== initialSettings.peek()) return;
+    acceptSnapshot(raw);
+  } catch {
+    // Keep the current snapshot; the next focus or save reconciles again.
+  } finally {
+    pristineRefreshInFlight = false;
+  }
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("focus", () => void refreshIfPristine());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void refreshIfPristine();
+  });
+  for (const delay of [700, 2200, 5000]) {
+    setTimeout(() => void refreshIfPristine(), delay);
+  }
+}
+
 export const language = computed(() => settings.value.language);
 
 const hasSettingsChanges = computed(() => initialSettings.value !== JSON.stringify(settings.value));

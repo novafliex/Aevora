@@ -1,14 +1,17 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { DockPreview } from "./DockPreview.tsx";
 import { useComputed } from "@preact/signals";
+import { invoke } from "@seelen-ui/lib";
 import type { Widget, WidgetId } from "@seelen-ui/lib/types";
-import { Button, Input, Popconfirm, Switch } from "antd";
+import { Button, Input, Popconfirm, Switch, message } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import {
   LuBox,
   LuExternalLink,
+  LuLayoutDashboard,
   LuPuzzle,
   LuRotateCcw,
   LuTrash2,
@@ -18,7 +21,7 @@ import { ResourceText } from "libs/ui/react/components/ResourceText/index.tsx";
 
 import { AevoraComponents } from "../aevoraComponents/index.tsx";
 import { SettingsGroup, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
-import { settings } from "../../state/mod.ts";
+import { saveSettingsUntilClean, settings } from "../../state/mod.ts";
 import { widgets } from "../../state/resources.ts";
 import { patchWidgetConfig, removeWidgetInstance, resetWidgetConfig } from "../resources/Widget/application.ts";
 import { PluginsView } from "../resources/Plugins.tsx";
@@ -131,10 +134,27 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
   const zh = i18n.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
   const [showInstances, setShowInstances] = useState(false);
+  const [editing, setEditing] = useState(false);
   const current = useComputed(() => settings.value.byWidget[widget.id]);
   const instances = Object.keys((current.value?.$instances as Record<string, unknown> | undefined) || {});
   const canConfigure = widget.id !== WORKSPACE_WIDGET_ID;
   const query = new URLSearchParams({ id: widget.id });
+
+  async function editPosition() {
+    setEditing(true);
+    try {
+      if (!(await saveSettingsUntilClean())) {
+        message.error(label("设置未保存，请重试后再编辑桌面位置。", "Settings could not be saved. Retry before editing desktop positions."));
+        setEditing(false);
+        return;
+      }
+      await (invoke as any)("aevora_desktop_edit_start");
+      await getCurrentWebviewWindow().close();
+    } catch (error) {
+      message.error(String(error));
+      setEditing(false);
+    }
+  }
 
   return (
     <div className={cs.componentCard} data-enabled={enabled} data-kind={widget.id}>
@@ -173,6 +193,12 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
             {label("配置", "Configure")}
             <LuExternalLink size={12} />
           </NavLink>
+        )}
+        {enabled && (
+          <button type="button" className={cs.linkButton} disabled={editing} onClick={() => void editPosition()}>
+            <LuLayoutDashboard size={12} />
+            {editing ? label("正在打开…", "Opening…") : label("编辑位置", "Edit position")}
+          </button>
         )}
         {widget.id === WORKSPACE_WIDGET_ID && (
           <button

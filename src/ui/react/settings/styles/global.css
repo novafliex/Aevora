@@ -74,9 +74,11 @@ body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  /* Center the 26px mark over the 18px nav icon column; the wordmark then
+     starts at the same x (52px) as every nav label. */
+  gap: 8px;
   height: 56px;
-  padding: 0 10px;
+  padding: 0 8px;
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
@@ -84,6 +86,11 @@ body {
 
   > img {
     flex: none;
+    width: 26px;
+    height: 26px;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
     pointer-events: none;
   }
 
