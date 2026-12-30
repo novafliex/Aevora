@@ -303,8 +303,8 @@ fn logical_rect_to_physical(rect: &crate::widgets::aevora_engine::LayoutRect, hw
         let height = unsafe { GetSystemMetrics(SM_CYSCREEN) } as f32;
         let unit = (width / 2560.0).min(height / 1440.0);
         return ((width * 150.0 / 2560.0).round() as i32,
-            (height * 190.0 / 1440.0).round() as i32,
-            (600.0 * unit).round() as i32, (190.0 * unit).round() as i32);
+            (height * 196.0 / 1440.0).round() as i32,
+            (620.0 * unit).round() as i32, (150.0 * unit).round() as i32);
     }
     if (rect.x, rect.y, rect.w, rect.h) == (28, 28, 420, 140) {
         let mut area = RECT::default();
@@ -622,14 +622,14 @@ fn draw_clock_scene(
             // Reference: time cap ~57 CSS, 20 CSS gap, date row ~26 CSS high with a
             // 2px red bar spanning the date row; the whole block ends at ~266 CSS.
             let date_top = if signature {
-                time_size * 1.06 + 18.0 * scale
+                time_size * 0.88 + 6.0 * scale
             } else {
                 time_size * 1.02 + gap
             };
             let bar_w = (2.0 * scale * fit).max(1.0);
             let bar_top = if signature { date_top + date_size * 0.02 } else { date_top + date_size * 0.08 };
             let bar_bottom = if signature { (date_top + date_size * 1.42).min(height) } else { (date_top + date_size * 1.35).min(height) };
-            let leading_margin = (if signature { 24.0 } else { 18.0 }) * scale * fit;
+            let leading_margin = (if signature && settings.show_accent { 12.0 } else if signature { 0.0 } else { 18.0 }) * scale * fit;
             let date_rect = D2D_RECT_F {
                 left: if settings.alignment == 2 { 0.0 } else if settings.alignment == 1 { 0.0 } else { leading_margin },
                 top: date_top,
@@ -716,7 +716,7 @@ fn paint_clock(hwnd: HWND) {
             let signature = clock.spec.rect == clock::SIGNATURE_RECT;
             // Signature geometry is resolution-relative; the host scale is in
             // physical pixels already (SetDpi pins 1 DIP = 1 px above).
-            let scale = if signature { height / 190.0 } else { scale };
+            let scale = if signature { height / 150.0 } else { scale };
             draw_clock_scene(graphics, target, width, height, scale, &clock.spec.settings, signature);
             match target.EndDraw(None, None) {
                 Ok(()) => clock.rendered = true,

@@ -144,7 +144,7 @@ export function DockPreview({ side, vertical, size, gap, padding = 0, enabled, c
         </div>
       )}
       {enabled && showMedia && (
-        <div className={cs.dockPreviewMedia} style={{ width: mediaWidth * scale }}>
+        <div className={cs.dockPreviewMedia} style={media ? { width: mediaWidth * scale } : { maxWidth: mediaWidth * scale }}>
           {media ? <>
             <strong>{media.title}</strong>
             <small>{media.author}</small>
