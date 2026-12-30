@@ -27,8 +27,8 @@
   );
   const hdrEnabled = $derived(hdrMonitors.length > 0 && hdrMonitors.every((monitor) => monitor.hdr));
 
-  $effect(() => {
-    if (!appState.visible) view = "main";
+  Widget.getCurrent().onTrigger(({ customArgs }) => {
+    view = customArgs?.view === "battery" ? "battery" : "main";
   });
 
   $effect(() => {

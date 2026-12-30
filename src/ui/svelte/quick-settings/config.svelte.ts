@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@seelen-ui/lib";
 
 import { LatestSaveQueue } from "libs/ui/svelte/utils/latestSaveQueue.ts";
@@ -61,6 +62,13 @@ export async function loadQuickSettingsConfig(): Promise<void> {
     loading = false;
   }
 }
+
+// The toolbar can keep this window warm across edits in Settings.
+void listen("aevora://quick-controls-changed", () => {
+  if (saving || saveError) return;
+  loaded = false;
+  void loadQuickSettingsConfig();
+}).catch(console.error);
 
 class QuickSettingsConfigState {
   get items(): QuickItemConfig[] {

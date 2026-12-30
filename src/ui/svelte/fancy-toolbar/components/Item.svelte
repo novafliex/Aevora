@@ -37,6 +37,7 @@
 
   const POPUP_BY_PLUGIN: Record<string, string> = {
     "@seelen/tb-quick-settings": "@seelen/quick-settings",
+    "@default/power": "@seelen/quick-settings",
     "@aevora/battery-status": "@seelen/quick-settings",
     "@aevora/display-status": "@seelen/quick-settings",
     "@seelen/tb-network-popup": "@seelen/network-popup",

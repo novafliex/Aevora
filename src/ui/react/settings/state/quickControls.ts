@@ -1,3 +1,4 @@
+import { emit } from "@tauri-apps/api/event";
 import { invoke } from "@seelen-ui/lib";
 import { message } from "antd";
 import { signal } from "@preact/signals";
@@ -37,6 +38,7 @@ export async function loadQuickControls(): Promise<void> {
 async function persist(next: QuickSettingsConfig): Promise<boolean> {
   try {
     await call("aevora_quick_settings_set", { content: JSON.stringify(next, null, 2) + "\n" });
+    void emit("aevora://quick-controls-changed").catch(console.error);
     quickControlsError.value = null;
     return true;
   } catch (error) {

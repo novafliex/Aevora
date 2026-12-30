@@ -81,7 +81,7 @@ impl ToolbarItemsManager {
                 let battery = crate::windows_api::WindowsApi::get_system_power_status()
                     .is_ok_and(|v| v.BatteryFlag != 255 && v.BatteryFlag & 128 == 0 && v.BatteryLifePercent <= 100);
                 items.right.retain(|item| matches!(item, ToolbarItem2::Plugin(id)
-                    if matches!(id.as_str(), "@seelen/tb-network-popup" | "@seelen/tb-media-popup" | "@seelen/tb-quick-settings")
+                    if matches!(id.as_str(), "@seelen/tb-system-tray" | "@seelen/tb-network-popup" | "@seelen/tb-media-popup" | "@seelen/tb-quick-settings")
                     || (battery && id.as_str() == "@default/power")));
             }
             items.sanitize();
@@ -99,6 +99,7 @@ fn initial_items() -> ToolbarState {
         left: vec![],
         center: vec![ToolbarItem2::Plugin("@seelen/tb-calendar-popup".into())],
         right: vec![
+            ToolbarItem2::Plugin("@seelen/tb-system-tray".into()),
             ToolbarItem2::Plugin("@seelen/tb-keyboard-selector".into()),
             ToolbarItem2::Plugin("@seelen/tb-network-popup".into()),
             ToolbarItem2::Plugin("@seelen/tb-media-popup".into()),

@@ -67,6 +67,7 @@ function triggerWidget(widgetId: WidgetId, itemId: string): void {
   invoke(SeelenCommand.TriggerWidget, {
     payload: {
       id: widgetId,
+      ...(itemId === "@default/power" ? { customArgs: { view: "battery" } } : {}),
       desiredPosition: { x, y },
       alignX: Alignment.Center,
       alignY: isTopPosition ? Alignment.Start : Alignment.End,
