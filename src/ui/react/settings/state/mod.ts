@@ -211,16 +211,29 @@ async function persist() {
         console.error("Settings readback failed", refreshError);
       }
       const displayed = displaySnapshot(confirmed);
-      const newer = applyLocalEdits(s, settings.peek(), displayed);
+      const newer = { ...applyLocalEdits(s, settings.peek(), displayed) };
+      // Keep failed workspace edits available for explicit retry. Never replay
+      // an entry list over an independently changed server version.
+      const workspace = "@local/aevora-workspace" as keyof SettingsSnapshot["byWidget"];
+      const prior = displayBaseline.byWidget[workspace];
+      const edited = settings.peek().byWidget[workspace];
+      const retryWorkspace = edited && JSON.stringify(edited) !== JSON.stringify(prior)
+        && JSON.stringify(displayed.byWidget[workspace]) === JSON.stringify(prior);
+      if (retryWorkspace) {
+        newer.byWidget = { ...newer.byWidget, [workspace]: edited };
+      }
       serverBaseline = JSON.stringify(confirmed);
       batch(() => {
         initialSettings.value = JSON.stringify(displayed);
         settings.value = newer;
       });
+      if (retryWorkspace) clearTimeout(autoSaveTimer);
       const zh = language.peek()?.startsWith("zh");
       Modal.error({
         title: zh ? "未能确认设置已保存" : "Could not confirm settings were saved",
-        content: refreshed ? String(error) : String(error) + (zh
+        content: retryWorkspace ? String(error) + (zh
+          ? "。工作区修改已保留，可从导航栏重试。"
+          : ". Workspace edits retained. Retry from navigation.") : refreshed ? String(error) : String(error) + (zh
           ? "。读取失败，已使用上次确认的配置。"
           : ". Readback failed. Using the last confirmed settings."),
         centered: true,
@@ -257,6 +270,7 @@ export function saveSettings() {
 
 /** Explicit close/restart must not discard edits made during an older save. */
 export async function saveSettingsUntilClean(): Promise<boolean> {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("aevora:flush-settings"));
   do {
     if (!(await saveSettings())) return false;
     await flushGlass();

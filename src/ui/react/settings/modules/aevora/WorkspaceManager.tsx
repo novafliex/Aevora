@@ -1,15 +1,17 @@
-import { invoke, SeelenCommand } from "@seelen-ui/lib";
+import { IconPackManager, invoke, SeelenCommand } from "@seelen-ui/lib";
 import type { StartMenuItem } from "@seelen-ui/lib/types";
 import { useComputed } from "@preact/signals";
 import type { WidgetId } from "@seelen-ui/lib/types";
 import { dialog } from "@seelen-ui/lib/tauri";
-import { Button, Input, Popconfirm, Select, Switch, message } from "antd";
-import { useState } from "react";
+import { Button, Popconfirm, Select, Switch, message } from "antd";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   LuArrowDown,
   LuArrowUp,
   LuCopy,
+  LuFile,
+  LuGripVertical,
   LuFolderOpen,
   LuGlobe,
   LuPlus,
@@ -91,13 +93,13 @@ export function normalizeWorkspaceConfig(raw: unknown): WorkspaceInstanceConfig 
   const rawEntries = Array.isArray(value.entries) ? value.entries : [];
   const seen = new Set<string>();
   const entries: WorkspaceEntry[] = [];
-  for (const item of rawEntries.slice(0, 64)) {
+  for (const [index, item] of rawEntries.slice(0, 64).entries()) {
     if (!record(item)) continue;
     const type = item.type;
     if (type !== "app" && type !== "folder" && type !== "file" && type !== "url") continue;
     const target = typeof item.target === "string" ? item.target.trim() : "";
-    let id = typeof item.id === "string" && item.id ? item.id : crypto.randomUUID();
-    if (seen.has(id)) id = crypto.randomUUID();
+    let id = typeof item.id === "string" && item.id ? item.id : "legacy-" + index;
+    while (seen.has(id)) id += "-";
     seen.add(id);
     entries.push({
       id,
@@ -149,40 +151,113 @@ function defaultEntry(type: WorkspaceEntryType, target = ""): WorkspaceEntry {
   };
 }
 
+// Settings readbacks must not replace the active composition or caret.
+function DraftInput({ value, commit, ...props }: {
+  value: string;
+  commit: (text: string) => void;
+  placeholder: string;
+  maxLength?: number;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const pending = useRef<string | undefined>(undefined);
+  const composing = useRef(false);
+  const latest = useRef(commit);
+  latest.current = commit;
+
+  function flush() {
+    const text = pending.current;
+    pending.current = undefined;
+    if (text !== undefined) latest.current(text);
+  }
+
+  function finish() {
+    if (pending.current === undefined) return;
+    flush();
+    setDraft(undefined);
+  }
+
+  useLayoutEffect(() => {
+    window.addEventListener("aevora:flush-settings", finish);
+    return () => {
+      window.removeEventListener("aevora:flush-settings", finish);
+      flush();
+    };
+  }, []);
+
+  return (
+    <input {...props} className={cs.workspaceText} value={draft ?? value}
+      aria-label={props.placeholder}
+      onInput={event => {
+        pending.current = event.currentTarget.value;
+        setDraft(pending.current);
+      }}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={() => { composing.current = false; }}
+      onKeyDown={event => {
+        if (composing.current || event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Escape" || event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.key === "Escape") pending.current = undefined;
+          event.currentTarget.blur();
+        }
+      }}
+      onBlur={() => {
+        composing.current = false;
+        flush();
+        setDraft(undefined);
+      }}
+    />
+  );
+}
+
+function readInstance(id: string) {
+  const raw = settings.peek().byWidget[WORKSPACE_WIDGET_ID]?.$instances?.[id];
+  return raw == null ? undefined : normalizeWorkspaceConfig(raw);
+}
+
+function EntryIcon({ entry, icons }: { entry: WorkspaceEntry; icons?: IconPackManager }) {
+  const icon = useMemo(() => icons?.getIcon({ path: entry.iconPath || entry.target, umid: entry.umid }),
+    [icons, entry.iconPath, entry.target, entry.umid]);
+  const src = icon?.base || icon?.light || icon?.dark;
+  const [failed, setFailed] = useState<string>();
+  if (src && failed !== src) return <img alt="" src={src} width={18} height={18} onError={() => setFailed(src)} />;
+  if (entry.type === "url") return <LuGlobe size={15} />;
+  if (entry.type === "folder") return <LuFolderOpen size={15} />;
+  return entry.type === "file" ? <LuFile size={15} /> : <span>{entry.name.slice(0, 1)}</span>;
+}
+
 function WorkspaceInstanceEditor({
   instanceId,
   config,
   zh,
   onDelete,
   onDuplicate,
+  icons,
+  apps,
+  options,
+  searching,
+  listApps,
 }: {
   instanceId: string;
   config: WorkspaceInstanceConfig;
   zh: boolean;
   onDelete: () => void;
   onDuplicate: () => void;
+  icons?: IconPackManager;
+  apps: StartMenuItem[];
+  options: { value: number; label: string }[];
+  searching: boolean;
+  listApps: () => Promise<void>;
 }) {
   const label = (cn: string, en: string) => (zh ? cn : en);
-  const update = (patch: Partial<WorkspaceInstanceConfig>) =>
+  function update(patch: Partial<WorkspaceInstanceConfig>) {
+    if (!settings.peek().byWidget[WORKSPACE_WIDGET_ID]?.$instances?.[instanceId]) return;
     patchWidgetInstanceConfig(WORKSPACE_WIDGET_ID, instanceId, patch);
-
-  const [apps, setApps] = useState<StartMenuItem[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
-
-  async function listApps() {
-    if (apps.length || searching) return;
-    setSearching(true);
-    try {
-      const list = await invoke(SeelenCommand.GetStartMenuItems);
-      setApps(list.filter(item => item.path && !/uninstall|卸载|remove software/i.test(item.display_name))
-        .sort((a,b) => a.display_name.localeCompare(b.display_name)));
-    } catch (error) {
-      message.error(String(error));
-    } finally {
-      setSearching(false);
-    }
   }
+
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
 
   async function chooseIcon(index: number) {
     try {
@@ -198,29 +273,44 @@ function WorkspaceInstanceEditor({
   }
 
   function updateEntry(index: number, patch: Partial<WorkspaceEntry>) {
-    const entries = config.entries.map((entry, i) => (i === index ? { ...entry, ...patch } : entry));
+    const id = config.entries[index]?.id;
+    const entries = readInstance(instanceId)?.entries;
+    if (!entries) return;
+    const position = entries.findIndex(entry => entry.id === id);
+    const current = entries[position];
+    if (!current) return;
+    entries[position] = { ...current, ...patch };
     update({ entries });
   }
 
   function removeEntry(index: number) {
-    update({ entries: config.entries.filter((_, i) => i !== index) });
+    const entries = readInstance(instanceId)?.entries;
+    if (entries) update({ entries: entries.filter(entry => entry.id !== config.entries[index]?.id) });
   }
 
   function moveEntry(index: number, delta: number) {
-    const next = Math.max(0, Math.min(config.entries.length - 1, index + delta));
-    if (next === index) return;
-    const entries = [...config.entries];
-    const [item] = entries.splice(index, 1);
+    const entries = readInstance(instanceId)?.entries;
+    if (!entries) return;
+    const from = entries.findIndex(entry => entry.id === config.entries[index]?.id);
+    if (from === -1) return;
+    const next = Math.max(0, Math.min(entries.length - 1, from + delta));
+    if (next === from) return;
+    const [item] = entries.splice(from, 1);
     if (!item) return;
     entries.splice(next, 0, item);
     update({ entries });
+  }
+
+  function append(entry: WorkspaceEntry) {
+    const entries = readInstance(instanceId)?.entries;
+    if (entries && entries.length < 64) update({ entries: [...entries, entry] });
   }
 
   async function pickTarget(type: WorkspaceEntryType, index?: number) {
     if (type === "url") {
       if (index === undefined) {
         const entry = defaultEntry("url");
-        update({ entries: [...config.entries, entry] });
+        append(entry);
       }
       return;
     }
@@ -242,9 +332,9 @@ function WorkspaceInstanceEditor({
       if (!path) return;
       const target = String(path);
       if (index === undefined) {
-        update({ entries: [...config.entries, defaultEntry(type, target)] });
+        append(defaultEntry(type, target));
       } else {
-        const current = config.entries[index];
+        const current = readInstance(instanceId)?.entries.find(item => item.id === config.entries[index]?.id);
         if (!current) return;
         const autoName = !current.name.trim() || current.name === "新入口" || current.name === baseName(current.target);
         updateEntry(index, {
@@ -261,7 +351,6 @@ function WorkspaceInstanceEditor({
     <div className={cs.workspaceCard}>
       <div className={cs.workspaceCardHead}>
         <div>
-          <b>{config.title || label("未命名工作区", "Untitled workspace")}</b>
           <small>
             {label(
               `${config.entries.length} 个入口 · ${config.layout === "grid" ? "网格" : config.layout === "horizontal" ? "横向" : "纵向"}布局`,
@@ -281,164 +370,74 @@ function WorkspaceInstanceEditor({
         </div>
       </div>
 
-      <div className={cs.workspaceGrid}>
-        <label className={cs.field}>
-          <span>{label("分组图标", "Group symbol")}</span>
-          <Input size="small" maxLength={4} value={config.symbol} placeholder="✧  {}  ◆"
-            onChange={event => update({ symbol: event.currentTarget.value })} />
-        </label>
-        <label className={cs.field}>
-          <span>{label("每行数量", "Columns")}</span>
-          <Select size="small" value={config.columns || 0}
-            options={Array.from({length:13}, (_,value) => ({value,label:value || label("自动","Auto")}))}
-            onChange={columns => update({columns})} />
-        </label>
-        <label className={cs.field}>
-          <span>{label("工作区名称", "Workspace name")}</span>
-          <Input
-            size="small"
-            value={config.title}
-            maxLength={60}
-            placeholder={label("例如：开发、学习、办公", "e.g. Development, Study, Office")}
-            onChange={(event) => update({ title: event.currentTarget.value })}
-          />
-        </label>
-        <label className={cs.field}>
-          <span>{label("排列方式", "Arrangement")}</span>
-          <Select
-            size="small"
-            value={config.layout}
-            options={[
-              { value: "grid", label: label("网格", "Grid") },
-              { value: "horizontal", label: label("横向", "Horizontal") },
-              { value: "vertical", label: label("纵向", "Vertical") },
-            ]}
-            onChange={(layout: WorkspaceLayout) => update({ layout })}
-          />
-        </label>
-        <label className={cs.field}>
-          <span>{label("背景材质", "Background material")}</span>
-          <Select
-            size="small"
-            value={config.material}
-            options={[
-              { value: "glass", label: label("玻璃", "Glass") },
-              { value: "solid", label: label("纯色", "Solid") },
-              { value: "none", label: label("无背景", "None") },
-            ]}
-            onChange={(material: WorkspaceMaterial) => update({ material, background: material !== "none" } as Partial<WorkspaceInstanceConfig>)}
-          />
-        </label>
-        <label className={cs.field}>
-          <span>{label("显示标题", "Show title")}</span>
-          <Switch size="small" checked={config.showTitle} onChange={(showTitle) => update({ showTitle })} />
-        </label>
-        <label className={cs.field}>
-          <span>{label("在桌面显示", "Show on desktop")}</span>
-          <Switch size="small" checked={!config.hidden} onChange={(shown) => update({ hidden: !shown })} />
-        </label>
-        <div className={cs.field}>
-          <span>{label("图标大小", "Icon size")} <em>{config.iconSize}px</em></span>
-          <input
-            type="range"
-            className={cs.rangeInput}
-            aria-label={label("图标大小", "Icon size")}
-            min={28}
-            max={96}
-            step={1}
-            value={config.iconSize}
-            onChange={(event) => update({ iconSize: Number(event.currentTarget.value) })}
-          />
-        </div>
-        <div className={cs.field}>
-          <span>{label("图标间距", "Icon spacing")} <em>{config.gap}px</em></span>
-          <input
-            type="range"
-            className={cs.rangeInput}
-            aria-label={label("图标间距", "Icon spacing")}
-            min={2}
-            max={32}
-            step={1}
-            value={config.gap}
-            onChange={(event) => update({ gap: Number(event.currentTarget.value) })}
-          />
-        </div>
-        <div className={cs.field}>
-          <span>{label("背景不透明度", "Background opacity")} <em>{config.opacity}%</em></span>
-          <input
-            type="range"
-            className={cs.rangeInput}
-            aria-label={label("背景不透明度", "Background opacity")}
-            min={30}
-            max={100}
-            step={2}
-            disabled={config.material === "none"}
-            value={config.opacity}
-            onChange={(event) => update({ opacity: Number(event.currentTarget.value) })}
-          />
-        </div>
-        <div className={cs.field}>
-          <span>{label("圆角", "Corner radius")} <em>{config.radius}px</em></span>
-          <input
-            type="range"
-            className={cs.rangeInput}
-            aria-label={label("圆角", "Corner radius")}
-            min={0}
-            max={32}
-            step={1}
-            value={config.radius}
-            onChange={(event) => update({ radius: Number(event.currentTarget.value) })}
-          />
-        </div>
-      </div>
-
+      <label className={cs.field}>
+        <span>{label("工作区名称", "Workspace name")}</span>
+        <DraftInput
+          value={config.title}
+          maxLength={60}
+          placeholder={label("例如：开发、学习、办公", "e.g. Development, Study, Office")}
+          commit={text => {
+            const title = text.trim();
+            if (title && title !== config.title) update({ title });
+          }}
+        />
+      </label>
       <Select showSearch optionFilterProp="label" loading={searching} value={null}
         style={{width:"100%"}} disabled={config.entries.length >= 64}
         placeholder={label("搜索本机应用并添加…","Search installed applications…")}
         onOpenChange={open => { if (open) void listApps(); }}
-        options={apps.map((item,index) => ({value:index,label:item.display_name}))}
+        options={options}
         onChange={(index:number) => {
           const app = apps[index];
-          if (app) update({entries:[...config.entries, {
+          if (app) append({
             ...defaultEntry("app",app.path),name:app.display_name,umid:app.umid || undefined,
             iconPath:app.target || undefined,
-          }]});
+          });
         }} />
       <div className={cs.workspaceEntriesHeader}>
-        <b>{label("入口", "Entries")}</b>
-        <div className={cs.workspaceAddButtons}>
+        <b>{label("入口", "Entries")} · {config.entries.length}</b>
+        <fieldset className={cs.workspaceAddButtons} disabled={config.entries.length >= 64}>
           <Button size="small" icon={<LuPlus size={13} />} onClick={() => void pickTarget("app")}>{label("应用", "App")}</Button>
           <Button size="small" icon={<LuFolderOpen size={13} />} onClick={() => void pickTarget("folder")}>{label("文件夹", "Folder")}</Button>
-          <Button size="small" icon={<LuPlus size={13} />} onClick={() => void pickTarget("file")}>{label("文件", "File")}</Button>
+          <Button size="small" icon={<LuFile size={13} />} onClick={() => void pickTarget("file")}>{label("文件", "File")}</Button>
           <Button size="small" icon={<LuGlobe size={13} />} onClick={() => void pickTarget("url")}>{label("网页", "Web")}</Button>
-        </div>
+        </fieldset>
       </div>
 
       {config.entries.length === 0 ? (
         <div className={cs.workspaceEmpty}>
           {label(
-            "还没有入口。点击上方按钮添加本机应用、文件夹、文件或网页；入口失效时只会影响自身，不会导致工作区崩溃。",
-            "No entries yet. Add local apps, folders, files or web links above. A missing target only affects that entry and never crashes the workspace.",
+            "还没有入口，可搜索应用或使用上方按钮添加。",
+            "No entries yet. Search for an app or add a target above.",
           )}
         </div>
       ) : (
         <div className={cs.workspaceEntries}>
           {config.entries.map((entry, index) => (
-            <div className={cs.workspaceEntryRow} key={entry.id} draggable
-              onDragStart={event => event.dataTransfer?.setData("application/x-workspace-id", instanceId + ":" + index)}
-              onDragOver={event => {event.preventDefault(); setDropIndex(index);}}
-              onDragEnd={() => setDropIndex(null)}
+            <div className={cs.workspaceEntryRow} key={entry.id}
+              onDragOver={event => {
+                if (!event.dataTransfer?.types.includes("application/x-workspace-id")) return;
+                event.preventDefault();
+                setDropIndex(index);
+              }}
               style={{outline: dropIndex === index ? "1px solid currentColor" : undefined}}
               onDrop={event => {
+                if (!event.dataTransfer?.types.includes("application/x-workspace-id")) return;
                 event.preventDefault();
                 const [source, raw] = (event.dataTransfer?.getData("application/x-workspace-id") ?? "").split(":");
-                if (source === instanceId && raw) moveEntry(Number(raw),index - Number(raw));
+                if (source === instanceId && raw && /^\d+$/.test(raw) && Number(raw) < config.entries.length) moveEntry(Number(raw),index - Number(raw));
                 setDropIndex(null);
               }}>
-              <Button size="small" title={label("更换图标","Change icon")} onClick={() => void chooseIcon(index)}>✧</Button>
+              <span draggable onDragEnd={() => setDropIndex(null)} className={cs.workspaceGrip} title={label("拖动排序", "Drag to reorder")}
+                onDragStart={event => event.dataTransfer?.setData("application/x-workspace-id", instanceId + ":" + index)}>
+                <LuGripVertical size={14} />
+              </span>
+              <Button size="small" title={label("更换图标","Change icon")} onClick={() => void chooseIcon(index)}>
+                <EntryIcon entry={entry} icons={icons} />
+              </Button>
               <Select
                 size="small"
-                style={{ width: 88 }}
+                style={{ width: "100%" }}
                 value={entry.type}
                 options={(Object.keys(TYPE_LABELS) as WorkspaceEntryType[]).map((type) => ({
                   value: type,
@@ -446,27 +445,32 @@ function WorkspaceInstanceEditor({
                 }))}
                 onChange={(type: WorkspaceEntryType) =>
                   updateEntry(index, {
-                    type,
+                    type, umid: undefined, iconPath: undefined,
                     target: type === "url" && !/^[a-z]+:/i.test(entry.target) ? "" : entry.target,
                   })}
               />
-              <Input
-                size="small"
+              <DraftInput
                 value={entry.name}
                 placeholder={label("显示名称", "Display name")}
                 maxLength={120}
-                onChange={(event) => updateEntry(index, { name: event.currentTarget.value })}
+                commit={text => {
+                  const name = text.trim();
+                  if (name && name !== entry.name) updateEntry(index, { name });
+                }}
               />
-              <Input
-                size="small"
+              <DraftInput
                 value={entry.target}
                 placeholder={entry.type === "url" ? "https://example.com" : label("应用、文件或文件夹路径", "Application, file or folder path")}
-                onChange={(event) => updateEntry(index, { target: event.currentTarget.value, umid: undefined, iconPath: undefined })}
+                commit={text => {
+                  const target = text.trim();
+                  if (target !== entry.target) updateEntry(index, { target, umid: undefined, iconPath: undefined });
+                }}
               />
               {entry.type !== "url" && (
                 <Button
                   size="small"
                   icon={<LuFolderOpen size={13} />}
+                  className={cs.browseEntry}
                   title={label("选择目标", "Browse target")}
                   onClick={() => {
                     const type = entry.type;
@@ -499,6 +503,109 @@ function WorkspaceInstanceEditor({
           ))}
         </div>
       )}
+      <details className={cs.workspaceAppearance} onToggle={event => setAppearanceOpen(event.currentTarget.open)}>
+        <summary>{label("布局与外观", "Layout and appearance")}</summary>
+        {appearanceOpen && <div className={cs.workspaceGrid}>
+          <label className={cs.field}>
+            <span>{label("分组图标", "Group symbol")}</span>
+            <DraftInput maxLength={4} value={config.symbol ?? ""} placeholder="✧  {}  ◆"
+              commit={text => update({ symbol: text })} />
+          </label>
+          <label className={cs.field}>
+            <span>{label("每行数量", "Columns")}</span>
+            <Select size="small" value={config.columns || 0}
+              options={Array.from({length:13}, (_,value) => ({value,label:value || label("自动","Auto")}))}
+              onChange={columns => update({columns})} />
+          </label>
+          <label className={cs.field}>
+            <span>{label("排列方式", "Arrangement")}</span>
+            <Select
+              size="small"
+              value={config.layout}
+              options={[
+                { value: "grid", label: label("网格", "Grid") },
+                { value: "horizontal", label: label("横向", "Horizontal") },
+                { value: "vertical", label: label("纵向", "Vertical") },
+              ]}
+              onChange={(layout: WorkspaceLayout) => update({ layout })}
+            />
+          </label>
+          <label className={cs.field}>
+            <span>{label("背景材质", "Background material")}</span>
+            <Select
+              size="small"
+              value={config.material}
+              options={[
+                { value: "glass", label: label("玻璃", "Glass") },
+                { value: "solid", label: label("纯色", "Solid") },
+                { value: "none", label: label("无背景", "None") },
+              ]}
+              onChange={(material: WorkspaceMaterial) => update({ material, background: material !== "none" } as Partial<WorkspaceInstanceConfig>)}
+            />
+          </label>
+          <label className={cs.field}>
+            <span>{label("显示标题", "Show title")}</span>
+            <Switch size="small" checked={config.showTitle} onChange={(showTitle) => update({ showTitle })} />
+          </label>
+          <label className={cs.field}>
+            <span>{label("在桌面显示", "Show on desktop")}</span>
+            <Switch size="small" checked={!config.hidden} onChange={(shown) => update({ hidden: !shown })} />
+          </label>
+          <div className={cs.field}>
+            <span>{label("图标大小", "Icon size")} <em>{config.iconSize}px</em></span>
+            <input
+              type="range"
+              className={cs.rangeInput}
+              aria-label={label("图标大小", "Icon size")}
+              min={28}
+              max={96}
+              step={1}
+              value={config.iconSize}
+              onChange={(event) => update({ iconSize: Number(event.currentTarget.value) })}
+            />
+          </div>
+          <div className={cs.field}>
+            <span>{label("图标间距", "Icon spacing")} <em>{config.gap}px</em></span>
+            <input
+              type="range"
+              className={cs.rangeInput}
+              aria-label={label("图标间距", "Icon spacing")}
+              min={2}
+              max={32}
+              step={1}
+              value={config.gap}
+              onChange={(event) => update({ gap: Number(event.currentTarget.value) })}
+            />
+          </div>
+          <div className={cs.field}>
+            <span>{label("背景不透明度", "Background opacity")} <em>{config.opacity}%</em></span>
+            <input
+              type="range"
+              className={cs.rangeInput}
+              aria-label={label("背景不透明度", "Background opacity")}
+              min={30}
+              max={100}
+              step={2}
+              disabled={config.material === "none"}
+              value={config.opacity}
+              onChange={(event) => update({ opacity: Number(event.currentTarget.value) })}
+            />
+          </div>
+          <div className={cs.field}>
+            <span>{label("圆角", "Corner radius")} <em>{config.radius}px</em></span>
+            <input
+              type="range"
+              className={cs.rangeInput}
+              aria-label={label("圆角", "Corner radius")}
+              min={0}
+              max={32}
+              step={1}
+              value={config.radius}
+              onChange={(event) => update({ radius: Number(event.currentTarget.value) })}
+            />
+          </div>
+        </div>}
+      </details>
     </div>
   );
 }
@@ -511,7 +618,37 @@ export function WorkspaceManager() {
   const root = widget.value as { enabled?: boolean; $instances?: Record<string, unknown> } | undefined;
   const enabled = root?.enabled === true;
   const instances = Object.entries(root?.$instances || {});
+  const [apps, setApps] = useState<StartMenuItem[]>([]);
+  const [searching, setSearching] = useState(false);
+  const options = useMemo(() => apps.map((app, index) => ({
+    value: index, label: app.display_name,
+  })), [apps]);
+
+  async function listApps() {
+    if (apps.length || searching) return;
+    setSearching(true);
+    try {
+      const list = await invoke(SeelenCommand.GetStartMenuItems);
+      setApps(list.filter(item => item.path && !/uninstall|卸载|remove software/i.test(item.display_name))
+        .sort((a,b) => a.display_name.localeCompare(b.display_name)));
+    } catch (error) {
+      message.error(String(error));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  const [icons, setIcons] = useState<IconPackManager>();
+  useEffect(() => {
+    let active = true;
+    void IconPackManager.create().then(manager => {
+      if (active) setIcons(manager);
+    }).catch(console.error);
+    return () => { active = false; };
+  }, []);
+  // Keep a single editor mounted on first open. Respect explicit expansion of other groups.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const isClosed = (id: string) => collapsed[id] ?? (id !== instances[0]?.[0]);
 
   function addInstance(copyFrom?: WorkspaceInstanceConfig) {
     const id = crypto.randomUUID();
@@ -532,10 +669,10 @@ export function WorkspaceManager() {
     <SettingsGroup>
       <SettingsSubGroup label={label("工作区组件", "Workspace component")}>
         <SettingsOption
-          label={label("启用通用工作区组件", "Enable generic workspace component")}
+          label={label("显示工作区", "Show workspaces")}
           description={label(
-            "可创建多个独立工作区实例，名称、图标、入口与外观都在这里配置，不需要写死 AI 或开发场景。",
-            "Create multiple independent workspace instances. Names, entries and appearance are configured here without hardcoding AI or development scenarios.",
+            "在桌面显示工作区，集中打开常用应用、文件和网页。",
+            "Open apps, files and links from desktop workspaces.",
           )}
           action={
             <Switch
@@ -546,10 +683,10 @@ export function WorkspaceManager() {
           }
         />
         <SettingsOption
-          label={label("工作区实例", "Workspace instances")}
+          label={label("我的工作区", "Workspaces")}
           description={label(
-            "每个实例是一块独立的桌面组件，可分别拖动、缩放、编辑或删除。",
-            "Each instance is an independent desktop component that can be moved, resized, edited or removed on its own.",
+            "每组可独立命名、排序和调整外观。",
+            "Edit each group’s name, order and appearance independently.",
           )}
           action={
             <Button size="small" icon={<LuPlus size={13} />} onClick={() => addInstance()}>
@@ -567,14 +704,14 @@ export function WorkspaceManager() {
         )}
         {instances.map(([id, raw]) => {
           const config = normalizeWorkspaceConfig(raw);
-          const isCollapsed = collapsed[id] === true;
+          const isCollapsed = isClosed(id);
           return (
             <div key={id} className={cs.workspaceInstance}>
               <button
                 type="button"
                 className={cs.workspaceInstanceToggle}
                 aria-expanded={!isCollapsed}
-                onClick={() => setCollapsed((current) => ({ ...current, [id]: !current[id] }))}
+                onClick={() => setCollapsed((current) => ({ ...current, [id]: !isCollapsed }))}
               >
                 <b>{config.title || label("未命名工作区", "Untitled workspace")}</b>
                 <small>{isCollapsed ? label("展开编辑", "Expand") : label("收起", "Collapse")}</small>
@@ -582,10 +719,15 @@ export function WorkspaceManager() {
               {!isCollapsed && (
                 <WorkspaceInstanceEditor
                   instanceId={id}
+                  icons={icons}
+                  apps={apps}
+                  options={options}
+                  searching={searching}
+                  listApps={listApps}
                   config={config}
                   zh={zh}
                   onDelete={() => removeWidgetInstance(WORKSPACE_WIDGET_ID, id)}
-                  onDuplicate={() => addInstance(config)}
+                  onDuplicate={() => addInstance(readInstance(id) ?? config)}
                 />
               )}
             </div>

@@ -100,3 +100,20 @@ test("restart indicator follows both renderer settings through revert and rollba
   assert.equal(ui.needRestart.value,false);
 });
 
+
+test("workspace failure keeps edits for explicit retry without an automatic write loop", async () => {
+  const host = fixture();
+  const ui = await host.open();
+  const id = "@local/aevora-workspace";
+  const workspace = { enabled: true, $instances: { a: { title: "常用应用" }, b: { title: "AI 工作区" } } };
+  ui.settings.value = { ...ui.settings.value, byWidget: { [id]: workspace } };
+  host.beforeWrite = () => { throw Error("disk full"); };
+  assert.equal(await ui.saveSettingsUntilClean(), false);
+  assert.equal(ui.hasChanges.value, true);
+  assert.deepEqual(ui.settings.value.byWidget[id], workspace);
+  await new Promise(resolve => setTimeout(resolve, 550));
+  assert.equal(host.writes.length, 1);
+  host.beforeWrite = async () => {};
+  assert.equal(await ui.saveSettingsUntilClean(), true);
+  assert.deepEqual((await host.open()).settings.value.byWidget[id], workspace);
+});

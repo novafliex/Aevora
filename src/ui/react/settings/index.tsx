@@ -6,6 +6,7 @@ import { Widget } from "@seelen-ui/lib";
 import { LogicalSize } from "@seelen-ui/lib/tauri";
 
 import { App } from "./app.tsx";
+import { hasChanges, saveSettingsUntilClean, writingSettings } from "./state/mod.ts";
 import { onboardingOpen } from "./state/appearance.ts";
 
 import i18n from "./i18n/index.ts";
@@ -32,6 +33,21 @@ await Promise.all([
 await window.center();
 
 await Widget.self.init({ useThemes: false });
+// Alt+F4 bypasses the header. Flush focused editors before deciding whether
+// this close needs to wait for the serial writer.
+let closing = false;
+await window.onCloseRequested(async event => {
+  globalThis.dispatchEvent(new Event("aevora:flush-settings"));
+  if (!hasChanges.peek() && !writingSettings.peek() && !closing) return;
+  event.preventDefault();
+  if (closing) return;
+  closing = true;
+  try {
+    if (await saveSettingsUntilClean()) await window.destroy();
+  } finally {
+    closing = false;
+  }
+});
 await Widget.self.show();
 
 function openRoute(route: string) {
