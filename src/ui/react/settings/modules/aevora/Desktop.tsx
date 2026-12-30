@@ -151,7 +151,7 @@ export function Desktop() {
           <label>
             <span>
               <b><LuGamepad2 />{label("游戏模式", "Game mode")}</b>
-              <small>{label("全屏游戏时暂停非必要动画和轮询，退出后自动恢复。", "Pause non-essential animations and polling during fullscreen games.")}</small>
+              <small>{label("Windows 检测到游戏时，暂停支持游戏模式的组件。", "Pause non-essential animations and polling during fullscreen games.")}</small>
             </span>
             <Switch aria-label={label("游戏模式", "Game mode")} checked={getSuspendOnGameMode()} onChange={setSuspendOnGameMode} />
           </label>

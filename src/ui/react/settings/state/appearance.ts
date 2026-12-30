@@ -1,3 +1,4 @@
+import { solidAccent } from "../modules/aevora/contrast.ts";
 import { invoke } from "@seelen-ui/lib";
 import { message } from "antd";
 import { signal } from "@preact/signals";
@@ -179,6 +180,9 @@ export function applyLocalAppearance(settings: AppearanceSettings) {
   root.style.setProperty("--slu-std-ui-pressed-overlay", `color-mix(in srgb, ${accent} 30%, transparent)`);
   root.style.setProperty("--slu-std-ui-selected-overlay", `color-mix(in srgb, ${accent} 10%, transparent)`);
 
+  const solid = solidAccent(accent);
+  root.style.setProperty("--aevora-accent-solid", solid);
+  root.style.setProperty("--aevora-accent-solid-hover", `color-mix(in srgb, ${solid} 90%, black)`);
   root.style.setProperty("--aevora-accent", accent);
   root.style.setProperty("--aevora-accent-hover", `color-mix(in srgb, ${accent} 86%, white)`);
   root.style.setProperty("--aevora-accent-pressed", `color-mix(in srgb, ${accent} 82%, black)`);

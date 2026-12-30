@@ -308,3 +308,21 @@ button { appearance: none; font: inherit; color: inherit; }
   [data-tiles="true"] .workspace-entry { padding-block: 2px; gap: 2px; }
   [data-tiles="true"] .workspace-title { font: 600 15px/21px var(--font); }
 }
+
+/* Signature dimensions in logical pixels at 150% on a 2560 x 1440 desktop. */
+.workspace-card[data-tiles="true"]:is([data-signature="0"], [data-signature="1"]) {
+  border: 0;
+  padding: 0;
+  gap: 11.333px;
+}
+.workspace-card:is([data-signature="0"], [data-signature="1"])[data-layout="grid"] .workspace-entries {
+  padding: 0;
+  gap: var(--ws-gap);
+  width: 95.6%;
+}
+.workspace-card[data-signature="0"][data-layout="grid"] .workspace-entries { width: 78.85%; }
+[data-signature="0"][data-tiles="true"] .workspace-entry { min-height: 88px; }
+[data-signature="1"][data-tiles="true"] .workspace-entry { min-height: 82px; }
+:is([data-signature="0"], [data-signature="1"])[data-tiles="true"] .workspace-entry-label {
+  font: 600 14px/18px var(--font);
+}

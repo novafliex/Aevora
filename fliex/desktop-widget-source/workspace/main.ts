@@ -19,6 +19,7 @@ interface WorkspaceConfig {
   showTitle: boolean;
   hidden: boolean;
   slot?: number;
+  signature?: boolean;
   columns?: number;
   symbol?: string;
   layout: Layout;
@@ -106,6 +107,7 @@ function normalizeConfig(value: Record<string, unknown>): WorkspaceConfig {
     title: cleanText(value.title, 60) || "工作区",
     showTitle: value.showTitle !== false,
     hidden: value.hidden === true,
+    signature: value.signature === true,
     slot: typeof value.slot === "number" ? value.slot : undefined,
     columns: Math.max(0, Math.min(12, Math.round(Number(value.columns) || 0))),
     symbol: typeof value.symbol === "string" ? value.symbol.slice(0, 4) : "",
@@ -259,6 +261,7 @@ async function openEntry(entry: WorkspaceEntry) {
 function render(config: WorkspaceConfig) {
   currentConfig = config;
   root.dataset.layout = config.layout;
+  root.dataset.signature = config.signature ? String(config.slot) : "";
   root.dataset.material = config.material;
   root.dataset.background = String(config.material !== "none");
   root.style.setProperty("--ws-opacity", String(config.opacity / 100));
@@ -331,12 +334,28 @@ async function main() {
   const rows = Math.max(1, Math.floor((availHeight - 100 - (y - (screenOffset.availTop ?? 0))) / step));
   const left = Math.min(x + Math.floor(Math.max(0, row) / rows) * (span + 16), (screenOffset.availLeft ?? 0) + availWidth - span);
   const top = Math.min(y + (Math.max(0, row) % rows) * step, (screenOffset.availTop ?? 0) + availHeight - block - 85);
-  await widget.setPosition({
-    left: Math.round(left * dpr),
-    top: Math.round(top * dpr),
-    right: Math.round((left + span) * dpr),
-    bottom: Math.round((top + block) * dpr),
-  }).catch(() => undefined);
+  // Match the native clock against full monitor bounds, independent of taskbar and DPI.
+  const display = window.screen as Screen & { left?: number; top?: number };
+  const unit = Math.min(display.width / 2560, display.height / 1440);
+  const signature = currentConfig.signature && slot !== undefined && unit > 0;
+  if (signature) {
+    const x0 = (display.left ?? 0) + display.width * 153 / 2560 + Math.floor(slot / 3) * 630 * unit;
+    const y0 = (display.top ?? 0) + display.height * 424 / 1440 + (slot % 3) * 239 * unit;
+    root.style.zoom = String(1.5 * unit);
+    await widget.setPosition({
+      left: Math.round(x0 * dpr),
+      top: Math.round(y0 * dpr),
+      right: Math.round((x0 + 591 * unit) * dpr),
+      bottom: Math.round((y0 + 192 * unit) * dpr),
+    }).catch(() => undefined);
+  } else {
+    await widget.setPosition({
+      left: Math.round(left * dpr),
+      top: Math.round(top * dpr),
+      right: Math.round((left + span) * dpr),
+      bottom: Math.round((top + block) * dpr),
+    }).catch(() => undefined);
+  }
   const focusable = (enabled: boolean) => widget.window.setFocusable(enabled).catch(() => undefined);
   root.addEventListener("pointerenter", () => void focusable(true));
   root.addEventListener("pointerdown", () => void focusable(true));

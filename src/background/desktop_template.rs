@@ -180,7 +180,7 @@ fn groups() -> [Vec<Value>; 2] {
             app["iconPath"] = json!(item.target);
             if is_work {
                 work.push(app);
-            } else {
+            } else if common.len() < 3 {
                 common.push(app);
             }
         }
@@ -217,11 +217,12 @@ pub fn desktop_widgets() -> HashMap<WidgetId, GenericWidgetSettings> {
         let config = json!({
             "title": if slot == 0 { "常用应用" } else { "工作空间" },
             "slot": slot,
+            "signature": true,
             "showTitle": true,
             "layout": "grid",
             "material": "none",
-            "columns": 4,
-            "gap": 12,
+            "columns": if slot == 0 { 3 } else { 4 },
+            "gap": if slot == 0 { 16 } else { 12 },
             "iconSize": 36,
             "radius": 17,
             "opacity": 45,

@@ -1684,6 +1684,7 @@ body {
     padding: 0;
   }
 
+  .rail .buildNumber { display: none; }
   .rail nav { gap: 1px; padding-top: 0; }
 
   .brand > span,
@@ -1736,6 +1737,12 @@ body {
   details > summary:focus-visible { outline: 2px solid var(--aevora-focus); }
   [role="alert"] { overflow-wrap: anywhere; }
 }
+.rail .buildNumber {
+  font-size: var(--aevora-font-small);
+  color: var(--aevora-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rail footer { flex-wrap: wrap; gap: var(--spacing-s); }
 .rail .saveState {
   display: flex;
   flex-direction: row;
@@ -1917,8 +1924,19 @@ body {
   padding-block-end: var(--spacing-m);
   margin-block-end: var(--spacing-m);
   border-bottom: 1px solid var(--aevora-border);
-  a { line-height: 2; color: var(--aevora-text-secondary); }
-  a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--aevora-control-height);
+    border-bottom: 2px solid transparent;
+    color: var(--aevora-text-secondary);
+    &[aria-current="location"] {
+      color: var(--aevora-text);
+      font-weight: 600;
+      border-bottom-color: var(--aevora-accent-ink);
+    }
+    &:hover { color: var(--aevora-text); }
+  }
 }
 
 .surfaceLine { font-weight: 600; }
@@ -2003,12 +2021,26 @@ body {
   }
 
   .hero { gap: clamp(18px, 3cqw, 36px); }
+  .previewScope, .photo .missingWall[role="alert"] {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    max-width: calc(100% - 20px);
+    padding: 4px 8px;
+    font: 500 var(--aevora-font-small) / 1.4 var(--aevora-font);
+    background: rgb(0 0 0 / 68%);
+    color: white;
+    border-radius: var(--aevora-radius-control);
+    overflow-wrap: anywhere;
+    pointer-events: none;
+  }
+  .photo .missingWall[role="alert"] { inset: 0; max-width: 100%; display: grid; place-items: center; }
   .current {
     .wallTitle { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 16px 0 5px; }
     h2 { margin: 0; font-size: var(--aevora-font-small); color: var(--aevora-text-secondary); }
     .wallName { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--aevora-text); }
     small { display: block; margin-top: 4px; color: var(--aevora-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-    .wallpaperActions { margin-top: 16px; }
+    .wallpaperActions { margin-top: 12px; }
 
   }
   .displaySelect { padding: 6px 8px; font-size: var(--aevora-font-small); cursor: pointer; }
@@ -2032,7 +2064,15 @@ body {
   }
   :is(.desktopLinks, .editDesktop, .layoutLine, .gameLine) svg { width: 16px; height: 16px; flex: none; }
   .wallDetails { margin-block: 22px 0; }
-  .wallDetails summary { gap: 10px; }
+  .wallMetadata {
+    margin-block: 6px;
+    color: var(--aevora-text-secondary);
+    font-size: var(--aevora-font-small);
+    summary { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; }
+    small { overflow-wrap: anywhere; user-select: text; font-size: inherit; }
+  }
+  .wallDetails summary { gap: 10px; display: flex; align-items: center; flex-wrap: wrap; }
+  .wallDetails summary span { margin-inline-start: auto; }
   .wallDetails summary::before { margin-inline: 4px; }
   .wallOptions { padding-bottom: 18px; }
   .desktopTools { display: block; }

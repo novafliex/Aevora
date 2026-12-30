@@ -1,7 +1,7 @@
 import { useComputed } from "@preact/signals";
 import { Button, Modal, Select, Switch } from "antd";
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { LuExternalLink, LuMousePointerClick, LuShieldCheck, LuSquareDashedMousePointer } from "react-icons/lu";
 
@@ -20,6 +20,7 @@ export function Interaction() {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
+  const { hash } = useLocation();
   const [controlsOpen, setControlsOpen] = useState(false);
   const current = useComputed(() => settings.value);
   const wm = getWmConfig();
@@ -27,33 +28,38 @@ export function Interaction() {
   // Read the signal so WM/Weg changes re-render this page.
   void current.value;
 
+  const [section, setSection] = useState("windows");
   useEffect(() => {
-    const locate = () => {
-      if (window.location.hash.endsWith("#shortcuts")) {
-        document.getElementById("shortcuts")?.scrollIntoView({ block: "start" });
-        return;
-      }
-      const raw = window.location.hash;
-      let anchor = "";
+    const groups = ["windows", "mouse", "shortcuts", "quick-controls"];
+    let frame: number | undefined;
+    function locate(explicit?: string) {
+      let anchor = explicit || hash.slice(1);
       try {
-        anchor = sessionStorage.getItem("aevora.routeAnchor") || "";
+        const stored = sessionStorage.getItem("aevora.routeAnchor");
+        if (!anchor && stored && groups.includes(stored)) anchor = stored;
+        if (stored && groups.includes(stored)) sessionStorage.removeItem("aevora.routeAnchor");
       } catch {
-        // ignore storage restrictions
+        // In-page links work without session storage.
       }
-      if (raw.endsWith("#quick-controls")) anchor = "quick-controls";
-      if (anchor !== "quick-controls") return;
-      try {
-        sessionStorage.removeItem("aevora.routeAnchor");
-      } catch {
-        // ignore
-      }
-      setControlsOpen(true);
-      document.getElementById("quick-preferences")?.scrollIntoView({ block: "start" });
-    };
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      setSection(groups.includes(anchor) ? anchor : "windows");
+      if (!groups.includes(anchor)) return;
+      if (anchor === "quick-controls") setControlsOpen(true);
+      frame = requestAnimationFrame(() => {
+        document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+      });
+    }
+    function onRoute(event: Event) {
+      const { path, anchor } = (event as CustomEvent<{ path: string; anchor: string }>).detail;
+      if (path === "#/interaction") locate(anchor);
+    }
     locate();
-    window.addEventListener("hashchange", locate);
-    return () => window.removeEventListener("hashchange", locate);
-  }, []);
+    window.addEventListener("aevora:navigate-route", onRoute);
+    return () => {
+      window.removeEventListener("aevora:navigate-route", onRoute);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [hash]);
 
   function toggleWm(enabled: boolean) {
     if (!enabled) {
@@ -76,10 +82,13 @@ export function Interaction() {
   return (
     <>
       <div role="navigation" className="behaviorIndex" aria-label={label("跳到交互分组", "Jump to interaction settings")}>
-        <NavLink to="#windows">{label("窗口", "Windows")}</NavLink>
-        <NavLink to="#mouse">{label("鼠标", "Mouse")}</NavLink>
-        <NavLink to="#shortcuts">{label("快捷键", "Shortcuts")}</NavLink>
-        <NavLink to="#quick-controls" onClick={() => setControlsOpen(true)}>
+        <NavLink aria-current={section === "windows" ? "location" : false} to="#windows">{label("窗口", "Windows")}</NavLink>
+        <NavLink aria-current={section === "mouse" ? "location" : false} to="#mouse">{label("鼠标", "Mouse")}</NavLink>
+        <NavLink aria-current={section === "shortcuts" ? "location" : false} to="#shortcuts">{label("快捷键", "Shortcuts")}</NavLink>
+        <NavLink aria-current={section === "quick-controls" ? "location" : false} to="#quick-controls" onClick={() => {
+          setControlsOpen(true);
+          if (hash === "#quick-controls") document.getElementById("quick-preferences")?.scrollIntoView({ block: "start" });
+        }}>
           {label("快捷控制", "Quick controls")}
         </NavLink>
       </div>

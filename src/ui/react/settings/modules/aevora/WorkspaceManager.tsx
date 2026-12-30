@@ -45,6 +45,7 @@ export interface WorkspaceInstanceConfig {
   showTitle: boolean;
   hidden?: boolean;
   slot?: number;
+  signature?: boolean;
   columns?: number;
   symbol?: string;
   layout: WorkspaceLayout;
@@ -113,6 +114,7 @@ export function normalizeWorkspaceConfig(raw: unknown): WorkspaceInstanceConfig 
     title: typeof value.title === "string" && value.title.trim() ? value.title.trim() : "工作区",
     showTitle: value.showTitle !== false,
     hidden: value.hidden === true,
+    signature: value.signature === true,
     slot: typeof value.slot === "number" ? value.slot : undefined,
     columns: Math.max(0, Math.min(12, Math.round(Number(value.columns) || 0))),
     symbol: typeof value.symbol === "string" ? value.symbol.slice(0, 4) : "",
@@ -520,6 +522,7 @@ export function WorkspaceManager() {
     let slot = 0;
     while (occupied.has(slot)) slot++;
     config.slot = slot;
+    config.signature = instances.some(([,item]) => record(item) && item.signature === true);
     patchWidgetConfig(WORKSPACE_WIDGET_ID, { enabled: true });
     patchWidgetInstanceConfig(WORKSPACE_WIDGET_ID, id, config);
     setCollapsed((current) => ({ ...current, [id]: false }));

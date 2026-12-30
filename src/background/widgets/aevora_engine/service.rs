@@ -7,7 +7,7 @@ use std::{path::PathBuf, sync::LazyLock};
 use crate::utils::{atomic_write_file, constants::SEELEN_COMMON, lock_free::TracedMutex};
 use crate::widgets::aevora_engine::{
     CLASSIC_ID, Grid, LAYOUT_VERSION, Layout, LayoutDocument, LayoutError, LayoutInstance,
-    LayoutOperation, LayoutRect, Zone,
+    LayoutOperation, Zone,
 };
 
 /// The native engine has its own versioned file. This service never rewrites
@@ -30,9 +30,12 @@ pub(crate) fn signature_document() -> LayoutDocument {
         component: crate::native_ui::NATIVE_CLOCK_COMPONENT.into(),
         enabled: true,
         pinned: false,
-        rect: LayoutRect { x: 28, y: 28, w: 420, h: 140 },
+        rect: crate::native_ui::SIGNATURE_RECT,
         z_order: 0,
-        settings: Default::default(),
+        settings: [
+            ("dateLanguage".into(), serde_json::json!("en")),
+            ("dateFormat".into(), serde_json::json!("dddd, D MMMM YYYY")),
+        ].into_iter().collect(),
         extension: Default::default(),
     };
     let desktop = Zone {
@@ -215,6 +218,9 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].component, "@aevora/clock");
         assert!(items[0].enabled);
+        assert_eq!(items[0].rect, crate::native_ui::SIGNATURE_RECT);
+        assert_eq!(items[0].settings["dateLanguage"], "en");
+        assert_eq!(items[0].settings["dateFormat"], "dddd, D MMMM YYYY");
         assert_eq!(store.ensure_signature().unwrap(), first);
         assert_eq!(LayoutService::new(path).read().unwrap(), first);
         let _ = std::fs::remove_dir_all(dir);

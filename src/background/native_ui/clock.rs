@@ -10,6 +10,9 @@ use serde_json::{Map, Value};
 
 use crate::widgets::aevora_engine::{LayoutDocument, LayoutRect};
 
+// Nominal logical rectangle at 150% on the 2560 x 1440 reference desktop.
+pub(crate) const SIGNATURE_RECT: LayoutRect = LayoutRect { x: 103, y: 121, w: 394, h: 116 };
+
 pub const NATIVE_CLOCK_COMPONENT: &str = "@aevora/clock";
 pub const LEGACY_CLOCK_WIDGET: &str = "@local/fliex-clock";
 
@@ -378,6 +381,14 @@ mod tests {
         assert_eq!(parsed.date_language, "zh");
         assert_eq!(parsed.time_size, 100.0);
         assert_eq!(parsed.time_color, [0x11 as f32 / 255.0, 0x22 as f32 / 255.0, 0x33 as f32 / 255.0, 1.0]);
+    }
+
+    #[test]
+    fn signature_date_keeps_english_on_chinese_windows() {
+        let doc = crate::widgets::aevora_engine_service::signature_document();
+        let specs = extract_specs(&doc);
+        let parts = LocalParts { year: 2026, month: 12, day: 20, weekday: 0, hour: 22, minute: 48, second: 0, millis: 0 };
+        assert_eq!(parts.date_text_with(&specs[0].settings, "zh-CN"), "Sunday, 20 December 2026");
     }
 
     #[test]

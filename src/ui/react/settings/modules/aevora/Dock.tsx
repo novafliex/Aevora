@@ -4,7 +4,6 @@ import {
   SeelenWegMode,
   SeelenWegSide,
   WegAttentionReveal,
-  WegMiddleClickAction,
   WegPinnedItemsVisibility,
   WegTemporalItemsVisibility,
 } from "@seelen-ui/lib/types";
@@ -215,10 +214,11 @@ export function Dock() {
   const defaults = DEFAULT_SETTINGS.byWidget["@seelen/weg"];
   const layoutDefaults = {
     position: defaults.position,
+    padding: defaults.padding,
     size: defaults.size,
     spaceBetweenItems: defaults.spaceBetweenItems,
   };
-  const layoutChanged = weg.position !== defaults.position || weg.size !== defaults.size ||
+  const layoutChanged = weg.padding !== defaults.padding || weg.position !== defaults.position || weg.size !== defaults.size ||
     weg.spaceBetweenItems !== defaults.spaceBetweenItems;
   const dockAppearance = appearance.value.dock;
   const mediaAppearance = appearance.value.media;
@@ -249,7 +249,7 @@ export function Dock() {
       <section className="panel dockOverview" id="dock-layout">
         <div className={cs.dockTop}>
           <div>
-            <h2>{label("实时预览", "Live preview")}</h2>
+            <h2>{label("Dock 预览", "Dock preview")}</h2>
             <label className={cs.dockEnable}>
               <Switch
                 size="small"
@@ -260,13 +260,13 @@ export function Dock() {
             </label>
           </div>
           {layoutChanged && (
-            <Popconfirm title={label("重置位置、图标大小与间距？", "Reset position, size and spacing?")}
+            <Popconfirm title={label("重置位置、图标大小、间距和内边距？", "Reset position, size, spacing and padding?")}
               onConfirm={() => patchWegConfig(layoutDefaults)}>
               <Button size="small">{label("恢复布局默认值", "Reset layout")}</Button>
             </Popconfirm>
           )}
         </div>
-        <DockPreview side={weg.position} vertical={vertical} enabled={weg.enabled} size={size} gap={gap} />
+        <DockPreview side={weg.position} vertical={vertical} enabled={weg.enabled} padding={weg.padding} size={size} gap={gap} />
       </section>
 
         <SettingsGroup>
@@ -297,6 +297,7 @@ export function Dock() {
                     min={28}
                     max={80}
                     step={1}
+                    aria-label={label("Dock 图标大小", "Dock icon size")}
                     value={size}
                     onChange={(value) => setSizePreview(Number(value))}
                     onChangeComplete={(value) => {
@@ -314,8 +315,8 @@ export function Dock() {
                     value={size}
                     aria-label={label("图标大小（像素）", "Size (px)")}
                     onChange={(value) => {
-                      if (value == null || value === weg.size) return;
                       setSizePreview(null);
+                      if (value == null || value === weg.size) return;
                       patchWegConfig({ size: value });
                     }}
                   />
@@ -332,6 +333,7 @@ export function Dock() {
                     min={0}
                     max={24}
                     step={1}
+                    aria-label={label("Dock 图标间距", "Dock icon spacing")}
                     value={gap}
                     onChange={(value) => setGapPreview(Number(value))}
                     onChangeComplete={(value) => {
@@ -349,8 +351,8 @@ export function Dock() {
                     value={gap}
                     aria-label={label("图标间距（像素）", "Gap (px)")}
                     onChange={(value) => {
-                      if (value == null || value === weg.spaceBetweenItems) return;
                       setGapPreview(null);
+                      if (value == null || value === weg.spaceBetweenItems) return;
                       patchWegConfig({ spaceBetweenItems: value });
                     }}
                   />
@@ -509,6 +511,8 @@ export function Dock() {
                     style={{ width: 110 }}
                     min={0}
                     max={40}
+                    aria-label={label("Dock 内边距（像素）", "Dock padding (px)")}
+                    precision={0}
                     value={weg.padding}
                     onChange={(value) => patchWegConfig({ padding: value ?? 0 })}
                   />
@@ -544,21 +548,6 @@ export function Dock() {
                     size="small"
                     checked={weg.splitWindows}
                     onChange={(splitWindows) => patchWegConfig({ splitWindows })}
-                  />
-                }
-              />
-              <SettingsOption
-                label={label("中键操作", "Middle click")}
-                action={
-                  <Select
-                    size="small"
-                    style={{ width: 160 }}
-                    value={weg.middleClickAction}
-                    options={[
-                      { value: WegMiddleClickAction.OpenNewInstance, label: t("weg.items.middle_click_action.open_new_instance") },
-                      { value: WegMiddleClickAction.CloseApp, label: t("weg.items.middle_click_action.close_app") },
-                    ]}
-                    onChange={(middleClickAction) => patchWegConfig({ middleClickAction })}
                   />
                 }
               />

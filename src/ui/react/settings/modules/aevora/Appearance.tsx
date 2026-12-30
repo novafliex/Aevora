@@ -13,6 +13,7 @@ import { PanelSection } from "./PanelSection.tsx";
 import { ThemeSection } from "./ThemeSection.tsx";
 import { ResourcesView } from "../resources/infra.tsx";
 import cs from "./aevora.module.css";
+import { accentText } from "./contrast.ts";
 
 const ACCENTS = [
   { value: "#e05252", zh: "Aevora 红", en: "Aevora red" },
@@ -57,9 +58,10 @@ export function AppearancePage() {
                 type="button"
                 className={cs.accentSwatch}
                 aria-pressed={current.accent.toLowerCase() === item.value}
+                aria-label={zh ? item.zh : item.en}
                 title={zh ? item.zh : item.en}
                 onClick={() => void patchAppearance({ accent: item.value })}
-                style={{ background: item.value }}
+                style={{ background: item.value, "--swatch-mark": accentText(item.value) }}
               >
                 <span />
               </button>

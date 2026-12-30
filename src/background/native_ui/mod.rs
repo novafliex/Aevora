@@ -29,6 +29,7 @@ use crate::{
     },
 };
 
+pub(crate) use clock::SIGNATURE_RECT;
 #[allow(unused_imports)]
 pub use clock::{ClockSettings, ClockSpec, LEGACY_CLOCK_WIDGET, NATIVE_CLOCK_COMPONENT};
 

@@ -1,3 +1,4 @@
+import { dockGeometry } from "./dockGeometry.ts";
 import { appearance } from "../../state/appearance.ts";
 import { IconPackManager, invoke, SeelenCommand, SeelenEvent, subscribe } from "@seelen-ui/lib";
 import type { MediaPlayer, UserAppWindow, WegItems } from "@seelen-ui/lib/types";
@@ -13,11 +14,12 @@ interface PreviewProps {
   vertical: boolean;
   size: number;
   gap: number;
+  padding: number;
   enabled: boolean;
   compact?: boolean;
 }
 
-export function DockPreview({ side, vertical, size, gap, enabled, compact = false }: PreviewProps) {
+export function DockPreview({ side, vertical, size, gap, padding = 0, enabled, compact = false }: PreviewProps) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const [items, setItems] = useState<WegItems>();
@@ -29,7 +31,7 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
   const [wallpaper, setWallpaper] = useState("");
 
   useEffect(() => {
-    if (compact) return;
+    if (compact || !enabled) return;
     let disposed = false;
     // Real wallpaper behind the capsules keeps the preview faithful to the live desktop.
     void invoke(SeelenCommand.AevoraWallpaperGet).then((raw: string) => {
@@ -43,7 +45,7 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
     return () => {
       disposed = true;
     };
-  }, [compact]);
+  }, [compact, enabled]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -81,7 +83,7 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
       (receive) => subscribe(SeelenEvent.MediaSessions, ({ payload }) => receive(payload)),
       () => invoke(SeelenCommand.GetMediaSessions), setSessions,
     ).catch(fail);
-    void listen<MusicPrefs>(preferenceEvent, ({ payload }) => {
+    if (!compact) void listen<MusicPrefs>(preferenceEvent, ({ payload }) => {
       if (!disposed) setPrefs(payload);
     }).then((stop) => {
       if (disposed) stop();
@@ -96,10 +98,10 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
     };
   }, [enabled, compact]);
 
-  const entries = items ? [...items.left, ...items.center, ...items.right] : [];
+  const entries = enabled && items ? [...items.left, ...items.center, ...items.right] : [];
   const apps = entries.filter((item) => item.type === "AppOrFile");
   const hasMedia = entries.some((entry) => entry.type === "Media");
-  const media = hasMedia && !prefs.hidden && chooseSource(sessions, prefs);
+  const media = hasMedia && !compact && !prefs.hidden && chooseSource(sessions, prefs);
   const frame = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(0);
   useEffect(() => {
@@ -110,27 +112,22 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
     return () => observer.disconnect();
   }, []);
   const showMedia = hasMedia && !prefs.hidden && !compact;
-  const limit = compact ? 3 : vertical ? 4 : 8;
-  const length = Math.min(limit, apps.length);
-  const strip = size * length + Math.max(0, length - 1) * gap;
-  const mediaWidth = appearance.value.media.width;
-  const contentWidth = (vertical ? size : strip) + (showMedia ? mediaWidth + 16 : 0) + 32;
-  const scale = Math.min(
-    compact ? 0.35 : 0.8,
-    (available || 320) / contentWidth,
-    (compact ? 44 : 82) / Math.max(1, vertical ? strip + 16 : size),
+  const mediaWidth = showMedia ? Math.min(appearance.value.media.width, Math.max(120, (available || 320) * 0.65)) : 0;
+  const { visible: limit, scale } = dockGeometry(
+    size, gap, padding, apps.length, vertical, compact, available || 320,
+    mediaWidth,
   );
 
   const dark = document.documentElement.dataset.aevoraTheme === "dark";
   return (
     <div ref={frame} className={cs.dockPreviewScene} data-side={side.toLowerCase()}
       data-compact={compact} style={{ "--preview-scale": String(scale) }}>
-      {!compact && wallpaper && (
+      {!compact && enabled && wallpaper && (
         <img className={cs.dockWallpaper} src={wallpaper} alt="" decoding="async" onError={() => setWallpaper("")} />
       )}
       {enabled && error && <span role="alert" className={cs.errorText}>{error}</span>}
       {enabled && apps.length > 0 && (
-        <div className={cs.dockPreviewApps} style={{ flexDirection: vertical ? "column" : "row", gap: gap * scale }}>
+        <div className={cs.dockPreviewApps} style={{ flexDirection: vertical ? "column" : "row", gap: gap * scale, padding: padding * scale }}>
           {apps.slice(0, limit).map((item) => {
             const icon = icons?.getIcon({ path: item.relaunch?.icon || item.path, umid: item.umid });
             const src = (dark ? icon?.dark : icon?.light) || icon?.base;
@@ -147,7 +144,7 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
         </div>
       )}
       {enabled && showMedia && (
-        <div className={cs.dockPreviewMedia}>
+        <div className={cs.dockPreviewMedia} style={{ width: mediaWidth * scale }}>
           {media ? <>
             <strong>{media.title}</strong>
             <small>{media.author}</small>
@@ -158,9 +155,9 @@ export function DockPreview({ side, vertical, size, gap, enabled, compact = fals
         <span className={cs.dockPreviewStatus}>{!enabled ? (zh ? "Dock 已关闭" : "Dock disabled") :
           items ? (zh ? "暂无应用或媒体会话" : "No apps or media session") : (zh ? "正在读取…" : "Loading…")}</span>
       )}
-      {!compact && <span className={cs.dockPreviewHint}>
+      {!compact && enabled && <span className={cs.dockPreviewHint}>
         {apps.length > limit && "+" + (apps.length - limit) + " · "}
-        {zh ? "图标" : "Size"} {size}px · {zh ? "间距" : "Gap"} {gap}px
+        {zh ? "图标" : "Size"} {size}px · {zh ? "间距" : "Gap"} {gap}px · {zh ? "内边距" : "Padding"} {padding}px
       </span>}
     </div>
   );

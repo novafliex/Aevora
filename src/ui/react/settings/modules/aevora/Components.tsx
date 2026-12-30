@@ -76,7 +76,7 @@ function ComponentShape({ widget }: { widget: Widget }) {
   if (widget.id === "@seelen/weg" && config?.enabled) {
     const dock = settings.value.byWidget["@seelen/weg"];
     return <DockPreview compact side={dock.position} vertical={["left", "right"].includes(dock.position.toLowerCase())}
-      enabled={dock.enabled} size={dock.size} gap={dock.spaceBetweenItems} />;
+      enabled={dock.enabled} padding={dock.padding} size={dock.size} gap={dock.spaceBetweenItems} />;
   }
   if (widget.id === WORKSPACE_WIDGET_ID) {
     const instances = Object.values(config?.$instances || {}).map(normalizeWorkspaceConfig).filter((item) => !item.hidden);
@@ -166,7 +166,7 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
               widget.id === "@seelen/weg"
                 ? "/dock#dock-layout"
                 : widget.id === "@seelen/wallpaper-manager"
-                ? "/desktop"
+                ? "/desktop#wall-rotation"
                 : `/widget?${query}`
             }
           >
@@ -178,7 +178,12 @@ function ComponentRow({ widget, enabled }: { widget: Widget; enabled: boolean })
           <button
             type="button"
             className={cs.linkButton}
-            onClick={() => document.getElementById("workspace-manager")?.scrollIntoView({ block: "start" })}
+            onClick={() => {
+              const manager = document.getElementById("workspace-manager");
+              const details = manager?.closest("details");
+              if (details) details.open = true;
+              manager?.scrollIntoView({ block: "start" });
+            }}
           >
             {label("管理工作区", "Manage workspaces")}
           </button>
@@ -254,9 +259,13 @@ export function Components() {
   useEffect(() => {
     if (hash === "#component-library" || hash === "#media-settings" || hash === "#workspace-manager") {
       if (hash === "#media-settings") setMediaOpen(true);
-      document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
-      void navigate({ hash: "" }, { replace: true });
+      const frame = requestAnimationFrame(() => {
+        document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+        void navigate({ hash: "" }, { replace: true });
+      });
+      return () => cancelAnimationFrame(frame);
     }
+    return undefined;
   }, [hash, navigate]);
   useEffect(() => {
     const anchors = ["component-library", "media-settings", "workspace-manager"];
@@ -273,7 +282,10 @@ export function Components() {
       }
       if (!anchors.includes(anchor)) return;
       if (anchor === "media-settings") setMediaOpen(true);
-      document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+      const target = document.getElementById(anchor);
+      const details = target?.closest("details");
+      if (details) details.open = true;
+      target?.scrollIntoView({ block: "start" });
       if (trailing) {
         const base = raw.slice(0, -(trailing.length + 1));
         if (base.startsWith("#/")) window.history.replaceState(null, "", base);
@@ -330,7 +342,9 @@ export function Components() {
         <NavLink to="#media-settings">{label("媒体设置", "Media settings")}</NavLink>
         <button type="button" aria-controls="plugin-settings" aria-expanded={pluginsOpen} onClick={() => {
           setPluginsOpen(true);
-          document.getElementById("plugin-settings")?.scrollIntoView({ block: "start" });
+          const group = document.getElementById("plugin-settings");
+          if (group instanceof HTMLDetailsElement) group.open = true;
+          group?.scrollIntoView({ block: "start" });
         }}>{label("插件管理", "Plugins")}</button>
       </div>
       <ComponentSection
@@ -379,21 +393,10 @@ export function Components() {
                     )}
                   </p>
                 </div>
-                <Switch
-                  aria-label={label("高级窗口管理", "Advanced window management")}
-                  size="small"
-                  checked={isEnabled(wm)}
-                  onChange={(enabled) => patchWidgetConfig(wm.id, { enabled })}
-                />
+                <NavLink className={cs.link} to="/interaction#windows">
+                  {isEnabled(wm) ? label("已启用 · 管理", "Enabled · Manage") : label("未启用 · 管理", "Disabled · Manage")}
+                </NavLink>
               </div>
-              {isEnabled(wm) && (
-                <div className={cs.componentActions}>
-                  <NavLink className={cs.link} to={`/widget?${new URLSearchParams({ id: wm.id })}`}>
-                    {label("配置窗口管理", "Configure window manager")}
-                    <LuExternalLink size={12} />
-                  </NavLink>
-                </div>
-              )}
             </div>
           )}
           <div className={cs.componentHint}>

@@ -8,6 +8,7 @@ import {
   LuPalette,
   LuSettings,
 } from "react-icons/lu";
+import { EnvConfig } from "../../modules/shared/config/infra.ts";
 import { useTranslation } from "react-i18next";
 
 export const pages = [
@@ -44,8 +45,8 @@ function isActive(path: string, pathname: string): boolean {
 
 export function Navigation() {
   const { i18n } = useTranslation();
-  const zh = i18n.language.startsWith("zh");
   const location = useLocation();
+  const zh = i18n.language.startsWith("zh");
   return (
     <aside className="rail">
       <div className="brand" data-tauri-drag-region="">
@@ -55,12 +56,11 @@ export function Navigation() {
         </span>
       </div>
       <nav aria-label={zh ? "设置导航" : "Settings navigation"}>
-        {pages.map(([path, cn, en, desc, Glyph]) => (
+        {pages.map(([path, cn, en, , Glyph]) => (
           <Link
             key={path}
             to={path}
             aria-label={zh ? cn : en}
-            title={zh ? cn + " · " + desc : en}
             aria-current={isActive(path, location.pathname) ? "page" : undefined}
           >
             <Glyph size={18} strokeWidth={1.7} />
@@ -69,16 +69,17 @@ export function Navigation() {
         ))}
       </nav>
       <footer>
+        <small className="buildNumber">v{EnvConfig.version}</small>
         {saveFailed.value
           ? (
-            <button type="button" className="saveState" data-state="error"
+            <button type="button" className="saveState" aria-live="assertive" data-state="error"
               onClick={() => void saveSettingsUntilClean()}>
               {zh ? "保存异常 · 重新核对" : "Save failed · Check again"}
             </button>
           ) : (
             <span role="status" className="saveState" data-state={writingSettings.value || hasChanges.value ? "pending" : "clean"}>
               {writingSettings.value ? (zh ? "正在保存" : "Saving")
-                : hasChanges.value ? (zh ? "等待保存" : "Pending") : (zh ? "设置已同步" : "Settings synced")}
+                : hasChanges.value ? (zh ? "等待保存" : "Pending") : (zh ? "设置已保存" : "Settings saved")}
             </span>
           )}
       </footer>

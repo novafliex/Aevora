@@ -293,7 +293,16 @@ fn should_render(visibility: Visibility, session_locked: bool) -> bool {
 
 fn logical_rect_to_physical(rect: &crate::widgets::aevora_engine::LayoutRect, hwnd: Option<HWND>) -> (i32, i32, i32, i32) {
     let s = dpi_scale(hwnd);
-    // Only the unedited Signature anchor follows the primary work area.
+    // Use full display bounds like Workspace. Taskbar visibility must not move one
+    // half of the stack independently. Keep the old anchor for saved v1 layouts.
+    if *rect == clock::SIGNATURE_RECT {
+        let width = unsafe { GetSystemMetrics(SM_CXSCREEN) } as f32;
+        let height = unsafe { GetSystemMetrics(SM_CYSCREEN) } as f32;
+        let unit = (width / 2560.0).min(height / 1440.0);
+        return ((width * 155.0 / 2560.0).round() as i32,
+            (height * 181.0 / 1440.0).round() as i32,
+            (591.0 * unit).round() as i32, (173.0 * unit).round() as i32);
+    }
     if (rect.x, rect.y, rect.w, rect.h) == (28, 28, 420, 140) {
         let mut area = RECT::default();
         if unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) }.is_ok() {
@@ -518,6 +527,7 @@ fn draw_clock_scene(
     height: f32,
     scale: f32,
     settings: &ClockSettings,
+    signature: bool,
 ) {
     let (Ok(time_brush), Ok(date_brush), Ok(accent_brush)) = (unsafe {
         (
@@ -606,11 +616,15 @@ fn draw_clock_scene(
         }
 
         if settings.show_date {
-            let date_top = time_size * 1.02 + gap;
+            let date_top = if signature {
+                height - date_size * 1.5
+            } else {
+                time_size * 1.02 + gap
+            };
             let bar_w = (2.0 * scale * fit).max(1.0);
-            let bar_top = date_top + date_size * 0.08;
-            let bar_bottom = (date_top + date_size * 1.35).min(height);
-            let leading_margin = 18.0 * scale * fit;
+            let bar_top = if signature { date_top } else { date_top + date_size * 0.08 };
+            let bar_bottom = if signature { height } else { (date_top + date_size * 1.35).min(height) };
+            let leading_margin = (if signature { 16.5 } else { 18.0 }) * scale * fit;
             let date_rect = D2D_RECT_F {
                 left: if settings.alignment == 2 { 0.0 } else if settings.alignment == 1 { 0.0 } else { leading_margin },
                 top: date_top,
@@ -694,7 +708,10 @@ fn paint_clock(hwnd: HWND) {
             // and push the date line out of the window. Pin 1 DIP to 1 pixel.
             target.SetDpi(96.0, 96.0);
             target.BeginDraw();
-            draw_clock_scene(graphics, target, width, height, scale, &clock.spec.settings);
+            let signature = clock.spec.rect == clock::SIGNATURE_RECT;
+            // 115px time and a 40px date row at reference size.
+            let scale = if signature { height / 173.0 * (115.0 / 86.0) } else { scale };
+            draw_clock_scene(graphics, target, width, height, scale, &clock.spec.settings, signature);
             match target.EndDraw(None, None) {
                 Ok(()) => clock.rendered = true,
                 Err(error) => {

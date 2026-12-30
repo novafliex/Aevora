@@ -21,7 +21,6 @@ import {
   setLanguage,
   setPollingInterval,
   setStartOfWeek,
-  setSuspendOnGameMode,
 } from "../general/application.ts";
 import cs from "./aevora.module.css";
 
@@ -90,6 +89,7 @@ export function System() {
 
   async function setDesktopMode(active: boolean) {
     try {
+      if (!(await saveSettingsUntilClean())) return;
       await call("aevora_set_desktop_mode", { active });
       message.success(active
         ? label("已切换到 Aevora 桌面", "Switched to the Aevora desktop")
@@ -308,7 +308,7 @@ export function System() {
         </SettingsSubGroup>
       </SettingsGroup>
 
-      <details className={cs.advanced}>
+      <details className={cs.advanced} id="advanced-system">
         <summary>{label("高级与实验功能", "Advanced & experimental features")}</summary>
         <SettingsGroup>
           <SettingsSubGroup label={label("渲染与后台", "Rendering & background")}>
@@ -351,17 +351,6 @@ export function System() {
                   precision={0}
                   value={current.value.pollingInterval}
                   onChange={(value) => value !== null && setPollingInterval(value)}
-                />
-              }
-            />
-            <SettingsOption
-              label={t("general.suspend_on_game_mode")}
-              description={t("general.suspend_on_game_mode_description")}
-              action={
-                <Switch
-                  size="small"
-                  checked={current.value.suspendOnGameMode}
-                  onChange={setSuspendOnGameMode}
                 />
               }
             />

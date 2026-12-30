@@ -130,15 +130,17 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
     try {
       if (rotating) patchWallConfig({ enabled: false });
       if (!(await saveSettingsUntilClean())) throw new Error(label("无法保存壁纸设置", "Could not save wallpaper settings"));
+      // A targeted edit must never fall back to the global Windows wallpaper.
+      if (targeted && !monitor) throw new Error(label("请重新选择显示器", "Select a connected display."));
       await call(command, { ...args, monitor });
       await refresh();
     } catch (e) {
-      if (rotating) {
-        patchWallConfig({ enabled: true });
-        await saveSettingsUntilClean();
-      }
+      if (rotating) patchWallConfig({ enabled: true });
+      const restored = !rotating || await saveSettingsUntilClean();
       await refresh();
-      setError(String(e));
+      setError(restored ? String(e) : label(
+        "未能恢复壁纸轮换，请重试保存设置。", "Slideshow recovery failed. Retry saving settings.",
+      ) + " " + String(e));
     } finally {
       setBusy(false);
     }
@@ -205,7 +207,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
   }, [busy, position, monitor, multiple, screen?.managed]);
 
   const preview = useRef<HTMLDialogElement>(null);
-  const [image, setImage] = useState({ src: "", resolution: "" });
+  const [image, setImage] = useState({ src: "", resolution: "", failed: false });
   const path = screen && (multiple || screen.managed) ? screen.path : info?.path || "";
   const name = baseName(path);
   const src = path ? convertFileSrc(path) : "";
@@ -213,6 +215,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
     const item = wallpapers.value.find((entry) => entry.id === id);
     return item?.thumbnailFilename ? [convertFileSrc(item.metadata.path + "\\" + item.thumbnailFilename)] : [];
   });
+  const unavailable = image.src === src && image.failed;
   const resolution = image.src === src ? image.resolution : "";
   const ext = name.includes(".") ? name.split(".").pop() : "";
   const displayRatio = screen?.width && screen.height ? `${screen.width} / ${screen.height}` : "16 / 9";
@@ -224,7 +227,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
         <button
           ref={photo}
           className="photo"
-          disabled={!path || busy}
+          disabled={!path || busy || unavailable}
           aria-label={label("放大预览", "Preview") + " " + name}
           onClick={() => {
             const dialog = preview.current;
@@ -240,7 +243,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
           }}
         >
           {!src && <span className="missingWall">{label("没有可显示的静态壁纸", "No static image available")}</span>}
-          {src && (
+          {src && !unavailable && (
             <img
               key={src}
               decoding="async"
@@ -250,8 +253,10 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
                 objectFit: position === "center" ? "none" : fitStyle(position),
                 visibility: position === "tile" ? "hidden" : "visible",
               }}
-              onLoad={(e) => setImage({ src, resolution: e.currentTarget.naturalWidth + " × " + e.currentTarget.naturalHeight })}
-              onError={() => { setImage({ src, resolution: "" }); setError(label("无法显示图片，检查壁纸文件是否仍可访问。", "Image unavailable. Check file access.")); }}
+              onLoad={(e) => {
+                setImage({ src, failed: false, resolution: e.currentTarget.naturalWidth + " × " + e.currentTarget.naturalHeight });
+              }}
+              onError={() => setImage({ src, failed: true, resolution: "" })}
             />
           )}
           {screen && info?.bounds?.map((box, index) => {
@@ -265,7 +270,19 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
               </span>
             );
           })}
-          {src && <LuMaximize />}
+          {src && !unavailable && <LuMaximize />}
+          {src && !unavailable && (
+            <span className="previewScope">
+              {info?.bounds?.length
+                ? label("壁纸与组件位置预览 · 不含 Dock", "Wallpaper and widget positions · Dock excluded")
+                : label("仅壁纸预览", "Wallpaper preview only")}
+            </span>
+          )}
+          {src && unavailable && (
+            <span role="alert" className="missingWall">
+              {label("图片无法读取，请检查文件或更换壁纸。", "Image unavailable. Check file access or choose another wallpaper.")}
+            </span>
+          )}
         </button>
         </div>
         <dialog ref={preview} className="full" aria-label={name}
@@ -286,7 +303,7 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
             </select>
           )}
           {screen && !multiple && <small>{screen.width} × {screen.height} · {aspectRatio(screen.width, screen.height)} · {label("显示器", "Display")}</small>}
-          {multiple && screen?.managed && <p>{label("此屏由壁纸管理器控制。请在多屏布局中设置其来源。", "Use Displays to manage this slideshow.")}</p>}
+          {multiple && screen?.managed && <p className="managedWall">{label("此屏由壁纸管理器控制。请在多屏布局中设置其来源。", "Use Displays to manage this slideshow.")}</p>}
           <div className="wallTitle">
             <h2>{(screen?.managed ?? wall.enabled) ? label("轮换中的壁纸", "Slideshow wallpaper") : label("当前壁纸", "Current wallpaper")}</h2>
             {canStep && (
@@ -306,7 +323,13 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
               : name || label("未设置", "No wallpaper")}
           </p>
           {!multiple && wall.enabled && <p>{label("手动更换将暂停轮换", "Choosing a picture pauses the slideshow.")}</p>}
-          {path && resolution && <small>{resolution}{ext && " · " + ext.toUpperCase()}{!multiple && info?.bytes != null && " · " + new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumSignificantDigits: 3 }).format(info.bytes / 1_000_000)}</small>}
+          {path && resolution && (
+            <details className="wallMetadata">
+              <summary>{label("壁纸详情", "Image details")}</summary>
+              <small>{resolution}{ext && " · " + ext.toUpperCase()}{!multiple && info?.bytes != null && " · " + new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumSignificantDigits: 3 }).format(info.bytes / 1_000_000)}</small>
+              <small dir="auto">{path}</small>
+            </details>
+          )}
           {!(multiple && screen?.managed) && (
             <div className="choices wallpaperActions">
               <button disabled={busy || !info} onClick={choose}>
@@ -323,9 +346,9 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
         </div>
       </div>
       {error && <div role="alert" className={cs.errorText}>{error}</div>}
-      <details className="wallDetails">
+      <details className="wallDetails" id="wall-options">
         <summary>{label("填充与轮换", "Fit and slideshow")}
-          <span>{POSITIONS.find((item) => item.value === position)?.[zh ? "zh" : "en"]} · {wall.enabled ? label("轮换中", "On") : label("轮换已关", "Off")}</span>
+          <span>{POSITIONS.find((item) => item.value === position)?.[zh ? "zh" : "en"]} · {(screen?.managed ?? wall.enabled) ? label("轮换中", "On") : label("轮换已关", "Off")}</span>
         </summary>
       <div className="pair wallOptions">
         <section className="panel" id="fit-options" tabIndex={-1}>
