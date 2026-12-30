@@ -5,9 +5,9 @@ use crate::{
 };
 use seelen_core::{
     resource::WidgetId,
-    state::{by_widget::GenericWidgetSettings, Settings},
+    state::{Settings, by_widget::GenericWidgetSettings},
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     path::Path,
@@ -103,7 +103,10 @@ pub fn prepare() -> Result<()> {
             obj.remove("shortcuts");
             obj.remove("byApp");
         }
-        atomic_write_file(SEELEN_COMMON.settings_path(), &serde_json::to_vec_pretty(&main)?)?;
+        atomic_write_file(
+            SEELEN_COMMON.settings_path(),
+            &serde_json::to_vec_pretty(&main)?,
+        )?;
     }
     // A previously committed configuration always wins, including intentional emptiness.
     Settings::load(SEELEN_COMMON.settings_path())?;
@@ -153,14 +156,51 @@ fn groups() -> [Vec<Value>; 2] {
     let menu = crate::system_modules::start::StartMenuManager::instance().get_all();
     let mut used = std::collections::HashSet::new();
     let categories: [(&[&str], bool); 4] = [
-        (&["msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe"], false),
-        (&["wechat.exe", "weixin.exe", "telegram.exe", "discord.exe", "qq.exe"], false),
-        (&["notepad.exe", "calc.exe", "calculatorapp.exe", "snippingtool.exe"], false),
-        (&["code.exe", "winword.exe", "wps.exe", "libreoffice.exe", "excel.exe"], true),
+        (
+            &[
+                "msedge.exe",
+                "chrome.exe",
+                "firefox.exe",
+                "brave.exe",
+                "opera.exe",
+            ],
+            false,
+        ),
+        (
+            &[
+                "wechat.exe",
+                "weixin.exe",
+                "telegram.exe",
+                "discord.exe",
+                "qq.exe",
+            ],
+            false,
+        ),
+        (
+            &[
+                "notepad.exe",
+                "calc.exe",
+                "calculatorapp.exe",
+                "snippingtool.exe",
+            ],
+            false,
+        ),
+        (
+            &[
+                "code.exe",
+                "winword.exe",
+                "wps.exe",
+                "libreoffice.exe",
+                "excel.exe",
+            ],
+            true,
+        ),
     ];
     for (candidates, is_work) in categories {
         if let Some(item) = menu.iter().find(|item| {
-            let Some(target) = &item.target else { return false };
+            let Some(target) = &item.target else {
+                return false;
+            };
             let name = target
                 .file_name()
                 .unwrap_or_default()
@@ -215,7 +255,7 @@ pub fn desktop_widgets() -> HashMap<WidgetId, GenericWidgetSettings> {
     let mut instances = HashMap::new();
     for (slot, entries) in groups().into_iter().enumerate() {
         let config = json!({
-            "title": if slot == 0 { "常用应用" } else { "工作空间" },
+            "title": if slot == 0 { "AI Workspace" } else { "Development" },
             "slot": slot,
             "signature": true,
             "showTitle": true,

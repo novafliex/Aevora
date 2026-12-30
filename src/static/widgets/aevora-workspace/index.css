@@ -324,5 +324,6 @@ button { appearance: none; font: inherit; color: inherit; }
 [data-signature="0"][data-tiles="true"] .workspace-entry { min-height: 88px; }
 [data-signature="1"][data-tiles="true"] .workspace-entry { min-height: 82px; }
 :is([data-signature="0"], [data-signature="1"])[data-tiles="true"] .workspace-entry-label {
-  font: 600 14px/18px var(--font);
+  padding-inline: 2px;
+  font: 600 13px/18px var(--font);
 }
