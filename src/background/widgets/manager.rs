@@ -133,13 +133,44 @@ impl WidgetManager {
 }
 
 fn reconcile_webviews() {
-    fn reconcile(deployment: &WidgetDeployment) -> Vec<WebviewCreation> {
+    // Only warm the single-instance popups linked from this user's toolbar.
+    // Keep their lazy preset so they start hidden and can still expire on idle.
+    let toolbar = crate::state::TOOLBAR_ITEMS_MANAGER.get();
+    let enabled = FULL_STATE
+        .load()
+        .is_widget_enabled(&WidgetId::known_toolbar());
+    let reconcile = |deployment: &WidgetDeployment| -> Vec<WebviewCreation> {
         deployment.reconcile();
-        if deployment.definition.lazy || GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+        if GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+            return Vec::new();
+        }
+        if deployment.definition.lazy
+            && !(enabled
+                && toolbar
+                    .left
+                    .iter()
+                    .chain(&toolbar.center)
+                    .chain(&toolbar.right)
+                    .any(|item| {
+                        let seelen_core::state::ToolbarItem2::Plugin(plugin) = item else {
+                            return false;
+                        };
+                        matches!(
+                            (plugin.as_str(), deployment.definition.id.as_str()),
+                            ("@seelen/tb-network-popup", "@seelen/network-popup")
+                                | ("@seelen/tb-media-popup", "@seelen/media-popup")
+                                | ("@seelen/tb-system-tray", "@seelen/system-tray")
+                                | (
+                                    "@default/power" | "@seelen/tb-quick-settings",
+                                    "@seelen/quick-settings"
+                                )
+                        )
+                    }))
+        {
             return Vec::new();
         }
         deployment.start_all_webviews()
-    }
+    };
 
     // More visual widgets load first, and are not scanned again below.
     let priorities = [

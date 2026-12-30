@@ -100,7 +100,10 @@
   });
 </script>
 
-<div class="slu-std-popover context-menu" role="menu" aria-orientation="vertical" aria-label="Context menu" tabindex="-1" bind:this={menu}>
+<!-- The host sizes this popup from its content. Viewport units would constrain
+     the next menu to the size of the previous (possibly empty) popup. -->
+<div class="slu-std-popover context-menu" role="menu" aria-orientation="vertical" aria-label="Context menu" tabindex="-1" bind:this={menu}
+  style:--work-height={state.data ? `${window.screen.availHeight}px` : undefined}>
   {#if state.data}
     <div class="menu-body" data-menu-id={state.data.identifier}>
       {#each state.data.items as item}
@@ -118,14 +121,14 @@
   {/if}
 </div><style>
   .context-menu {
-    box-sizing: border-box; width: 212px; max-width: 100vw; max-height: 100vh;
+    box-sizing: border-box; width: 212px;
     padding: 7px; color: var(--slu-std-fg-color, #f5f5f7);
     background: color-mix(in srgb, var(--slu-std-bg-light-color, #282a2f) 88%, transparent);
     border: 1px solid color-mix(in srgb, var(--slu-std-fg-color, #ffffff) 16%, transparent);
     border-radius: 14px;
     box-shadow: inset 0 1px rgb(255 255 255 / 10%), 0 8px 24px rgb(0 0 0 / 24%);
     -webkit-backdrop-filter: blur(26px) saturate(130%); backdrop-filter: blur(26px) saturate(130%);
-    max-height: min(520px, calc(100vh - 24px));
+    max-height: min(520px, calc(var(--work-height, 544px) - 24px));
     overflow-y: auto;
     overflow-x: hidden;
     font: 400 13px/34px var(--aevora-font, "Segoe UI Variable Text", "Segoe UI", sans-serif);
