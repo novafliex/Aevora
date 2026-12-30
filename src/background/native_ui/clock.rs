@@ -48,10 +48,10 @@ impl Default for ClockSettings {
             alignment: 0,
             time_weight: 720,
             font_family: "Segoe UI Variable Display".into(),
-            date_format: String::new(),
-            date_language: "auto".into(),
-            time_size: 86.0,
-            date_size: 20.0,
+            date_format: "EEEE, d MMMM yyyy".into(),
+            date_language: "en-GB".into(),
+            time_size: 72.0,
+            date_size: 17.0,
             time_color: [0.98, 0.973, 0.961, 1.0], // #faf8f5 (Classic body color)
             date_color: [0.98, 0.973, 0.961, 1.0],
             background_color: [0.,0.,0.,1.],
@@ -108,8 +108,8 @@ impl ClockSettings {
         }
         if let Some(v) = map.get("dateLanguage").and_then(Value::as_str) {
             out.date_language = match v.trim().to_ascii_lowercase().as_str() {
-                "zh" => "zh".into(),
-                "en" => "en".into(),
+                "zh" | "zh-cn" | "zh-hans" => "zh".into(),
+                "en" | "en-gb" | "en-us" => "en".into(),
                 _ => "auto".into(),
             };
         }
@@ -223,49 +223,86 @@ impl LocalParts {
         )
     }
 
-    /// Formats the date using user settings. Supports YYYY/YY, MMMM/MMM/MM/M,
-    /// DDDD/DDD/DD/D and dddd/ddd tokens; empty format keeps the Classic text.
+    /// Formats date tokens once, longest first. YYYY/YY and yyyy/yy/y are
+    /// supported, as are month, day and weekday tokens. Use [text] for literals;
+    /// an empty format selects the language-specific default.
     pub fn date_text_with(&self, settings: &ClockSettings, locale: &str) -> String {
-        let chinese = match settings.date_language.as_str() {
-            "zh" => true,
-            "en" => false,
+        let chinese = match settings.date_language.to_ascii_lowercase().as_str() {
+            "zh" | "zh-cn" | "zh-hans" => true,
+            "en" | "en-gb" | "en-us" => false,
             _ => locale.to_ascii_lowercase().starts_with("zh"),
         };
         let format = if settings.date_format.trim().is_empty() {
             if chinese {
                 "M月D日 dddd"
             } else {
-                "dddd, D MMMM YYYY"
+                "EEEE, d MMMM yyyy"
             }
         } else {
             settings.date_format.as_str()
         };
-        let tokens: [(&str, String); 13] = [
+        // Scan the original format once, longest token first. Square brackets
+        // delimit literal text, as in common date-format configuration syntax.
+        let tokens: [(&str, String); 20] = [
             ("YYYY", format!("{:04}", self.year)),
-            ("YY", format!("{:02}", self.year % 100)),
+            ("yyyy", format!("{:04}", self.year)),
             ("MMMM", month_name_locale(self.month, chinese, false)),
-            ("MMM", month_name_locale(self.month, chinese, true)),
-            ("MM", format!("{:02}", self.month)),
-            ("M", self.month.to_string()),
             ("DDDD", weekday_name_locale(self.weekday, chinese, false)),
-            ("DDD", weekday_name_locale(self.weekday, chinese, true)),
-            ("DD", format!("{:02}", self.day)),
-            ("D", self.day.to_string()),
             ("dddd", weekday_name_locale(self.weekday, chinese, false)),
+            ("EEEE", weekday_name_locale(self.weekday, chinese, false)),
+            ("MMM", month_name_locale(self.month, chinese, true)),
+            ("DDD", weekday_name_locale(self.weekday, chinese, true)),
             ("ddd", weekday_name_locale(self.weekday, chinese, true)),
+            ("EEE", weekday_name_locale(self.weekday, chinese, true)),
+            ("YY", format!("{:02}", self.year % 100)),
+            ("yy", format!("{:02}", self.year % 100)),
+            ("MM", format!("{:02}", self.month)),
+            ("DD", format!("{:02}", self.day)),
             ("dd", format!("{:02}", self.day)),
+            ("y", self.year.to_string()),
+            ("M", self.month.to_string()),
+            ("D", self.day.to_string()),
+            ("d", self.day.to_string()),
+            ("E", weekday_name_locale(self.weekday, chinese, false)),
         ];
-        let mut output = format.to_string();
-        let mut sentinels: Vec<(String, String)> = Vec::new();
-        for (index, (token, value)) in tokens.iter().enumerate() {
-            let marker = format!("\u{e000}{index}\u{e001}");
-            if output.contains(token) {
-                output = output.replace(token, &marker);
-                sentinels.push((marker, value.clone()));
+        let mut output = String::new();
+        let mut remaining = format;
+        while !remaining.is_empty() {
+            if let Some(literal) = remaining.strip_prefix('[') {
+                if let Some(end) = literal.find(']') {
+                    output.push_str(&literal[..end]);
+                    remaining = &literal[end + 1..];
+                    continue;
+                }
             }
-        }
-        for (marker, value) in sentinels {
-            output = output.replace(&marker, &value);
+            // Treat an ASCII word as literal when it cannot be fully parsed as
+            // date tokens. This leaves ordinary words intact while allowing
+            // compact formats such as yyyyMMdd and legacy adjacent tokens.
+            if remaining.as_bytes()[0].is_ascii_alphabetic() {
+                let end = remaining.bytes().take_while(u8::is_ascii_alphabetic).count();
+                let word = &remaining[..end];
+                let mut probe = word;
+                while !probe.is_empty() {
+                    if let Some((token, _)) = tokens.iter().find(|(token, _)| probe.starts_with(token)) {
+                        probe = &probe[token.len()..];
+                    } else {
+                        output.push_str(word);
+                        remaining = &remaining[end..];
+                        break;
+                    }
+                }
+                if !probe.is_empty() {
+                    continue;
+                }
+            }
+            if let Some((token, value)) = tokens.iter().find(|(token, _)| remaining.starts_with(token)) {
+                output.push_str(value);
+                remaining = &remaining[token.len()..];
+            } else {
+                let ch = remaining.chars().next().unwrap();
+                output.push(ch);
+                remaining = &remaining[ch.len_utf8()..];
+            }
         }
         output
     }
@@ -397,12 +434,29 @@ mod tests {
         let mut settings = ClockSettings::default();
         assert_eq!(parts.date_text_with(&settings, "en-US"), "Monday, 28 December 2026");
         settings.date_language = "zh".into();
+        settings.date_format.clear();
         assert_eq!(parts.date_text_with(&settings, "en-US"), "12月28日 星期一");
         settings.date_format = "YYYY-MM-DD ddd".into();
         assert_eq!(parts.date_text_with(&settings, "zh-CN"), "2026-12-28 周一");
         settings.date_language = "en".into();
         settings.date_format = "DD/MM/YYYY ddd".into();
         assert_eq!(parts.date_text_with(&settings, "zh-CN"), "28/12/2026 Mon");
+    }
+
+    #[test]
+    fn date_tokens_are_single_pass_and_preserve_literals() {
+        let mut parts = LocalParts { year: 2026, month: 12, day: 30, weekday: 3, hour: 0, minute: 0, second: 0, millis: 0 };
+        let mut settings = ClockSettings::default();
+        assert_eq!(parts.date_text_with(&settings, "en-US"), "Wednesday, 30 December 2026");
+        settings.date_format = "yyyy yy y YYYY YY | EEEE EEE d dd | MMMM MMM MM M | [Today]".into();
+        assert_eq!(parts.date_text_with(&settings, "en"), "2026 26 2026 2026 26 | Wednesday Wed 30 30 | December Dec 12 12 | Today");
+        settings.date_format = "Today is yyyyMMdd and [day]".into();
+        assert_eq!(parts.date_text_with(&settings, "en"), "Today is 20261230 and day");
+        parts.year = 2000; parts.month = 1; parts.day = 1; parts.weekday = 6;
+        settings.date_format = "yyyy-yy-y MM M dd d DDDD DDD dddd ddd".into();
+        assert_eq!(parts.date_text_with(&settings, "en"), "2000-00-2000 01 1 01 1 Saturday Sat Saturday Sat");
+        parts.year = 1999;
+        assert_eq!(parts.date_text_with(&settings, "en"), "1999-99-1999 01 1 01 1 Saturday Sat Saturday Sat");
     }
 
     #[test]
