@@ -41,6 +41,13 @@ export class Widget_4 extends Widget_3 {
     }, delay);
   }
 
+  /** Start the idle timer for a lazy window that was initialized hidden. */
+  protected scheduleCloseIfHidden(): void {
+    if (this._destroyOnHide && !this._visible) {
+      this.scheduleClose();
+    }
+  }
+
   protected get visibilityToken(): number {
     return this._visibilityToken;
   }

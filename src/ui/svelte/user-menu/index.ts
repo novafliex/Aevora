@@ -10,7 +10,6 @@ const root = document.getElementById("root")!;
 const widget = Widget.getCurrent();
 await widget.init({
   autoSizeByContent: root,
-  closeOnHideDelayMs: 300_000,
 });
 
 bindPopupLifecycle(widget);

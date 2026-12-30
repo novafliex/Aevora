@@ -368,6 +368,9 @@ export class Widget extends WidgetBasics {
 
     if (show && !alreadyVisible) {
       await this.show();
+    } else if (!show) {
+      // Prewarmed lazy windows start hidden and may never receive hide().
+      this.scheduleCloseIfHidden();
     }
   }
 
