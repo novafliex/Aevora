@@ -142,22 +142,45 @@ function baseName(path: string): string {
   return clean.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || clean;
 }
 
+function defaultEntryName(type: WorkspaceEntryType) {
+  return type === "url" ? "新网页" : "新入口";
+}
+
 function defaultEntry(type: WorkspaceEntryType, target = ""): WorkspaceEntry {
   return {
     id: crypto.randomUUID(),
     type,
-    name: target ? baseName(target) : type === "url" ? "新网页" : "新入口",
+    name: target ? baseName(target) : defaultEntryName(type),
     target,
   };
 }
 
+function targetPatch(entry: WorkspaceEntry, target: string): Partial<WorkspaceEntry> {
+  const patch: Partial<WorkspaceEntry> = { target, umid: undefined, iconPath: undefined };
+  if (entry.type === "url" && target && !entry.target && entry.name === defaultEntryName("url")) {
+    try {
+      const url = new URL(/^[a-z]+:/i.test(target) ? target : "https://" + target);
+      if (url.hostname) patch.name = url.hostname.replace(/^www\./i, "").slice(0, 120);
+    } catch {
+      // Preserve partially typed addresses and the current label.
+    }
+  }
+  return patch;
+}
+
 // Settings readbacks must not replace the active composition or caret.
-function DraftInput({ value, commit, ...props }: {
+function DraftInput({ value, commit, focusOnMount, ...props }: {
   value: string;
   commit: (text: string) => void;
   placeholder: string;
   maxLength?: number;
+  focusOnMount?: boolean;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (focusOnMount) input.current?.focus();
+  }, [focusOnMount]);
+
   const [draft, setDraft] = useState<string>();
   const pending = useRef<string | undefined>(undefined);
   const composing = useRef(false);
@@ -187,7 +210,7 @@ function DraftInput({ value, commit, ...props }: {
   useLayoutEffect(() => () => flush(), []);
 
   return (
-    <input {...props} className={cs.workspaceText} value={draft ?? value}
+    <input {...props} ref={input} className={cs.workspaceText} value={draft ?? value}
       aria-label={props.placeholder}
       onInput={event => {
         pending.current = event.currentTarget.value;
@@ -258,6 +281,7 @@ function WorkspaceInstanceEditor({
     patchWidgetInstanceConfig(WORKSPACE_WIDGET_ID, instanceId, patch);
   }
 
+  const newLink = useRef<string | undefined>(undefined);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
 
@@ -312,6 +336,7 @@ function WorkspaceInstanceEditor({
     if (type === "url") {
       if (index === undefined) {
         const entry = defaultEntry("url");
+        newLink.current = entry.id;
         append(entry);
       }
       return;
@@ -439,6 +464,7 @@ function WorkspaceInstanceEditor({
               </Button>
               <Select
                 size="small"
+                aria-label={label("入口类型", "Entry type")}
                 style={{ width: "100%" }}
                 value={entry.type}
                 options={(Object.keys(TYPE_LABELS) as WorkspaceEntryType[]).map((type) => ({
@@ -462,10 +488,11 @@ function WorkspaceInstanceEditor({
               />
               <DraftInput
                 value={entry.target}
+                focusOnMount={newLink.current === entry.id}
                 placeholder={entry.type === "url" ? "https://example.com" : label("应用、文件或文件夹路径", "Application, file or folder path")}
                 commit={text => {
                   const target = text.trim();
-                  if (target !== entry.target) updateEntry(index, { target, umid: undefined, iconPath: undefined });
+                  if (target !== entry.target) updateEntry(index, targetPatch(entry, target));
                 }}
               />
               {entry.type !== "url" && (
