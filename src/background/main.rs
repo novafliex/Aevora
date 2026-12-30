@@ -179,8 +179,13 @@ async fn setup(app_handle: &tauri::AppHandle<tauri::Wry>, open_settings: bool) -
 
     SeelenUI::pre_start().await?;
     SeelenUI::start().await?;
-    desktop_template::enter().log_error();
-    if open_settings {
+    let first_launch = desktop_template::is_new_install();
+    let entered = desktop_template::enter();
+    let show_guide = first_launch && entered.is_ok();
+    entered.log_error();
+    if show_guide {
+        widgets::show_first_run_guide().log_error();
+    } else if open_settings {
         widgets::show_settings().log_error();
     }
 

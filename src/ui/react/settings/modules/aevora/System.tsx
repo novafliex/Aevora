@@ -5,7 +5,7 @@ import { Button, Input, InputNumber, message, Popconfirm, Select, Switch } from 
 import { useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router";
-import { LuExternalLink, LuRefreshCw, LuRotateCcw, LuShield, LuUndo2 } from "react-icons/lu";
+import { LuExternalLink, LuRefreshCw, LuRotateCcw, LuShield, LuBookOpen } from "react-icons/lu";
 
 import { EnvConfig } from "../shared/config/infra.ts";
 import { SettingsGroup, SettingsOption, SettingsSubGroup } from "../../components/SettingsBox/index.tsx";
@@ -109,6 +109,9 @@ export function System() {
     <>
       <div className="systemIdentity">
         <strong>Aevora</strong><span>v{EnvConfig.version}</span>
+        <Button size="small" icon={<LuBookOpen />} onClick={() => { onboardingOpen.value = true; }}>
+          {label("新手入门", "Getting started")}
+        </Button>
       </div>
       <SettingsGroup>
         <SettingsSubGroup label={label("启动与语言", "Startup & language")}>
@@ -374,10 +377,6 @@ export function System() {
               <NavLink className={cs.link} to="/developer">
                 {label("开发者工具", "Developer tools")}
               </NavLink>
-              <button type="button" className={cs.link} onClick={() => { onboardingOpen.value = true; }}>
-                <LuUndo2 size={14} />
-                {label("重新查看新手引导", "Replay onboarding")}
-              </button>
             </div>
           </SettingsSubGroup>
         </SettingsGroup>

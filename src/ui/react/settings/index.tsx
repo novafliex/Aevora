@@ -6,6 +6,7 @@ import { Widget } from "@seelen-ui/lib";
 import { LogicalSize } from "@seelen-ui/lib/tauri";
 
 import { App } from "./app.tsx";
+import { onboardingOpen } from "./state/appearance.ts";
 
 import i18n from "./i18n/index.ts";
 
@@ -49,6 +50,7 @@ function openRoute(route: string) {
 }
 
 Widget.self.onTrigger((payload) => {
+  if (payload.customArgs?.["firstRunGuide"] === true) onboardingOpen.value = true;
   window.unminimize();
   window.setFocus();
   const route = payload.customArgs?.["route"] as string | undefined;

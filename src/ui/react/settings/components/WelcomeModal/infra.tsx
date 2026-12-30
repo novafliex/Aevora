@@ -30,7 +30,7 @@ export const WelcomeModal = () => {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
-  const open = appearanceLoaded.value && (!appearance.value.onboardingDone || onboardingOpen.value);
+  const open = appearanceLoaded.value && onboardingOpen.value;
   const current = appearance.value;
 
   useEffect(() => {
