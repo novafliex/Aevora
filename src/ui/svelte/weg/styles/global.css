@@ -292,3 +292,38 @@ body {
 .taskbar[data-animations="off"] [data-dock-app] .weg-item-overlay {
   transition: none !important;
 }
+
+/* Capacity rail: every slot is exactly the configured item size. Without this, an
+   icon whose intrinsic size cannot be resolved (mask glyph, broken image) makes the
+   flex row grow to thousands of pixels, stretching the capsule background into a
+   giant translucent "ghost" window that stays visible even while the dock hides. */
+.taskbar.horizontal .dock-app-track > .weg-item-drag-container {
+  flex: none;
+  width: var(--config-item-size);
+  height: var(--config-item-size);
+  min-width: var(--config-item-size);
+  min-height: var(--config-item-size);
+  max-width: var(--config-item-size);
+  max-height: var(--config-item-size);
+  overflow: visible;
+}
+.taskbar.horizontal .dock-app-track > .weg-item-drag-container > .weg-item,
+.taskbar.horizontal .dock-app-track > .weg-item-drag-container > .weg-item-overlay {
+  width: var(--config-item-size);
+  height: var(--config-item-size);
+  min-height: var(--config-item-size);
+  max-height: var(--config-item-size);
+}
+.taskbar.horizontal .dock-app-track .weg-item-icon {
+  width: calc(.78 * var(--config-item-size)) !important;
+  height: calc(.78 * var(--config-item-size)) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: calc(.78 * var(--config-item-size)) !important;
+  max-height: calc(.78 * var(--config-item-size)) !important;
+}
+.taskbar.horizontal .dock-capacity,
+.taskbar.horizontal .dock-apps,
+.taskbar.horizontal .dock-app-viewport {
+  max-height: calc(var(--config-item-size) + 12px);
+}
