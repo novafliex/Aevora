@@ -1,0 +1,866 @@
+/* Geometry follows the settings viewport, while typography retains a readable minimum. */
+.studio {
+  --studio-bg: color-mix(in srgb, var(--aevora-bg) 66%, black);
+  --studio-panel: color-mix(in srgb, var(--aevora-surface) 74%, black);
+  --wine: color-mix(in srgb, var(--aevora-accent) 80%, black);
+  --ink: var(--aevora-text);
+  --sub: var(--aevora-text-secondary);
+  --line: var(--aevora-border);
+  --headline: clamp(16px, 1.32vw, 21px);
+  --body: clamp(13px, 1.03vw, 16px);
+  --fine: clamp(11px, 0.85vw, 13px);
+  --inset: clamp(14px, 2.25vw, 36px);
+  --gap: clamp(12px, 1.1vw, 18px);
+  --corner: var(--aevora-radius-panel, 12px);
+}
+:root[data-aevora-theme="light"] .studio {
+  --studio-bg: var(--aevora-bg);
+  --studio-panel: var(--aevora-surface);
+}
+@media (min-width: 861px) {
+  .studio {
+    grid-template-columns: clamp(176px, 17%, 300px) minmax(0, 1fr);
+  }
+  .studio .rail {
+    padding: 0 1.25vw;
+    background:
+      linear-gradient(
+        to bottom,
+        var(--studio-bg) 53%,
+        transparent 78%,
+        color-mix(in srgb, var(--studio-bg) 88%, transparent) 94%
+      ),
+      linear-gradient(
+      color-mix(in srgb, var(--studio-bg) 72%, transparent),
+      color-mix(in srgb, var(--studio-bg) 60%, transparent)
+    ),
+      var(--ridge, none) 56% bottom / auto 42% no-repeat,
+      var(--studio-bg);
+    .brand {
+      height: clamp(78px, 9.6vh, 100px);
+      padding: 0 1vw;
+      gap: 1.24vw;
+      font-size: clamp(21px, 1.68vw, 27px);
+    }
+    .brand img {
+      width: clamp(33px, 2.6vw, 43px);
+      height: auto;
+    }
+    .brand small {
+      font-size: var(--body);
+      margin-top: 6px;
+    }
+    nav {
+      gap: 22px;
+      padding-top: clamp(12px, 2.4vh, 26px);
+    }
+    nav a {
+      min-height: 56px;
+      font-size: var(--headline);
+      gap: 1.95vw;
+      padding-inline: 1.56vw;
+      border-radius: 10px;
+    }
+    nav a svg {
+      width: clamp(19px, 1.65vw, 26px);
+      height: auto;
+      color: inherit;
+    }
+    nav a[aria-current] {
+      background: color-mix(in srgb, var(--wine) 16%, var(--studio-bg));
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wine) 23%, transparent);
+    }
+    nav a[aria-current] svg {
+      color: var(--aevora-accent);
+    }
+    nav a[aria-current]::before {
+      inset-block: 0;
+      width: 5px;
+      border-radius: 8px 0 0 8px;
+      background: var(--wine);
+    }
+    footer {
+      padding: 14px 1vw 22px;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .buildNumber, .saveState {
+      font-size: var(--body);
+    }
+  }
+}
+.studio:has([data-page="desktop"]) {
+  background: var(--studio-bg);
+  .bar {
+    background: transparent;
+    border: 0;
+    padding-right: 12px;
+  }
+  .bar button {
+    width: clamp(36px, 3.6vw, 58px);
+    color: var(--ink);
+  }
+  .bar button svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+.studio .canvas[data-page="desktop"] {
+  background:
+    radial-gradient(ellipse 70% 50% at 54% -18%, var(--aevora-hover), transparent),
+    var(--studio-bg);
+  padding: 0 var(--inset) 40px;
+  container: desktop / inline-size;
+  scrollbar-gutter: auto;
+  > * {
+    max-width: 1540px;
+  }
+  .studioHead {
+    padding: 0 1vw 1vw;
+  }
+  .studioHead b, .curationHead b {
+    color: var(--aevora-accent);
+    font: 600 var(--body)/1.5 "Segoe UI", sans-serif;
+    letter-spacing: 0.125em;
+  }
+  .studioHead div {
+    display: flex;
+    gap: 1.6vw;
+    align-items: baseline;
+    flex-wrap: wrap;
+    margin-top: 0.42vw;
+  }
+  .studioHead h1 {
+    font: 600 clamp(32px, 3.1vw, 52px)/1.2 "STZhongsong", "Songti SC", "SimSun", serif;
+    letter-spacing: 0.06em;
+    color: var(--ink);
+    margin: 0;
+  }
+  .studioHead em {
+    font: italic clamp(18px, 1.45vw, 25px) Georgia, serif;
+    color: var(--sub);
+  }
+  .studioHead span {
+    color: var(--sub);
+    font-size: var(--headline);
+  }
+  :is(.deskGrid, .curation) {
+    display: grid;
+    grid-template-columns: minmax(0, 63fr) minmax(0, 37fr);
+    gap: 2vw;
+  }
+  :is(.deskGrid, .curation) > * {
+    min-width: 0;
+  }
+  :where(.deskGrid, .curation, .deskZoom) :is(button, a, select) {
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    min-width: 0;
+    padding: 0;
+  }
+  :where(.deskGrid, .curation, .deskZoom) :is(button, a, select):hover {
+    background-color: var(--aevora-hover);
+  }
+  :is(.deskGrid, .curation, .deskZoom) button:disabled {
+    cursor: default;
+    opacity: 0.54;
+  }
+  .deskLeft {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+  .deskStage {
+    display: grid;
+    place-items: center;
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--corner);
+    width: 100%;
+    background: black;
+    color: white;
+    container-type: inline-size;
+    box-shadow: 0 0 0 2px var(--aevora-border-strong);
+    max-height: none;
+  }
+  .deskLeft .deskStage {
+    width: 100%;
+    max-height: none;
+  }
+  .deskStage > span:not(.deskLayers) {
+    z-index: 1;
+    background: #0009;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
+  .deskZoom[open] {
+    display: block;
+  }
+  .deskZoom .deskStage {
+    margin-inline: auto;
+  }
+  .deskZoom p {
+    margin: 16px 0;
+  }
+  .deskZoom .deskStage > img {
+    max-width: 100%;
+    max-height: 100%;
+  }
+  .deskActions button, .deskStage {
+    transition: filter 0.15s ease;
+  }
+  .deskMenu button, .deskMenu a {
+    text-decoration: none;
+  }
+  .deskMenu span {
+    font-variant-numeric: tabular-nums;
+  }
+  .moodList button:hover img {
+    filter: brightness(1.1);
+  }
+  .deskStage > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .deskStage > svg {
+    position: absolute;
+    right: 2.4%;
+    top: 4%;
+    width: 4cqw;
+    height: 4cqw;
+    filter: drop-shadow(0 1px 2px black);
+    color: white;
+  }
+  .deskLayers {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    color: white;
+  }
+  .stageClock, .stageWidget {
+    position: absolute;
+    text-align: left;
+    line-height: 1.13;
+    overflow: hidden;
+  }
+  .stageClock {
+    font-family: "Segoe UI", sans-serif;
+    font-weight: 600;
+    text-shadow: 0 1px 4px #0007;
+  }
+  .stageClock small {
+    display: block;
+    white-space: nowrap;
+  }
+  .stageWidget {
+    display: grid;
+    place-items: center;
+    background: var(--aevora-widget-bg);
+    font-size: 1.48cqw;
+    border-radius: 1cqw;
+  }
+  .stageWorkspace {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    padding: 5%;
+    align-content: center;
+    gap: 7%;
+  }
+  .stageWorkspace img, .stageWorkspace svg {
+    width: 100%;
+    height: 100%;
+    max-height: 3.6cqw;
+    object-fit: contain;
+  }
+  .stageDock {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: end;
+    justify-content: center;
+  }
+  .stageDock > [data-side] {
+    background: transparent;
+    flex: none;
+    width: 100%;
+    height: 100%;
+    padding: 1%;
+    zoom: 0.55;
+    pointer-events: none;
+  }
+  .stageDock > [data-side] > :is(img, span) {
+    display: none;
+  }
+  .deskActions {
+    display: flex;
+    gap: 1.14vw;
+    align-self: stretch;
+    margin-top: 1.26vw;
+    flex-wrap: wrap;
+  }
+  .deskActions button, .deskZoom button {
+    border-radius: 100px;
+    display: flex;
+    gap: 0.7vw;
+    align-items: center;
+    justify-content: center;
+    min-height: clamp(36px, 2.98vw, 48px);
+    border: 1px solid var(--aevora-border-strong);
+    padding: 0 1.65vw;
+    font-size: var(--body);
+    font-weight: 550;
+    background: var(--studio-panel);
+  }
+  .deskActions button.editDesktop, .deskZoom button:last-of-type {
+    background: var(--wine);
+    color: var(--aevora-accent-contrast);
+    border-color: var(--aevora-accent);
+    min-width: 13vw;
+  }
+  .deskActions button:hover {
+    filter: brightness(1.16);
+  }
+  .deskActions svg {
+    width: 1.25em;
+    height: 1.25em;
+  }
+  dialog.deskZoom:not([open]) {
+    display: none !important;
+  }
+  .deskZoom {
+    margin: auto;
+    color: var(--ink);
+    background: var(--studio-panel);
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--corner);
+    max-width: 94vw;
+  }
+  .deskZoom::backdrop {
+    background: rgb(0 0 0/0.75);
+  }
+  .deskZoom .deskStage {
+    max-height: 76vh;
+  }
+  .deskZoom button {
+    display: inline-flex;
+    margin-right: 12px;
+  }
+  .deskQuick {
+    display: grid;
+    grid-template-rows: 14fr 28fr 44fr;
+    gap: 1vw;
+    align-self: start;
+    min-height: 23vw;
+    height: calc(100% - 4.3vw);
+    padding-block: 0.3vw 1.2vw;
+  }
+  .deskQuick > *, .moodPanel {
+    border: 1px solid var(--line);
+    border-radius: var(--corner);
+    background:
+      linear-gradient(143deg, color-mix(in srgb, var(--aevora-hover) 42%, transparent), transparent 65%),
+      var(--studio-panel);
+    min-width: 0;
+  }
+  .deskQuick svg {
+    width: 1.42em;
+    height: 1.42em;
+    stroke-width: 1.5;
+    flex: none;
+  }
+  .deskScreen, .deskFile, .deskMenu :is(button, a) {
+    display: flex;
+    align-items: center;
+    font-size: clamp(14px, 1.18vw, 19px);
+    gap: 1.1vw;
+    padding: 0 1.26vw;
+  }
+  .deskScreen {
+    position: relative;
+    min-height: 40px;
+  }
+  .deskScreen select {
+    appearance: none;
+    flex: 1;
+    align-self: stretch;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    padding-right: 22px;
+  }
+  .deskScreen option {
+    background: var(--studio-panel);
+  }
+  .deskScreen svg:last-child {
+    position: absolute;
+    right: 1vw;
+    pointer-events: none;
+    width: 1.1em;
+  }
+  .deskFile {
+    padding: 0.76vw 1vw;
+    gap: 1.5vw;
+  }
+  .deskFile img {
+    width: 32%;
+    height: 100%;
+    max-height: 6vw;
+    object-fit: cover;
+    border: 1px solid var(--aevora-border-strong);
+    border-radius: 8px;
+  }
+  .deskFile div {
+    min-width: 0;
+    display: grid;
+    gap: 0.35vw;
+  }
+  .deskFile strong, .deskFile small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 500;
+  }
+  .deskFile strong {
+    font-size: var(--headline);
+  }
+  .deskFile small {
+    font-size: var(--body);
+    color: var(--sub);
+  }
+  .deskMenu {
+    display: grid;
+    grid-template-rows: repeat(3, 1fr);
+    overflow: hidden;
+  }
+  .deskMenu :is(button, a) {
+    padding: 0 1.55vw;
+    min-height: 38px;
+    gap: 1.65vw;
+    white-space: nowrap;
+  }
+  .deskMenu :is(button, a) + * {
+    border-top: 1px solid var(--line);
+  }
+  .deskMenu :is(button, a) > svg:last-child {
+    margin-left: auto;
+    width: 1em;
+  }
+  .deskMenu span {
+    margin-left: auto;
+  }
+  .deskMenu span + svg:last-child {
+    margin-left: 0;
+  }
+  .curationHead {
+    display: flex;
+    align-items: center;
+    gap: 1.65vw;
+    border-top: 1px solid var(--aevora-border-strong);
+    padding: 0.46vw 0.25vw;
+    margin-top: 1.1vw;
+    font-size: var(--body);
+    color: var(--sub);
+  }
+  .curation {
+    grid-template-columns: minmax(0, 56fr) minmax(0, 44fr);
+    gap: 1.1vw;
+    margin-bottom: 5vw;
+    align-items: stretch;
+  }
+  .moodPanel {
+    display: flex;
+    flex-direction: column;
+    padding: 0 1.1vw 1.15vw;
+    container-type: inline-size;
+  }
+  .moodPanel h2 {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.52vw;
+    margin: 0;
+    border-bottom: 1px solid var(--line);
+    min-height: clamp(39px, 3.16vw, 53px);
+    font-weight: 600;
+    font-size: var(--headline);
+    line-height: 1.4;
+  }
+  .moodPanel h2::before {
+    content: "";
+    background: var(--wine);
+    height: 1.15em;
+    width: 4px;
+    margin-right: 0.7vw;
+    border-radius: 2px;
+  }
+  .moodPanel h2 small {
+    font-size: clamp(10px, 0.92vw, 15px);
+    font-weight: 450;
+    text-transform: uppercase;
+  }
+  .moodPanel h2 span {
+    font-size: var(--fine);
+    font-weight: 400;
+    color: var(--sub);
+    margin-left: auto;
+  }
+  .moodList {
+    margin-top: 0.95vw;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.92fr);
+    gap: 0.9vw;
+    flex: 1;
+    min-height: 0;
+  }
+  .moodList button {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    border: 1px solid var(--aevora-border-strong);
+    border-radius: var(--corner);
+    overflow: hidden;
+    text-align: left;
+    padding-bottom: 0.7vw;
+  }
+  .moodList img {
+    width: 100%;
+    height: 16.8cqw;
+    aspect-ratio: 1.33;
+    object-fit: cover;
+    border-radius: 10px;
+    margin-bottom: 0.44vw;
+  }
+  .moodList button[aria-pressed="true"] {
+    outline: 2px solid var(--wine);
+    outline-offset: -2px;
+  }
+  .moodList :is(strong, small, span) {
+    margin-inline: 2.45cqw;
+    font-size: clamp(11px, 2.14cqw, 16px);
+    line-height: 1.6;
+    font-weight: 500;
+  }
+  .moodList small {
+    color: var(--sub);
+    font-size: clamp(10px, 1.88cqw, 14px);
+  }
+  .moodList span {
+    margin-top: auto;
+    display: flex;
+    gap: 0.8cqw;
+    padding-top: 0.44vw;
+  }
+  .moodList i {
+    width: 1.9cqw;
+    aspect-ratio: 1;
+    border: 1px solid #ffffff35;
+    border-radius: 50%;
+  }
+  .moodList button.discover {
+    align-items: center;
+    justify-content: center;
+    border-style: dashed;
+    gap: 0.5vw;
+    font-size: var(--body);
+    text-align: center;
+  }
+  .discover svg {
+    width: 1.9em;
+    height: 1.9em;
+    margin-bottom: 0.7vw;
+  }
+  .atmosphere {
+    padding-bottom: 0.46vw;
+  }
+  .atmosphere fieldset {
+    min-width: 0;
+    flex: 1;
+    display: grid;
+    grid-template-rows: repeat(4, minmax(42px, 1fr));
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  .ambientRow {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 32fr 24fr 8fr 29fr;
+    gap: 2cqw;
+    min-height: 42px;
+    font-size: clamp(12px, 3cqw, 16px);
+  }
+  .ambientRow + .ambientRow {
+    border-top: 1px solid var(--line);
+  }
+  .ambientRow strong {
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .ambientRow small {
+    font-size: 0.79em;
+    color: var(--sub);
+    font-weight: 400;
+    margin-left: 0.6vw;
+  }
+  .ambientRow input[type="range"] {
+    appearance: none;
+    width: 100%;
+    min-width: 0;
+    height: 6px;
+    accent-color: var(--wine);
+    border-radius: 10px;
+    background: linear-gradient(to right, var(--aevora-accent) var(--fill, 0%), var(--aevora-border-strong) 0);
+  }
+  .ambientRow input::-webkit-slider-thumb {
+    appearance: none;
+    background: var(--aevora-accent-contrast);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    box-shadow: 0 1px 4px #0006;
+  }
+  .ambientRow output {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .modeBar {
+    display: flex;
+    border-radius: 24px;
+    border: 1px solid var(--line);
+    background: var(--aevora-hover);
+  }
+  .modeBar button {
+    flex: 1;
+    padding: 4px 0;
+    font-size: 0.86em;
+    border-radius: 22px;
+    white-space: nowrap;
+  }
+  .modeBar [aria-pressed="true"] {
+    background: var(--wine);
+    color: white;
+  }
+  .soundRow {
+    grid-template-columns: 1fr auto minmax(44px, 16%) auto;
+  }
+  .soundRow label {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 0.45vw;
+    gap: 0.6vw;
+    background: var(--aevora-hover);
+  }
+  .soundRow select {
+    font-size: 0.92em;
+  }
+  .soundRow option {
+    background: var(--studio-panel);
+  }
+  .soundRow button {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--line);
+  }
+  .soundRow svg {
+    width: 18px;
+    height: 18px;
+  }
+  .night {
+    grid-template-columns: auto 1fr auto;
+  }
+  .night small {
+    display: block;
+    margin: 3px 0 0;
+  }
+  .night button.ant-switch {
+    background: var(--aevora-border-strong);
+    padding: 0;
+  }
+  .night button.ant-switch-checked {
+    background: var(--wine);
+  }
+  .wallDetails {
+    margin: 0;
+  }
+}
+@container (max-width: 480px) {
+  .studio .canvas .ambientRow strong small {
+    display: block;
+    margin: 2px 0;
+  }
+  .studio .canvas .moodPanel h2 span {
+    display: none;
+  }
+}
+@container desktop (max-width: 850px) {
+  .studio .canvas[data-page="desktop"] {
+    .curation {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    .deskQuick {
+      height: auto;
+      align-self: stretch;
+    }
+    .deskGrid {
+      grid-template-columns: minmax(0, 3fr) minmax(236px, 2fr);
+    }
+    .studioHead span {
+      display: none;
+    }
+  }
+}
+@container desktop (max-width: 680px) {
+  .studio .canvas[data-page="desktop"] {
+    .deskGrid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+    .deskQuick {
+      gap: 10px;
+      grid-template-rows: auto;
+    }
+    .deskFile img {
+      max-height: 75px;
+      width: 110px;
+    }
+    .deskActions {
+      margin-top: 14px;
+    }
+    .curationHead {
+      margin: 20px 0 8px;
+      flex-wrap: wrap;
+    }
+    .moodPanel {
+      padding: 0 12px 12px;
+    }
+    .moodList {
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .moodList img {
+      height: 32cqw;
+    }
+    .moodList button {
+      padding-bottom: 10px;
+    }
+    .deskMenu :is(button, a), .deskScreen {
+      padding: 8px 16px;
+      gap: 14px;
+    }
+    .deskFile {
+      padding: 10px;
+      gap: 14px;
+    }
+    .moodList {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .studioHead {
+      padding-bottom: 18px;
+    }
+  }
+}
+.studio .canvas[data-page="desktop"] {
+  .deskStage > img {
+    user-select: none;
+  }
+  .deskActions button {
+    white-space: nowrap;
+  }
+  .deskStage img {
+    pointer-events: none;
+  }
+  .stageWorkspace b {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .stageClock small {
+    padding-left: 0.2em;
+    font-weight: 450;
+  }
+  .deskMenu :is(button, a) {
+    text-decoration: none;
+  }
+  .deskStage:focus-visible, .moodList button:focus-visible {
+    outline: 2px solid var(--aevora-accent);
+    outline-offset: 2px;
+  }
+  .moodList button[aria-pressed="true"] img {
+    border: 1px solid var(--wine);
+  }
+  .stageDock[data-side="top"] {
+    align-items: start;
+  }
+  .stageDock[data-side="left"] {
+    justify-content: start;
+  }
+  .stageDock[data-side="right"] {
+    justify-content: end;
+  }
+  .deskZoom .deskStage > span {
+    overflow: hidden;
+  }
+  .deskZoom p {
+    font-size: var(--body);
+  }
+}
+@media (max-height: 820px) and (min-width: 861px) {
+  .studio .rail nav {
+    gap: 20px;
+    padding-top: 12px;
+  }
+  .studio .rail nav a {
+    min-height: 52px;
+  }
+  .studio .canvas[data-page="desktop"] {
+    .studioHead div {
+      margin-top: 0;
+    }
+    .deskActions {
+      margin-top: 12px;
+    }
+    .studioHead {
+      padding-bottom: 12px;
+    }
+    .curationHead {
+      margin-top: 13px;
+    }
+    .moodList {
+      margin-top: 10px;
+    }
+    .moodPanel {
+      padding-bottom: 10px;
+    }
+    .moodList img {
+      height: 15cqw;
+    }
+    .ambientRow {
+      min-height: 39px;
+    }
+    .atmosphere fieldset {
+      grid-template-rows: repeat(4, minmax(39px, 1fr));
+    }
+  }
+}
+@media (max-width: 860px) {
+  .studio .rail nav {
+    gap: 20px;
+  }
+}

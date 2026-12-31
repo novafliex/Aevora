@@ -48,7 +48,7 @@ export function Navigation() {
   const location = useLocation();
   const zh = i18n.language.startsWith("zh");
   return (
-    <aside className="rail">
+    <aside className="rail" style={{"--ridge":'url("./ridge.webp")'}}>
       <div className="brand" data-tauri-drag-region="">
         <img src="./logo.svg" width="26" height="26" alt="" draggable={false} />
         <span>

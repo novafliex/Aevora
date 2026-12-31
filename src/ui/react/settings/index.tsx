@@ -25,8 +25,8 @@ await Promise.all([
   window.setSizeConstraints({ minWidth: 600, minHeight: 400 }),
   window.setSize(
     new LogicalSize(
-      Math.min(1160, Math.floor(screen.availWidth * .94)),
-      Math.min(740, Math.floor(screen.availHeight * .92)),
+      Math.min(1553, Math.floor(screen.availWidth * .94)),
+      Math.min(992, Math.floor(screen.availHeight * .92)),
     ),
   ),
 ]);
