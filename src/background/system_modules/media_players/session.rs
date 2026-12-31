@@ -2,9 +2,9 @@
 //!
 //! Windows GSMTC addresses sessions by app id (AUMID); two sessions of the same app can
 //! exist at once and a session closure/reopen reuses the app id. Every media action is
-//! bound to an app id **plus** an instance key produced from the loaded session object
-//! and its track fingerprint, so stale controls, menus and async requests can never
-//! operate on a different (or newer) session.
+//! bound to an app id **plus** an instance key fixed when the session object is loaded,
+//! so stale controls, menus and async requests can never operate on a different (or newer)
+//! session.
 
 use seelen_core::system_state::MediaPlayer;
 
@@ -41,9 +41,10 @@ pub fn detect_capabilities(
     }
 }
 
-/// Builds an instance key for newly loaded data. `token` is a stable, unique-for-this-load
-/// platform value (the GSMTC session object address); `track` distinguishes in-place
-/// track changes of the same object (title, author, duration).
+/// Builds an instance key for a loaded session. `token` is a platform value unique per
+/// loaded session object; the track fingerprint captured at load time helps distinguish a
+/// replacement that reuses the same address. The key is computed once per load and kept
+/// stable across track changes.
 pub fn instance_key(
     app_id: &str,
     token: u64,
