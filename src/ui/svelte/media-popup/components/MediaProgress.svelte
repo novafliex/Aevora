@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { getPlaybackClock } from "../state.svelte";
-  import type { MediaPlayer } from "@seelen-ui/lib/types";
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
+  import type { MediaPlayer } from "@seelen-ui/lib/types";
   import { onDestroy, untrack } from "svelte";
   import { createControlWriter } from "libs/ui/svelte/utils/controlWriter.ts";
-  import { trackKey } from "libs/ui/music/policy";
+  import { sessionCapabilities, sessionIdentity, trackKey } from "libs/ui/music/policy";
   import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import { formatMediaTime, mediaTimelineInfo } from "../mediaModel.ts";
+  import { getPlaybackClock } from "../state.svelte";
 
   interface Props {
     session: MediaPlayer;
@@ -21,7 +21,8 @@
   let anchor = $state.raw<PlaybackAnchor | null>(null);
 
   const timeline = $derived(mediaTimelineInfo(session.timeline));
-  const seekable = $derived(session.availableControls.seek && timeline.valid);
+  const capabilities = $derived(sessionCapabilities(session));
+  const seekable = $derived(capabilities.seek && timeline.valid);
 
   $effect(() => {
     const sample = mediaPlaybackSample(session);
@@ -43,22 +44,30 @@
   const writer = createControlWriter(
     200,
     (key, positionSeconds) => {
-      const [id, track] = JSON.parse(key) as [string, string];
-      // A queued scrub must not be sent to a newly selected source or song.
-      if (trackKey(session) !== track) return Promise.resolve();
-      return invoke(SeelenCommand.MediaSeek, { id, position: Math.round(positionSeconds * 1_000_000_000) });
+      const [id, instanceId, track] = JSON.parse(key) as [string, string, string];
+      // A queued scrub must not be sent to a newly selected source, session instance or
+      // song; stale queued requests are dropped instead of retargeted.
+      if (!instanceId || !session) return Promise.resolve();
+      if (trackKey(session) !== track || sessionIdentity(session) !== instanceId) return Promise.resolve();
+      if (session.umid !== id) return Promise.resolve();
+      return invoke(SeelenCommand.MediaSeek, {
+        id,
+        instanceId,
+        position: Math.round(positionSeconds * 1_000_000_000),
+      });
     },
     (_key, error) => console.error(error),
   );
   onDestroy(() => writer.flushAndDispose());
 
   function onSeekInput(e: Event & { currentTarget: HTMLInputElement }) {
+    if (!seekable) return;
     const track = trackKey(session);
     seekingTrackKey ??= track;
     if (seekingTrackKey !== track) return;
     isSeeking = true;
     seekingPositionSeconds = Number(e.currentTarget.value);
-    writer.set(JSON.stringify([session.umid, track]), seekingPositionSeconds);
+    writer.set(JSON.stringify([session.umid, sessionIdentity(session), track]), seekingPositionSeconds);
   }
 
   function onSeekCommit() {

@@ -54,6 +54,35 @@ test("late reply from an old source cannot clear the new source's pending state"
   assertEquals(state, { pending: false, failed: false });
 });
 
+test("a same-app replacement (different instance target) invalidates the old reply", async () => {
+  let state: unknown;
+  let rejectOld!: (reason: unknown) => void;
+  const controller = new MediaCommand((value) => state = value);
+  controller.setTarget("QQMusic.exe#1:a");
+  const old = controller.run(() => new Promise((_, reject) => rejectOld = reject));
+  controller.setTarget("QQMusic.exe#2:b");
+  rejectOld(new Error("Session changed"));
+  await old;
+  assertEquals(state, { pending: false, failed: false });
+});
+
+test("an old target's success reply does not clear the new target's pending state", async () => {
+  let state: unknown;
+  let finishOld!: () => void;
+  let finishNew!: () => void;
+  const controller = new MediaCommand((value) => state = value);
+  controller.setTarget("QQMusic.exe#1:a");
+  const old = controller.run(() => new Promise<void>((resolve) => finishOld = resolve));
+  controller.setTarget("QQMusic.exe#2:b");
+  const current = controller.run(() => new Promise<void>((resolve) => finishNew = resolve));
+  finishOld();
+  await old;
+  assertEquals(state, { pending: true, failed: false });
+  finishNew();
+  await current;
+  assertEquals(state, { pending: false, failed: false });
+});
+
 test("a hung command times out without automatically retrying or claiming playback changed", async () => {
   let state: unknown;
   let sent = 0;

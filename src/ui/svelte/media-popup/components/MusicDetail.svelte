@@ -7,7 +7,7 @@
   import { emit, listen } from "@tauri-apps/api/event";
   import { FileIcon } from "libs/ui/svelte/components/Icon";
   import { activatePlayer } from "libs/ui/music/activation";
-  import { chooseSource, loadPrefs, savePrefs, loadLyrics, storeLyrics, linesAt, trackKey, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
+  import { chooseSource, findSession, loadPrefs, savePrefs, loadLyrics, storeLyrics, linesAt, trackKey, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sessionCapabilities, sessionIdentity, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
   import { getQqLyrics, isQqMusic, showQqDesktopLyrics, supportsQqLocalLyrics } from "libs/ui/music/local-source";
   import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
@@ -17,6 +17,8 @@
   let revision=$state(0);
   let message=$state("");
   const selected=$derived(chooseSource(globalState.sessions,prefs));
+  const capabilities=$derived(sessionCapabilities(selected));
+  const canLyrics=$derived(capabilities.canShowLyrics);
   let anchor = $state.raw<PlaybackAnchor | null>(null);
   $effect(() => {
     const sample = mediaPlaybackSample(selected);
@@ -26,17 +28,20 @@
     if (next !== previous) anchor = next;
   });
   const current = $derived(playbackPositionMs(anchor, screen.now));
-  const lines=$derived.by(()=>{revision;return loadLyrics(selected)});
-  const requestKey=$derived(selected?trackKey(selected):"");
+  // Lyrics are only shown for sessions whose normalized capabilities expose a lyrics source.
+  const lines=$derived.by(()=>{revision;return capabilities.canShowLyrics ? loadLyrics(selected) : []});
+  const requestKey=$derived(selected && capabilities.canShowLyrics ? trackKey(selected) : "");
   $effect(()=>{
     const key=requestKey,player=untrack(()=>selected);
     message="";
     if(!key||!player||!supportsQqLocalLyrics(player)||loadLyrics(player).length)return;
     let canceled=false;
     let timer:ReturnType<typeof setTimeout>|undefined;
+    const identity=sessionIdentity(player);
     async function request(retry:boolean){
       const text=await getQqLyrics(player!);
-      if(canceled||!selected||trackKey(selected)!==key||loadLyrics(selected).length)return;
+      const now=selected;
+      if(canceled||!now||sessionIdentity(now)!==identity||trackKey(now)!==key||loadLyrics(now).length)return;
       if(text){storeLyrics(player!,text);revision++;message=tr("QQ 音乐本地歌词","QQ Music local lyrics");}
       else if(retry)timer=setTimeout(()=>request(false),4500);
     }
@@ -48,11 +53,12 @@
   let openingLyrics = $state(false);
   async function openDesktopLyrics() {
     const player = selected;
-    if (!player || openingLyrics) return;
+    if (!player || openingLyrics || !isQqMusic(player)) return;
     openingLyrics = true;
+    const identity = sessionIdentity(player);
     const enabled = await showQqDesktopLyrics(player);
     openingLyrics = false;
-    if (selected?.umid !== player.umid) return;
+    if (!selected || sessionIdentity(selected) !== identity) return;
     message = enabled
       ? tr("QQ 音乐桌面歌词已开启", "QQ Music desktop lyrics enabled")
       : tr("请展开 QQ 音乐主窗口，点击底栏的「词」。", "Open QQ Music and click the lyrics button on the playback bar.");
@@ -62,9 +68,11 @@
     const file=input.files?.[0],session=selected;
     if(!file||!session)return;
     const id=trackKey(session);
+    const identity=sessionIdentity(session);
     try{
       const text=await file.text();
-      if(!selected||trackKey(selected)!==id)throw new Error("The track changed while importing.");
+      const now=selected;
+      if(!now||sessionIdentity(now)!==identity||trackKey(now)!==id)throw new Error("The track changed while importing.");
       const imported=storeLyrics(session,text);
       void emit(lyricImportEvent, {key:id,text});
       revision++;
@@ -72,6 +80,15 @@
       message=imported.length+tr(" 行歌词已导入"," timed lyric lines imported");
     }catch(error){message=String(error)}
     input.value="";
+  }
+  async function openPlayer() {
+    const player = selected;
+    if (!player || !findSession(globalState.sessions, player)) return;
+    try { await activatePlayer(player); message = ""; } catch (e) { message = String(e); }
+  }
+  function setDisplayMode(value: DisplayMode) {
+    if (value !== "song" && !canLyrics) return;
+    if (value === "song" || selected) patch({mode:value});
   }
   onMount(()=>{
     const update=(event:StorageEvent)=>{if(event.key===preferenceKey)prefs=loadPrefs();if(event.key?.startsWith("fliex.music.lyrics."))revision++};
@@ -85,7 +102,7 @@
 {#if selected}
 <section class="music-detail">
   <div class="detail-main">
-    <button class="detail-cover" onclick={()=>activatePlayer(selected!).catch(e=>message=String(e))} title={tr("打开当前播放器","Open current player")}>
+    <button class="detail-cover" onclick={openPlayer} title={tr("打开当前播放器","Open current player")}>
       {#if selected.thumbnail}<img src={convertFileSrc(selected.thumbnail)} alt="Album cover"/>{:else}<FileIcon class="cover" umid={selected.umid}/>{/if}
       <strong>{selected.title}</strong><small>{selected.author}</small>
     </button>
@@ -96,10 +113,12 @@
         <small>{lines[index+1]?.text || ""}</small>
       {:else}
         <strong>{selected.title}</strong>
-        {#if isQqMusic(selected)}
+        {#if isQqMusic(selected) && capabilities.canShowLyrics}
           <button class="setting" onclick={openDesktopLyrics} disabled={openingLyrics}>{tr("打开 QQ 音乐桌面歌词", "Show QQ Music desktop lyrics")}</button>
         {/if}
-        <small>{tr("导入 LRC 可在桌面栏内滚动显示。","Import LRC for synchronized lyrics inside the Dock.")}</small>
+        {#if canLyrics}
+          <small>{tr("导入 LRC 可在桌面栏内滚动显示。","Import LRC for synchronized lyrics inside the Dock.")}</small>
+        {/if}
       {/if}
       <MediaProgress session={selected}/>
       <MediaTransport session={selected}/>
@@ -109,7 +128,7 @@
     <button class="setting" onclick={()=>patch({lockedId:prefs.lockedId?null:selected!.umid})}>{prefs.lockedId?tr("解除锁定","Unlock"):tr("锁定播放器","Lock player")}</button>
     <button class="setting" onclick={()=>patch({defaultId:selected!.umid,manualId:null,lockedId:null})}>{prefs.defaultId===selected.umid?"✓ ":""}{tr("设为默认播放器","Set default")}</button>
     <label>{tr("媒体来源","Source")} <select value={prefs.manualId||""} onchange={e=>patch({manualId:e.currentTarget.value||null,lockedId:null})}><option value="">{tr("自动","Auto")}</option>{#each globalState.sessions as s}<option value={s.umid}>{s.owner.name}</option>{/each}</select></label>
-    <label>{tr("显示模式","Mode")}<select value={prefs.mode} onchange={e=>patch({mode:e.currentTarget.value as DisplayMode})}><option value="song">{tr("歌曲信息","Song information")}</option><option value="lyrics">{tr("滚动歌词","Lyrics")}</option><option value="auto">{tr("自动","Auto")}</option></select></label>
+    <label>{tr("显示模式","Mode")}<select value={prefs.mode} onchange={e=>void setDisplayMode(e.currentTarget.value as DisplayMode)}><option value="song">{tr("歌曲信息","Song information")}</option>{#if canLyrics}<option value="lyrics">{tr("滚动歌词","Lyrics")}</option><option value="auto">{tr("自动","Auto")}</option>{/if}</select></label>
     <label>{tr("歌词偏移 (毫秒)","Lyrics offset (ms)")}<input type="number" min="-10000" max="10000" step="250" value={prefs.offset} onchange={e=>patch({offset:Math.max(-10000,Math.min(10000,Number(e.currentTarget.value)||0))})}/></label>
     <label class="import">{tr("导入 LRC","Import LRC")}<input type="file" accept=".lrc,text/plain" onchange={importLrc}/></label>
   </div>

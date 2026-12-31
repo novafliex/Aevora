@@ -1,9 +1,10 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { invoke, SeelenCommand } from "@seelen-ui/lib";
   import { Icon, SpecificIcon } from "libs/ui/svelte/components/Icon";
   import { nanosecondsToPlayingTime } from "libs/ui/utils";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import type { MediaPlayer } from "@seelen-ui/lib/types";
+  import { sessionIdentity } from "libs/ui/music/policy";
 
   interface Props {
     playing: MediaPlayer;
@@ -34,19 +35,19 @@
   <div class="player-controls">
     <button
       data-skin="transparent"
-      onclick={() => invoke(SeelenCommand.MediaPrev, { id: playing.umid })}
+      onclick={() => invoke(SeelenCommand.MediaPrev, { id: playing.umid, instanceId: sessionIdentity(playing) })}
     >
       <Icon iconName="IoPlaySkipBack" />
     </button>
     <button
       data-skin="transparent"
-      onclick={() => invoke(SeelenCommand.MediaTogglePlayPause, { id: playing.umid })}
+      onclick={() => invoke(SeelenCommand.MediaTogglePlayPause, { id: playing.umid, instanceId: sessionIdentity(playing) })}
     >
       <Icon iconName={playing.playing ? "IoPause" : "IoPlay"} />
     </button>
     <button
       data-skin="transparent"
-      onclick={() => invoke(SeelenCommand.MediaNext, { id: playing.umid })}
+      onclick={() => invoke(SeelenCommand.MediaNext, { id: playing.umid, instanceId: sessionIdentity(playing) })}
     >
       <Icon iconName="IoPlaySkipForward" />
     </button>

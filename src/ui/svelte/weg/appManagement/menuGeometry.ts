@@ -18,16 +18,27 @@ export function placePopup(anchor: {x:number;y:number;width:number;height:number
   const top = below ? (dock.top + dock.height) * scale + gap : anchor.y * scale - gap - size.height;
   return constrainToWorkArea(x - size.width / 2, top, size.width, size.height, {left:screen.left,top:screen.top,right:screen.left + screen.width,bottom:screen.top + screen.height}, gap);
 }
+export interface MusicMenuSessionInfo {
+  /** Whether the active session has a synchronized lyrics source. */
+  canLyrics: boolean;
+  /** Display name of the active session's app (for the "source" header). */
+  status?: string;
+}
+
 export function musicMenuItems(
-  prefs: { mode: "song" | "lyrics" | "auto" }, callbackEvent: string, zh: boolean,
+  prefs: { mode: "song" | "lyrics" | "auto"; lockedId?: string | null; manualId?: string | null },
+  callbackEvent: string, zh: boolean,
   make: (key: string, label: string, icon: string, checked?: boolean) => ContextMenuItem,
+  session?: MusicMenuSessionInfo,
 ): ContextMenuItem[] {
+  const canLyrics = session?.canLyrics ?? true;
   return [
     make("open", zh ? "打开当前播放器" : "Open current player", "RiWindowsFill"),
     { type: "Separator" },
     { type: "Header", label: zh ? "显示模式" : "Display mode" },
     make("song", zh ? "歌曲信息" : "Song information", "RiMusic2Line", prefs.mode === "song"),
-    make("lyrics", zh ? "滚动歌词" : "Scrolling lyrics", "RiTextSpacing", prefs.mode !== "song"),
+    // Only sessions with a synchronized lyrics source expose the lyrics row.
+    ...(canLyrics ? [make("lyrics", zh ? "滚动歌词" : "Scrolling lyrics", "RiTextSpacing", prefs.mode !== "song")] : []),
     { type: "Separator" },
     make("details", zh ? "播放器设置" : "Player settings", "RiSettings3Line"),
     make("hide", zh ? "隐藏播放器" : "Hide player", "RiCloseCircleLine"),
