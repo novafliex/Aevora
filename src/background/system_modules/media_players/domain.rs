@@ -1,4 +1,4 @@
-﻿use std::path::PathBuf;
+use std::path::PathBuf;
 
 use seelen_core::system_state::{MediaPlayer, MediaPlayerAvailableControls, MediaPlayerTimeline};
 
@@ -34,19 +34,14 @@ pub trait MediaPlayersSystem: Sized + Send + Sync {
 
     fn timeline(&self, id: &str) -> Result<MediaPlayerTimeline>;
 
-    fn skip_next(&self, id: &str) -> Result<()>;
+    fn skip_next(&self, id: &str, instance: Option<&str>) -> Result<()>;
 
-    fn skip_previous(&self, id: &str) -> Result<()>;
+    fn skip_previous(&self, id: &str, instance: Option<&str>) -> Result<()>;
 
-    fn toggle_play_pause(&self, id: &str) -> Result<()>;
+    fn toggle_play_pause(&self, id: &str, instance: Option<&str>) -> Result<()>;
 
     /// `position` in nanoseconds, as the timeline.
-    fn seek(&self, id: &str, position: i64) -> Result<()>;
-
-    /// The instance key currently bound to `id`, when the OS exposes one.
-    fn session_instance(&self, _id: &str) -> Result<Option<String>> {
-        Ok(None)
-    }
+    fn seek(&self, id: &str, instance: Option<&str>, position: i64) -> Result<()>;
 }
 
 /// Raw OS notifications: they only signal what changed, the manager queries the new data.

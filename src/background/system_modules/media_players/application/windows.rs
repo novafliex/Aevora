@@ -124,7 +124,7 @@ impl MediaPlayersSystem for WindowsMediaPlayers {
         let title = properties.Title().unwrap_or_default().to_string_lossy();
         let author = properties.Artist().unwrap_or_default().to_string_lossy();
         let timeline = timeline_from_native(session.GetTimelineProperties()?)?;
-        let instance = instance_key(id, session_token(&session), &title, &author, timeline.end);
+        let instance = instance_key(id);
         let player = MediaPlayer {
             umid: id.to_owned(),
             title,
@@ -176,13 +176,6 @@ impl MediaPlayersSystem for WindowsMediaPlayers {
             .to_string_lossy())
     }
 
-    fn session_instance(&self, id: &str) -> Result<Option<String>> {
-        let found = self
-            .sessions
-            .get(id, |loaded| Some(loaded.instance_key.clone()));
-        Ok(found.flatten())
-    }
-
     fn properties(&self, id: &str) -> Result<PlayerProperties> {
         let properties = self.session(id)?.TryGetMediaPropertiesAsync()?.join()?;
         // some players (e.g. system sounds) do not expose title, artist, or thumbnail.
@@ -213,46 +206,50 @@ impl MediaPlayersSystem for WindowsMediaPlayers {
         )?)
     }
 
-    fn skip_next(&self, id: &str) -> Result<()> {
+    fn skip_next(&self, id: &str, instance: Option<&str>) -> Result<()> {
         if !self.available_controls(id)?.next {
             return Err("This player does not support next track".into());
         }
-        self.control(id, "skip next", |s| s.TrySkipNextAsync()?.join())
+        self.control(id, instance, "skip next", |s| s.TrySkipNextAsync()?.join())
     }
 
-    fn skip_previous(&self, id: &str) -> Result<()> {
+    fn skip_previous(&self, id: &str, instance: Option<&str>) -> Result<()> {
         if !self.available_controls(id)?.previous {
             return Err("This player does not support previous track".into());
         }
-        self.control(id, "skip previous", |s| s.TrySkipPreviousAsync()?.join())
+        self.control(id, instance, "skip previous", |s| {
+            s.TrySkipPreviousAsync()?.join()
+        })
     }
 
-    fn toggle_play_pause(&self, id: &str) -> Result<()> {
+    fn toggle_play_pause(&self, id: &str, instance: Option<&str>) -> Result<()> {
         let controls = self.available_controls(id)?;
         if controls.toggle_play_pause {
-            return self.control(id, "toggle play", |s| s.TryTogglePlayPauseAsync()?.join());
+            return self.control(id, instance, "toggle play", |s| {
+                s.TryTogglePlayPauseAsync()?.join()
+            });
         }
         // some players only expose explicit play and pause commands
         if self.is_playing(id)? {
             if !controls.pause {
                 return Err("This player does not support pause".into());
             }
-            self.control(id, "pause", |s| s.TryPauseAsync()?.join())
+            self.control(id, instance, "pause", |s| s.TryPauseAsync()?.join())
         } else {
             if !controls.play {
                 return Err("This player does not support play".into());
             }
-            self.control(id, "play", |s| s.TryPlayAsync()?.join())
+            self.control(id, instance, "play", |s| s.TryPlayAsync()?.join())
         }
     }
 
-    fn seek(&self, id: &str, position: i64) -> Result<()> {
+    fn seek(&self, id: &str, instance: Option<&str>, position: i64) -> Result<()> {
         if !self.available_controls(id)?.seek {
             return Err("This player does not support seeking".into());
         }
         // Windows expects the position in 100ns ticks
         let ticks = position / 100;
-        self.control(id, "seek", |s| {
+        self.control(id, instance, "seek", |s| {
             s.TryChangePlaybackPositionAsync(ticks)?.join()
         })
     }
@@ -275,10 +272,20 @@ impl WindowsMediaPlayers {
     fn control(
         &self,
         id: &str,
+        instance: Option<&str>,
         action: &str,
         f: impl FnOnce(&GsmtcSession) -> windows_core::Result<bool>,
     ) -> Result<()> {
-        let session = self.session(id)?;
+        // Validate and clone in one lookup. A later replacement cannot redirect this command.
+        let session = self
+            .sessions
+            .get(id, |loaded| {
+                instance
+                    .is_none_or(|key| key == loaded.instance_key)
+                    .then(|| loaded.session.clone())
+            })
+            .flatten()
+            .ok_or("The media session changed or closed")?;
         if !f(&session)? {
             return Err(format!("failed to {action}").into());
         }
@@ -370,10 +377,6 @@ impl Drop for PlayerSession {
             .RemoveTimelinePropertiesChanged(self.timeline_token)
             .log_error();
     }
-}
-
-fn session_token(session: &GsmtcSession) -> u64 {
-    session as *const GsmtcSession as usize as u64
 }
 
 fn session_ids(manager: &GsmtcManager) -> windows_core::Result<Vec<String>> {

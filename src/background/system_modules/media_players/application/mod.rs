@@ -121,8 +121,8 @@ impl MediaPlayersManager {
         for id in &ids {
             let known = self
                 .players
-                .get(id, |entry| entry.removed_at = None)
-                .is_some();
+                .get(id, |entry| entry.removed_at.is_none())
+                .unwrap_or(false);
             if !known {
                 self.load_player(id).log_error();
             }
@@ -145,7 +145,6 @@ impl MediaPlayersManager {
 
     fn load_player(&self, id: &str) -> Result<()> {
         let mut player = self.platform.load_player(id)?;
-        player.instance_id = self.platform.session_instance(id)?.or(player.instance_id);
         refresh_capabilities(&mut player);
         self.players.upsert(
             id.to_owned(),
@@ -237,7 +236,10 @@ impl MediaPlayersManager {
     /// Resolves `id`/`instance` to the currently loaded session, rejecting stale or
     /// departed targets instead of falling back to another source.
     fn resolve(&self, id: &str, instance: Option<&str>) -> Result<PlayerEntry> {
-        let entry = self.players.get(id, |entry| entry.clone());
+        let entry = self
+            .players
+            .get(id, |entry| entry.clone())
+            .filter(|entry| entry.removed_at.is_none());
         let resolution = resolve_target(entry.as_ref().map(|e| &e.player), instance);
         match resolution {
             TargetResolution::Current => entry.ok_or_else(|| "Media player is not loaded".into()),
@@ -248,35 +250,21 @@ impl MediaPlayersManager {
         }
     }
 
-    fn target_is_current(&self, id: &str, instance: Option<&str>) -> Result<()> {
-        let entry = self.players.get(id, |entry| entry.clone());
-        match resolve_target(entry.as_ref().map(|e| &e.player), instance) {
-            TargetResolution::Current => Ok(()),
-            TargetResolution::Replaced => {
-                Err("The media session changed; the action was not sent".into())
-            }
-            TargetResolution::Gone => Err("The media session is no longer available".into()),
-        }
-    }
-
     pub fn skip_next(&self, id: &str, instance: Option<&str>) -> Result<()> {
-        self.target_is_current(id, instance)?;
         if !self.resolve(id, instance)?.player.capabilities.next {
             return Err("This player does not support next track".into());
         }
-        self.platform.skip_next(id)
+        self.platform.skip_next(id, instance)
     }
 
     pub fn skip_previous(&self, id: &str, instance: Option<&str>) -> Result<()> {
-        self.target_is_current(id, instance)?;
         if !self.resolve(id, instance)?.player.capabilities.previous {
             return Err("This player does not support previous track".into());
         }
-        self.platform.skip_previous(id)
+        self.platform.skip_previous(id, instance)
     }
 
     pub fn toggle_play_pause(&self, id: &str, instance: Option<&str>) -> Result<()> {
-        self.target_is_current(id, instance)?;
         if !self
             .resolve(id, instance)?
             .player
@@ -285,17 +273,16 @@ impl MediaPlayersManager {
         {
             return Err("This player does not support play/pause".into());
         }
-        self.platform.toggle_play_pause(id)
+        self.platform.toggle_play_pause(id, instance)
     }
 
     /// `position` in nanoseconds, clamped to the seekable range of the player.
     pub fn seek(&self, id: &str, position: i64, instance: Option<&str>) -> Result<()> {
-        self.target_is_current(id, instance)?;
         if !self.resolve(id, instance)?.player.capabilities.seek {
             return Err("This player does not support seeking".into());
         }
         let (min, max) = seek_range(&self.platform.timeline(id)?);
-        self.platform.seek(id, position.clamp(min, max))
+        self.platform.seek(id, instance, position.clamp(min, max))
     }
 }
 

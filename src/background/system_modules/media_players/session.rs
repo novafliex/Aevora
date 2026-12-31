@@ -41,35 +41,14 @@ pub fn detect_capabilities(
     }
 }
 
-/// Builds an instance key for a loaded session. `token` is a platform value unique per
-/// loaded session object; the track fingerprint captured at load time helps distinguish a
-/// replacement that reuses the same address. The key is computed once per load and kept
-/// stable across track changes.
-pub fn instance_key(
-    app_id: &str,
-    token: u64,
-    title: &str,
-    author: &str,
-    duration_ns: i64,
-) -> String {
-    let fingerprint = track_fingerprint(title, author, duration_ns);
-    format!("{app_id}#{token:x}:{fingerprint:x}")
-}
-
-/// FNV-1a 64-bit hash used for compact, deterministic instance fingerprints.
-pub fn track_fingerprint(title: &str, author: &str, duration_ns: i64) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for part in [title, "\u{1f}", author, "\u{1f}"] {
-        for byte in part.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-    for byte in duration_ns.to_le_bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
+/// Allocate once per load. A reopened player can reuse both its app id and track.
+pub fn instance_key(app_id: &str) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
+    format!(
+        "{app_id}#{:x}",
+        NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 /// Outcome of resolving a requested command target against the loaded sessions.
@@ -170,14 +149,17 @@ mod tests {
     }
 
     #[test]
-    fn instance_key_changes_on_track_change_but_is_stable_for_same_track() {
-        let a = instance_key("chrome.exe", 0x1234, "video A", "channel", 180_000_000_000);
-        let a_again = instance_key("chrome.exe", 0x1234, "video A", "channel", 180_000_000_000);
-        let b = instance_key("chrome.exe", 0x1234, "video B", "channel", 180_000_000_000);
-        let other_session =
-            instance_key("chrome.exe", 0x9999, "video A", "channel", 180_000_000_000);
-        assert_eq!(a, a_again);
-        assert_ne!(a, b);
-        assert_ne!(a, other_session);
+    fn reopening_the_same_track_invalidates_the_previous_controls() {
+        let old = instance_key("chrome.exe");
+        let new = instance_key("chrome.exe");
+        let current = player("chrome.exe", Some(&new), "same track");
+        assert_eq!(
+            resolve_target(Some(&current), Some(&old)),
+            TargetResolution::Replaced
+        );
+        assert_eq!(
+            resolve_target(Some(&current), Some(&new)),
+            TargetResolution::Current
+        );
     }
 }
