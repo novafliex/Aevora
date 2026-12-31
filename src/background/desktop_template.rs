@@ -13,7 +13,6 @@ use std::{
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
-use tauri::Manager;
 use uuid::Uuid;
 
 pub const WORKSPACE: &str = "@local/aevora-workspace";
@@ -116,13 +115,13 @@ pub fn prepare() -> Result<()> {
 
 pub fn remember(active: bool) {
     let dir = SEELEN_COMMON.app_data_dir();
-    if dir.join("desktop-v1.done").is_file() {
-        if let Err(err) = atomic_write_file(
+    if dir.join("desktop-v1.done").is_file()
+        && let Err(err) = atomic_write_file(
             &dir.join("desktop-v1.mode"),
             if active { b"1" } else { b"0" },
-        ) {
-            log::warn!("Could not save desktop selection: {err}");
-        }
+        )
+    {
+        log::warn!("Could not save desktop selection: {err}");
     }
 }
 
@@ -145,9 +144,8 @@ fn entry(path: &Path, name: &str, kind: &str) -> Value {
 }
 
 // Use the shell's original .lnk so Windows keeps arguments, working directory and app identity.
-fn groups() -> [Vec<Value>; 2] {
+fn common_apps() -> Vec<Value> {
     let mut common = Vec::new();
-    let mut work = Vec::new();
     let windows = SEELEN_COMMON.system_dir();
     let explorer = windows.join("explorer.exe");
     if explorer.is_file() {
@@ -155,48 +153,32 @@ fn groups() -> [Vec<Value>; 2] {
     }
     let menu = crate::system_modules::start::StartMenuManager::instance().get_all();
     let mut used = std::collections::HashSet::new();
-    let categories: [(&[&str], bool); 4] = [
-        (
-            &[
-                "msedge.exe",
-                "chrome.exe",
-                "firefox.exe",
-                "brave.exe",
-                "opera.exe",
-            ],
-            false,
-        ),
-        (
-            &[
-                "wechat.exe",
-                "weixin.exe",
-                "telegram.exe",
-                "discord.exe",
-                "qq.exe",
-            ],
-            false,
-        ),
-        (
-            &[
-                "notepad.exe",
-                "calc.exe",
-                "calculatorapp.exe",
-                "snippingtool.exe",
-            ],
-            false,
-        ),
-        (
-            &[
-                "code.exe",
-                "winword.exe",
-                "wps.exe",
-                "libreoffice.exe",
-                "excel.exe",
-            ],
-            true,
-        ),
+    let categories: [&[&str]; 3] = [
+        &[
+            "msedge.exe",
+            "chrome.exe",
+            "firefox.exe",
+            "brave.exe",
+            "opera.exe",
+        ],
+        &[
+            "wechat.exe",
+            "weixin.exe",
+            "telegram.exe",
+            "discord.exe",
+            "qq.exe",
+        ],
+        &[
+            "notepad.exe",
+            "calc.exe",
+            "calculatorapp.exe",
+            "snippingtool.exe",
+        ],
     ];
-    for (candidates, is_work) in categories {
+    for candidates in categories {
+        if common.len() == 3 {
+            break;
+        }
         if let Some(item) = menu.iter().find(|item| {
             let Some(target) = &item.target else {
                 return false;
@@ -218,11 +200,7 @@ fn groups() -> [Vec<Value>; 2] {
                 app["umid"] = json!(umid);
             }
             app["iconPath"] = json!(item.target);
-            if is_work {
-                work.push(app);
-            } else if common.len() < 3 {
-                common.push(app);
-            }
+            common.push(app);
         }
     }
     if common.len() < 3 {
@@ -231,21 +209,7 @@ fn groups() -> [Vec<Value>; 2] {
             common.push(entry(&editor, "记事本", "app"));
         }
     }
-    for (path, name) in [
-        (crate::app::get_app_handle().path().document_dir(), "文档"),
-        (crate::app::get_app_handle().path().download_dir(), "下载"),
-    ] {
-        if let Ok(folder) = path
-            && folder.is_dir()
-        {
-            work.push(entry(&folder, name, "folder"));
-        }
-    }
-    let shell = windows.join("System32").join("cmd.exe");
-    if work.len() < 4 && shell.is_file() {
-        work.push(entry(&shell, "命令提示符", "app"));
-    }
-    [common, work]
+    common
 }
 
 /// Editable desktop widgets seeded by the official template. Kept separate from
@@ -253,9 +217,9 @@ fn groups() -> [Vec<Value>; 2] {
 /// unrelated user configuration.
 pub fn desktop_widgets() -> HashMap<WidgetId, GenericWidgetSettings> {
     let mut instances = HashMap::new();
-    for (slot, entries) in groups().into_iter().enumerate() {
+    for (slot, entries) in [common_apps(), Vec::new()].into_iter().enumerate() {
         let config = json!({
-            "title": if slot == 0 { "AI Workspace" } else { "Development" },
+            "title": if slot == 0 { "常用应用" } else { "AI 工作区" },
             "slot": slot,
             "signature": true,
             "showTitle": true,
@@ -266,7 +230,7 @@ pub fn desktop_widgets() -> HashMap<WidgetId, GenericWidgetSettings> {
             "iconSize": 36,
             "radius": 17,
             "opacity": 45,
-            "symbol": if slot == 0 { "✧" } else { "{}" },
+            "symbol": if slot == 0 { "☆" } else { "✧" },
             "entries": entries
         });
         instances.insert(

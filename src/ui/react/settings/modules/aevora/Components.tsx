@@ -285,6 +285,8 @@ export function Components() {
 
   function scrollToAnchor(anchor: string) {
     if (!anchor) return;
+    const options = document.getElementById("component-options");
+    if (anchor !== "workspace-manager" && options instanceof HTMLDetailsElement) options.open = true;
     if (anchor === "media-settings") setMediaOpen(true);
     if (scrollFrame.current !== undefined) cancelAnimationFrame(scrollFrame.current);
     // Wait for React to open the target <details> and for Layout's scroll-to-top
@@ -354,6 +356,9 @@ export function Components() {
 
   return (
     <>
+      <div id="workspace-manager"><WorkspaceManager /></div>
+      <details className={cs.advanced} id="component-options">
+        <summary>{label("组件库与其他设置","Library and other settings")}</summary>
       <div className={cs.libraryBar}>
         <Input allowClear placeholder={label("搜索组件", "Find components")}
           aria-label={label("搜索组件", "Search components")}
@@ -384,9 +389,7 @@ export function Components() {
         />
       </div>
 
-      <div id="workspace-manager">
-        <WorkspaceManager />
-      </div>
+
 
       <details id="media-settings" open={mediaOpen} className={cs.advanced}
         onToggle={(e) => setMediaOpen(e.currentTarget.open)}>
@@ -440,6 +443,7 @@ export function Components() {
       <details className={cs.advanced} onToggle={(e) => setLayoutOpen(e.currentTarget.open)}>
         <summary>{label("原生时钟与高级布局配置", "Native clock and advanced layout configuration")}</summary>
         {layoutOpen && <AevoraComponents />}
+      </details>
       </details>
     </>
   );
