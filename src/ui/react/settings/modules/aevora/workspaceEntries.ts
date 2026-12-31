@@ -136,8 +136,8 @@ function parseWorkspaceUrl(target: string): ParsedWorkspaceUrl | null {
     const rest = scheme[2]!;
     if (protocol === "http" || protocol === "https" || protocol === "mailto" || protocol === "tel") {
       candidate = trimmed;
-    } else if (/^\d/.test(rest) && /^[^/\\]+$/.test(rest)) {
-      // A bare host:port such as localhost:3000 is not an unknown URL scheme.
+    } else if (/^\d+(?:[/?#][^\\]*)?$/s.test(rest)) {
+      // A bare host:port (optionally with a path) such as localhost:3000 is not an unknown URL scheme.
       candidate = "https://" + trimmed;
     } else {
       return null;

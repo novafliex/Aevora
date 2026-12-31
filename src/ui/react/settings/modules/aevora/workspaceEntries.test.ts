@@ -97,6 +97,17 @@ test("URL identity folds scheme/host/default port without lowercasing path, quer
   assert.notEqual(workspaceUrlIdentity("http://example.com/Path"), workspaceUrlIdentity("https://example.com/Path"));
   assert.equal(workspaceUrlIdentity("https://example.com:443/"), workspaceUrlIdentity("https://EXAMPLE.com/"));
   assert.equal(workspaceUrlIdentity("localhost:3000"), "https://localhost:3000/");
+  // Bare host:port followed by a path or query is still a web address, not an unknown scheme.
+  assert.equal(workspaceUrlIdentity("localhost:3000/app?x=1#top"), "https://localhost:3000/app?x=1#top");
+  const portPath = validateWorkspaceUrl("Example.COM:8080/Path?Q=A");
+  assert.equal(portPath.ok, true);
+  if (portPath.ok) {
+    assert.equal(portPath.target, "Example.COM:8080/Path?Q=A");
+    assert.equal(portPath.identity, "https://example.com:8080/Path?Q=A");
+    assert.equal(portPath.name, "example.com");
+  }
+  assert.equal(workspaceUrlIdentity("localhost:3000\\app"), null);
+  assert.equal(workspaceUrlIdentity("example.com:abc/path"), null);
   assert.equal(workspaceUrlIdentity("mailto:User@Example.com"), "mailto:User@Example.com");
   assert.equal(workspaceUrlIdentity("javascript:alert(1)"), null);
   assert.equal(workspaceUrlIdentity("ftp://example.com/file"), null);

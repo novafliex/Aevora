@@ -73,6 +73,7 @@ export function AddEntryDialog({
   const [tabStopId, setTabStopId] = useState<number | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const [error, setError] = useState<string>();
+  const [saveFailed, setSaveFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pickerBusy, setPickerBusy] = useState(false);
   const [urlOpen, setUrlOpen] = useState(false);
@@ -240,6 +241,11 @@ export function AddEntryDialog({
     if (next !== undefined) requestFocusRow(next);
   }
 
+  function clearError() {
+    setError(undefined);
+    setSaveFailed(false);
+  }
+
   function toggleApp(id: number) {
     if (submittingRef.current) return;
     const app = apps[id];
@@ -247,27 +253,28 @@ export function AddEntryDialog({
     if (!app || !keys?.length) return;
     if (intersects(keys, [...selectedKeys])) {
       setDraft((current) => current.filter((item) => !intersects(workspaceEntryIdentityKeys(item), keys)));
-      setError(undefined);
+      clearError();
       return;
     }
     if (draft.length >= remaining) {
       setError(limitMessage);
+      setSaveFailed(false);
       return;
     }
     setDraft((current) => [...current, workspaceEntryFromStartMenu(app)]);
-    setError(undefined);
+    clearError();
   }
 
   function removeDraft(id: string) {
     if (submittingRef.current) return;
     setDraft((current) => current.filter((item) => item.id !== id));
-    setError(undefined);
+    clearError();
   }
 
   function clearDraft() {
     if (submittingRef.current) return;
     setDraft([]);
-    setError(undefined);
+    clearError();
   }
 
   function handleRowKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, id: number) {
@@ -310,7 +317,7 @@ export function AddEntryDialog({
     if (submittingRef.current || !draft.length) return;
     submittingRef.current = true;
     setSubmitting(true);
-    setError(undefined);
+    clearError();
     void (async () => {
       let failure: string | null = null;
       try {
@@ -321,6 +328,7 @@ export function AddEntryDialog({
       if (!mountedRef.current) return;
       if (failure) {
         setError(failure);
+        setSaveFailed(true);
         setSubmitting(false);
         submittingRef.current = false;
       } else {
@@ -334,7 +342,7 @@ export function AddEntryDialog({
     if (pickerRef.current || submittingRef.current) return;
     pickerRef.current = true;
     setPickerBusy(true);
-    setError(undefined);
+    clearError();
     try {
       const paths = await onPickPaths(type, multiple);
       if (!paths.length) return;
@@ -388,7 +396,7 @@ export function AddEntryDialog({
     }
     setUrlOpen(true);
     setUrlError(undefined);
-    setError(undefined);
+    clearError();
   }
 
   function addUrl() {
@@ -416,7 +424,7 @@ export function AddEntryDialog({
     setUrlOpen(false);
     setUrlValue("");
     setUrlError(undefined);
-    setError(undefined);
+    clearError();
     requestAnimationFrame(() => webButtonRef.current?.focus({ preventScroll: true }));
   }
 
@@ -425,7 +433,7 @@ export function AddEntryDialog({
   const countLabel = zh ? `已选 ${draft.length} 项` : `${draft.length} selected`;
   const confirmLabel = submitting
     ? label("正在添加…", "Adding…")
-    : error
+    : saveFailed
     ? label("重试添加", "Retry")
     : label("确认添加", "Add");
   const closeConfig = {
