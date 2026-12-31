@@ -576,23 +576,23 @@ slu_commands_declaration! {
     GetLocalQqLyrics =
         @async()
         @fallible()
-        get_local_qq_lyrics(id: String, title: String, artist: String, duration: u64) -> Option<String>,
+        get_local_qq_lyrics(id: String, title: String, artist: String, duration: u64, instance_id: Option<String>) -> Option<String>,
     ShowQqDesktopLyrics =
         @async()
         @fallible()
-        show_qq_desktop_lyrics(id: String) -> bool,
+        show_qq_desktop_lyrics(id: String, instance_id: Option<String>) -> bool,
     MediaPrev =
         @fallible()
-        media_prev(id: String),
+        media_prev(id: String, instance_id: Option<String>),
     MediaTogglePlayPause =
         @fallible()
-        media_toggle_play_pause(id: String),
+        media_toggle_play_pause(id: String, instance_id: Option<String>),
     MediaNext =
         @fallible()
-        media_next(id: String),
+        media_next(id: String, instance_id: Option<String>),
     MediaSeek =
         @fallible()
-        media_seek(id: String, position: i64),
+        media_seek(id: String, position: i64, instance_id: Option<String>),
     SetVolumeLevel =
         @fallible()
         set_volume_level(device_id: String, session_id: Option<String>, level: f32),
