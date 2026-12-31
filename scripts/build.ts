@@ -1,7 +1,7 @@
 // Main build orchestrator
 // This file coordinates the build process for Aevora applications
 
-import { parseArgs } from "./build/config.ts";
+import { DEV_SERVER_PORT, parseArgs } from "./build/config.ts";
 import { extractIcons } from "./build/steps/icons.ts";
 import { cleanDist } from "./build/steps/cleanup.ts";
 import { discoverEntryPoints, groupEntryPointsByFramework } from "./build/steps/discover.ts";
@@ -58,7 +58,10 @@ async function main() {
 
   // Step 5: Start dev server if requested (serves entire dist folder)
   if (args.serve) {
-    startDevServer();
+    startDevServer().once("listening", () => {
+      console.info(`Development server running at http://localhost:${DEV_SERVER_PORT}`);
+      console.info("Watching for changes...");
+    });
   }
 
   console.info("\n✓ Build complete!\n");

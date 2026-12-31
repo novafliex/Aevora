@@ -103,6 +103,11 @@ To run with dev server:
 npm run build:ui -- --serve
 ```
 
+The watcher binds to IPv4 loopback. Tauri and the event origin check expect
+`http://localhost:3579`. If Windows reserves the port, preview an existing
+`dist/` with `node serve-fliex.mjs --ephemeral`. This standalone HTTP preview
+does not provide Tauri commands. Keep the Tauri origin check intact.
+
 To run in production mode:
 
 ```bash

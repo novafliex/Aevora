@@ -1,19 +1,10 @@
-// Development server
-
 import express from "express";
+import { fileURLToPath } from "node:url";
 import { DEV_SERVER_PORT, DIST_DIR } from "./config.ts";
 
-/**
- * Starts a local development server to serve built assets
- * Serves static files from the dist directory
- */
-export function startDevServer(): void {
+// Both the build watcher and standalone preview must serve only this checkout's dist.
+export function startDevServer(port = DEV_SERVER_PORT) {
   const app = express();
-
-  app.use(express.static(DIST_DIR));
-
-  app.listen(DEV_SERVER_PORT, () => {
-    console.info(`\nDevelopment server running at http://localhost:${DEV_SERVER_PORT}`);
-    console.info("Watching for changes...\n");
-  });
+  app.use(express.static(fileURLToPath(new URL("../../" + DIST_DIR, import.meta.url))));
+  return app.listen(port, "127.0.0.1");
 }
