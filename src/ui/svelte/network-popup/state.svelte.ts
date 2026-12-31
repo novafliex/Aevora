@@ -86,12 +86,15 @@ widget.onVisibilityChange((visible) => {
   }
 });
 
+// Radio snapshots also change for Bluetooth. Only restart the scan cadence
+// when the panel or Wi-Fi actually changes state.
+const scanEnabled = $derived(
+  isScanning && radios.value.some((radio) => radio.kind === RadioDeviceKind.WiFi && radio.isEnabled),
+);
+
 $effect.root(() => {
   $effect(() => {
-    const wifiEnabled = radios.value.some(
-      (radio) => radio.kind === RadioDeviceKind.WiFi && radio.isEnabled,
-    );
-    if (!isScanning || !wifiEnabled) {
+    if (!scanEnabled) {
       return;
     }
 

@@ -130,7 +130,10 @@ pub fn process(cmd: WegCli) -> Result<()> {
                 .into_iter()
                 .filter(|icon| {
                     let path = normalized_path(&icon.executable_path.to_string_lossy());
-                    path != "c:/windows/explorer.exe" && executables.contains(&path)
+                    // Chrome's tray icon can open its assistant instead of the pinned shortcut.
+                    path != "c:/windows/explorer.exe"
+                        && path.rsplit('/').next() != Some("chrome.exe")
+                        && executables.contains(&path)
                 })
                 .collect();
             if matching.len() == 1 {

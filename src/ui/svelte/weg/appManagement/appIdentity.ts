@@ -38,6 +38,12 @@ const WINDOW_EXECUTABLE_ALIASES = new Map<string, readonly string[]>([
 
 const fileName = (path: string) => normalized(path).split("/").at(-1) || "";
 
+// Chrome's tray endpoint can open an assistant. It does not identify a
+// browser window, profile or installed web app sharing the executable.
+export function isChromeExecutable(path: string): boolean {
+  return fileName(path) === "chrome.exe";
+}
+
 type StartMenuIndex = ReadonlyMap<string, ReadonlySet<string>>;
 type StartMenuSource = StartMenuIndex | readonly StartMenuItem[];
 

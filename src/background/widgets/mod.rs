@@ -48,7 +48,11 @@ use action_queue::{Action, ActionQueue, TargetState};
 
 type WidgetActions = ActionQueue<WidgetWebviewLabel, WidgetTriggerPayload>;
 static PENDING_ACTIONS: LazyLock<Mutex<WidgetActions>> =
-    LazyLock::new(|| Mutex::new(ActionQueue::new(256, 1024)));
+    LazyLock::new(|| {
+        Mutex::new(ActionQueue::new(256, 1024).with_ordered_triggers(
+            |label: &WidgetWebviewLabel| label.widget_id.as_str() == "@seelen/task-switcher",
+        ))
+    });
 static ACTION_DISPATCH_WORKER: CoalescedWorker =
     CoalescedWorker::new("SLU - Widget actions", dispatch_widget_actions, || {
         PENDING_ACTIONS
