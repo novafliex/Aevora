@@ -19,9 +19,3 @@ pub fn has_fixed_runtime() -> bool {
 pub fn is_running_as_appx() -> bool {
     imp::is_running_as_appx()
 }
-
-/// Seelen UI was installed through an OS app package (Windows: MSIX), even if this process was
-/// started outside of it.
-pub fn was_installed_using_msix() -> bool {
-    imp::was_installed_using_msix()
-}

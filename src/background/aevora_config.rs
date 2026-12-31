@@ -52,7 +52,7 @@ fn is_reserved_dos_name(component: &str) -> bool {
         .split('.')
         .next()
         .unwrap_or(component)
-        .trim_end_matches(|ch| ch == ' ' || ch == '.')
+        .trim_end_matches([' ', '.'])
         .to_ascii_uppercase();
     if matches!(
         base.as_str(),
@@ -310,7 +310,6 @@ fn ensure_settings_webview(webview: &tauri::WebviewWindow) -> Result<()> {
     Ok(())
 }
 
-
 const ARCHIVE_VERSION: u64 = 1;
 
 fn encode_archive(snapshot: &seelen_core::state::Settings) -> Result<Vec<u8>> {
@@ -339,11 +338,23 @@ fn parse_archive(bytes: &[u8]) -> Result<seelen_core::state::Settings> {
     }
     // v0 was the unversioned Windows export. Native settings.json stores
     // shortcut and application overrides separately; keep those when absent.
-    if !fields.get("byWidget").is_some_and(serde_json::Value::is_object)
-        || !fields.get("language").and_then(serde_json::Value::as_str).is_some_and(|lang| !lang.trim().is_empty())
-        || !fields.keys().any(|key| matches!(key.as_str(), "monitorsV3" | "activeThemes" | "selectedThemes" | "performanceMode"))
+    if !fields
+        .get("byWidget")
+        .is_some_and(serde_json::Value::is_object)
+        || !fields
+            .get("language")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|lang| !lang.trim().is_empty())
+        || !fields.keys().any(|key| {
+            matches!(
+                key.as_str(),
+                "monitorsV3" | "activeThemes" | "selectedThemes" | "performanceMode"
+            )
+        })
     {
-        return Err("Not an Aevora settings export: missing language, byWidget or layout fields".into());
+        return Err(
+            "Not an Aevora settings export: missing language, byWidget or layout fields".into(),
+        );
     }
     let known = serde_json::to_value(seelen_core::state::Settings::default())?;
     for (key, supplied) in fields.iter() {
@@ -354,7 +365,9 @@ fn parse_archive(bytes: &[u8]) -> Result<seelen_core::state::Settings> {
                 serde_json::Value::Object(_) => supplied.is_object(),
                 _ => true,
             };
-            if !kind_ok { return Err(format!("Invalid value type: {key}").into()); }
+            if !kind_ok {
+                return Err(format!("Invalid value type: {key}").into());
+            }
         }
     }
     let mut value: seelen_core::state::Settings = serde_json::from_value(data)?;
@@ -365,20 +378,33 @@ fn parse_archive(bytes: &[u8]) -> Result<seelen_core::state::Settings> {
 
 fn read_archive(path: &Path) -> Result<(seelen_core::state::Settings, bool, bool)> {
     use std::io::Read;
-    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")) {
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    {
         return Err("Choose a local JSON settings file".into());
     }
-    if !validate_export_target_os(path)? { return Err("Backup file not found".into()); }
+    if !validate_export_target_os(path)? {
+        return Err("Backup file not found".into());
+    }
     let file = File::open(path)?;
     let mut bytes = Vec::new();
-    file.take(MAX_EXPORT_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    file.take(MAX_EXPORT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
     let parsed = parse_archive(&bytes)?;
     let object: serde_json::Value = serde_json::from_slice(&bytes)?;
-    Ok((parsed, object.get("shortcuts").is_none(), object.get("byApp").is_none()))
+    Ok((
+        parsed,
+        object.get("shortcuts").is_none(),
+        object.get("byApp").is_none(),
+    ))
 }
 
 fn backup_location() -> Result<PathBuf> {
-    let parent = crate::utils::constants::SEELEN_COMMON.settings_path().parent().ok_or("Missing settings folder")?;
+    let parent = crate::utils::constants::SEELEN_COMMON
+        .settings_path()
+        .parent()
+        .ok_or("Missing settings folder")?;
     let backups = parent.join("settings-backups");
     std::fs::create_dir_all(&backups)?;
     ensure_safe_parent_chain(&backups)?;
@@ -386,10 +412,17 @@ fn backup_location() -> Result<PathBuf> {
 }
 
 fn archive_current(snapshot: &seelen_core::state::Settings) -> Result<PathBuf> {
-    let path = backup_location()?.join(format!("settings-{}-{}.json",
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis(),
-        uuid::Uuid::new_v4()));
-    if validate_export_target_os(&path)? { return Err("Backup already exists".into()); }
+    let path = backup_location()?.join(format!(
+        "settings-{}-{}.json",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis(),
+        uuid::Uuid::new_v4()
+    ));
+    if validate_export_target_os(&path)? {
+        return Err("Backup already exists".into());
+    }
     write_export_atomic(&path, &encode_archive(snapshot)?, false)?;
     let (verified, _, _) = read_archive(&path)?;
     let mut expected = snapshot.clone();
@@ -411,11 +444,16 @@ impl crate::tauri_handlers::Handlers {
         use crate::state::{FULL_STATE, StateManager};
         use crate::utils::constants::SEELEN_COMMON;
         if action == "folder" {
-            let parent = SEELEN_COMMON.settings_path().parent().ok_or("Missing settings directory")?;
+            let parent = SEELEN_COMMON
+                .settings_path()
+                .parent()
+                .ok_or("Missing settings directory")?;
             return Ok(parent.to_string_lossy().into_owned());
         }
         if action == "backup" {
-            return Ok(archive_current(&FULL_STATE.load().settings)?.to_string_lossy().into_owned());
+            return Ok(archive_current(&FULL_STATE.load().settings)?
+                .to_string_lossy()
+                .into_owned());
         }
         let (mut next, keep_shortcuts, keep_apps) = match action.as_str() {
             "import" | "restore" => read_archive(file.as_deref().ok_or("Choose a settings file")?)?,
@@ -428,10 +466,16 @@ impl crate::tauri_handlers::Handlers {
         let mut previous = None;
         let attempt = StateManager::update_settings(|state| {
             if serde_json::to_value(&state.settings)? != serde_json::to_value(&baseline)? {
-                return Err("Settings changed concurrently. Review the latest settings first.".into());
+                return Err(
+                    "Settings changed concurrently. Review the latest settings first.".into(),
+                );
             }
-            if keep_shortcuts { next.shortcuts = state.settings.shortcuts.clone(); }
-            if keep_apps { next.by_app = state.settings.by_app.clone(); }
+            if keep_shortcuts {
+                next.shortcuts = state.settings.shortcuts.clone();
+            }
+            if keep_apps {
+                next.by_app = state.settings.by_app.clone();
+            }
             backup = Some(archive_current(&state.settings)?);
             previous = Some(state.settings.clone());
             state.settings = next.clone();
@@ -440,8 +484,13 @@ impl crate::tauri_handlers::Handlers {
         let check = attempt.and_then(|()| -> Result<()> {
             let disk = seelen_core::state::Settings::load(SEELEN_COMMON.settings_path())?;
             if serde_json::to_value(disk)? != serde_json::to_value(&next)?
-                || serde_json::to_value(&FULL_STATE.load().settings)? != serde_json::to_value(&next)? {
-                return Err("seelen_core::state::Settings readback differs from the applied settings".into());
+                || serde_json::to_value(&FULL_STATE.load().settings)?
+                    != serde_json::to_value(&next)?
+            {
+                return Err(
+                    "seelen_core::state::Settings readback differs from the applied settings"
+                        .into(),
+                );
             }
             Ok(())
         });
@@ -449,7 +498,9 @@ impl crate::tauri_handlers::Handlers {
             if let Some(before) = previous {
                 StateManager::update_settings(|state| {
                     let live = serde_json::to_value(&state.settings)?;
-                    if live == serde_json::to_value(&before)? { return Ok(false); }
+                    if live == serde_json::to_value(&before)? {
+                        return Ok(false);
+                    }
                     if live != serde_json::to_value(&next)? {
                         return Err("Settings changed concurrently. Automatic rollback cancelled to protect newer edits.".into());
                     }
@@ -460,9 +511,11 @@ impl crate::tauri_handlers::Handlers {
             return Err(error);
         }
         crate::backups::application::on_settings_saved();
-        Ok(backup.ok_or("Missing pre-change backup")?.to_string_lossy().into_owned())
+        Ok(backup
+            .ok_or("Missing pre-change backup")?
+            .to_string_lossy()
+            .into_owned())
     }
-
 
     pub async fn aevora_settings_export(webview: tauri::WebviewWindow) -> Result<bool> {
         ensure_settings_webview(&webview)?;
@@ -518,9 +571,13 @@ mod tests {
 
     #[test]
     fn import_rejects_corruption_and_incompatible_versions() {
-        for bad in [r#"{}"#, r#"[]"#, r#"{"language":"en","byWidget":[]}"#,
+        for bad in [
+            r#"{}"#,
+            r#"[]"#,
+            r#"{"language":"en","byWidget":[]}"#,
             r#"{"language":"zh","byWidget":{},"activeThemes":[],"aevoraSettingsVersion":2}"#,
-            r#"{"language":"zh","byWidget":{},"hardwareAcceleration":42,"activeThemes":[]}"#] {
+            r#"{"language":"zh","byWidget":{},"hardwareAcceleration":42,"activeThemes":[]}"#,
+        ] {
             assert!(parse_archive(bad.as_bytes()).is_err(), "{bad}");
         }
         assert!(parse_archive(&vec![b' '; MAX_EXPORT_BYTES + 1]).is_err());

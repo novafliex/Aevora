@@ -291,10 +291,7 @@ impl WidgetPod {
     /// session is resuming, can stall there long enough to block every other widget operation.
     #[must_use]
     pub fn begin_soft_restart(&mut self) -> Option<tauri::WebviewWindow> {
-        if self.window.is_none() {
-            // Pod was never started; leave it in Pending so run() can initialize it.
-            return None;
-        }
+        self.window.as_ref()?;
         self.set_status(WidgetStatus::Restarting);
         self.window.as_ref().map(|window| window.handle())
     }

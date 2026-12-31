@@ -2,7 +2,9 @@ pub mod latest_native_wallpaper;
 pub mod native_wallpaper;
 mod storage;
 
-pub(super) fn flush_storage_on_exit() -> crate::error::Result<()> { storage::flush_save() }
+pub(super) fn flush_storage_on_exit() -> crate::error::Result<()> {
+    storage::flush_save()
+}
 mod wallpaper_rotation;
 mod wallpapers;
 

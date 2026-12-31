@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Keep existing resource labels readable while the serialized IDs stay compatible.
+#[cfg(test)]
 pub fn branded_label(upstream: &str) -> String {
     upstream.replace("Seelen UI", "Aevora")
 }

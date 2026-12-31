@@ -50,7 +50,7 @@ impl ToolbarItemsManager {
                 *guard = items;
                 return Ok(result);
             }
-            if serde_yaml::from_slice::<ToolbarState >(&old).is_ok() {
+            if serde_yaml::from_slice::<ToolbarState>(&old).is_ok() {
                 atomic_write_file(&path.with_extension("yml.last-good"), &old)?;
             }
         }
@@ -78,8 +78,12 @@ impl ToolbarItemsManager {
             let mut items = initial_items();
             if crate::desktop_template::is_new_install() {
                 items.center.clear();
-                let battery = crate::windows_api::WindowsApi::get_system_power_status()
-                    .is_ok_and(|v| v.BatteryFlag != 255 && v.BatteryFlag & 128 == 0 && v.BatteryLifePercent <= 100);
+                let battery =
+                    crate::windows_api::WindowsApi::get_system_power_status().is_ok_and(|v| {
+                        v.BatteryFlag != 255
+                            && v.BatteryFlag & 128 == 0
+                            && v.BatteryLifePercent <= 100
+                    });
                 items.right.retain(|item| matches!(item, ToolbarItem2::Plugin(id)
                     if matches!(id.as_str(), "@seelen/tb-system-tray" | "@seelen/tb-network-popup" | "@seelen/tb-media-popup" | "@seelen/tb-quick-settings")
                     || (battery && id.as_str() == "@default/power")));

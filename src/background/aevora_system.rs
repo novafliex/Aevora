@@ -40,7 +40,10 @@ mod tests {
             windows_settings_target("multitasking").unwrap(),
             "ms-settings:multitasking"
         );
-        assert_eq!(windows_settings_target("display").unwrap(), "ms-settings:display");
+        assert_eq!(
+            windows_settings_target("display").unwrap(),
+            "ms-settings:display"
+        );
         assert!(windows_settings_target("shell:startup").is_err());
         assert!(windows_settings_target("file:///c:/windows").is_err());
     }

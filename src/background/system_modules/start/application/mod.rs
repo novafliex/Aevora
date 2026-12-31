@@ -77,12 +77,6 @@ impl StartMenuManager {
         LazyLock::force(&INITIALIZED);
     }
 
-    /// Explicit initialization kept for callers that still want eager loading.
-    pub fn initialize() -> Result<()> {
-        Self::ensure_initialized();
-        Ok(())
-    }
-
     fn on_platform_event(event: StartMenuSysEvent) {
         match event {
             StartMenuSysEvent::ShortcutsChanged => {

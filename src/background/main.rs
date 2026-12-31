@@ -1,10 +1,8 @@
 // Prevents additional console window on Windows in release
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#![feature(never_type)]
 
 mod aevora_appearance;
 mod aevora_config;
-mod desktop_template;
 mod aevora_desktop;
 mod aevora_quick_settings;
 mod aevora_system;
@@ -13,6 +11,7 @@ mod aevora_wallpaper;
 mod app;
 mod backups;
 mod cli;
+mod desktop_template;
 mod error;
 mod exposed;
 mod logger;

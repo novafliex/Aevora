@@ -151,16 +151,15 @@ impl SeelenUI {
 
         // Keep the native taskbar hidden only while the Aevora desktop is the active one;
         // in tray-resident (Windows desktop) mode, settings changes must not take over.
-        let restore_result = if state.is_weg_enabled()
-            && crate::aevora_tray::is_aevora_desktop_active()
-        {
-            SeelenWeg::queue_native_taskbar_hide();
-            Ok(())
-        } else if crate::aevora_tray::is_aevora_desktop_active() {
-            SeelenWeg::restore_native_taskbar()
-        } else {
-            Ok(())
-        };
+        let restore_result =
+            if state.is_weg_enabled() && crate::aevora_tray::is_aevora_desktop_active() {
+                SeelenWeg::queue_native_taskbar_hide();
+                Ok(())
+            } else if crate::aevora_tray::is_aevora_desktop_active() {
+                SeelenWeg::restore_native_taskbar()
+            } else {
+                Ok(())
+            };
 
         // Re-emit user and session so streaming mode redaction takes effect immediately.
         reemit_user();

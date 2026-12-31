@@ -1,13 +1,13 @@
-pub(crate) mod save_gate;
 pub mod asset_scope;
 pub mod bond;
-pub mod constants;
 pub(crate) mod coalesced_worker;
+pub mod constants;
 pub mod discord;
 pub mod event_manager;
 pub mod integrity;
 pub mod keyed_debounce;
 pub mod lock_free;
+pub(crate) mod save_gate;
 
 use std::{
     fs::{File, create_dir_all},

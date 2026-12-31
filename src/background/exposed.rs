@@ -76,10 +76,16 @@ impl crate::tauri_handlers::Handlers {
 
     pub fn get_user_envs() -> HashMap<String, String> {
         // Retain the compatibility command, but never expose arbitrary secrets inherited by the host.
-        ["USERNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot"]
-            .into_iter()
-            .filter_map(|key| std::env::var(key).ok().map(|value| (key.to_owned(), value)))
-            .collect()
+        [
+            "USERNAME",
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "SystemRoot",
+        ]
+        .into_iter()
+        .filter_map(|key| std::env::var(key).ok().map(|value| (key.to_owned(), value)))
+        .collect()
     }
 
     pub fn set_auto_start(enabled: bool) -> Result<()> {

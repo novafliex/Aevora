@@ -37,10 +37,3 @@ pub fn is_running_as_appx() -> bool {
         GetCurrentPackageId(&mut len, Some(buffer.as_mut_ptr())).is_ok()
     })
 }
-
-pub fn was_installed_using_msix() -> bool {
-    static CACHE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *CACHE.get_or_init(|| {
-        std::env::current_exe().is_ok_and(|p| p.with_file_name("AppxManifest.xml").exists())
-    })
-}

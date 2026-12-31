@@ -220,7 +220,9 @@ impl AppearanceSettings {
         } else {
             "#e05252".into()
         };
-        self.glass_opacity = self.glass_opacity.clamp(MIN_GLASS_OPACITY, MAX_GLASS_OPACITY);
+        self.glass_opacity = self
+            .glass_opacity
+            .clamp(MIN_GLASS_OPACITY, MAX_GLASS_OPACITY);
         self.glass_material = sanitize_material(&self.glass_material);
         self.font_family = sanitize_font_family(&self.font_family);
         self.icon_style = sanitize_icon_style(&self.icon_style);

@@ -75,10 +75,10 @@ pub(crate) fn restore_each<T, E>(
 ) -> Result<(), E> {
     let mut first = None;
     for item in items {
-        if let Err(error) = apply(item) {
-            if first.is_none() {
-                first = Some(error);
-            }
+        if let Err(error) = apply(item)
+            && first.is_none()
+        {
+            first = Some(error);
         }
     }
     first.map_or(Ok(()), Err)

@@ -105,7 +105,10 @@ pub async fn process_uri(uri: &str) -> Result<()> {
     };
 
     if cfg!(feature = "fliex-local") {
-        return Err("Aevora local build does not download resources from the official Seelen UI service.".into());
+        return Err(
+            "Aevora local build does not download resources from the official Seelen UI service."
+                .into(),
+        );
     }
     let url = format!("https://product{env_prefix}.seelen.io/resource/download/{resource_id}");
     download_resource(&url).await?;

@@ -25,8 +25,8 @@ fn validate_content(content: &str) -> std::result::Result<(), String> {
     if content.len() > MAX_CONFIG_BYTES {
         return Err("Control center configuration is too large".into());
     }
-    let value: serde_json::Value =
-        serde_json::from_str(content).map_err(|error| format!("Invalid control center JSON: {error}"))?;
+    let value: serde_json::Value = serde_json::from_str(content)
+        .map_err(|error| format!("Invalid control center JSON: {error}"))?;
     let Some(object) = value.as_object() else {
         return Err("Control center configuration must be a JSON object".into());
     };
@@ -44,7 +44,9 @@ impl crate::tauri_handlers::Handlers {
         match std::fs::read_to_string(config_path()) {
             Ok(text) => Ok(text),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-            Err(error) => Err(format!("Failed to read control center configuration: {error}").into()),
+            Err(error) => {
+                Err(format!("Failed to read control center configuration: {error}").into())
+            }
         }
     }
 
@@ -70,7 +72,10 @@ mod tests {
         assert!(validate_content(r#"{"version":2}"#).is_err());
         assert!(validate_content("[]").is_err());
         assert!(validate_content("not json").is_err());
-        let huge = format!(r#"{{"version":2,"items":[],"pad":"{}"}}"#, "x".repeat(MAX_CONFIG_BYTES));
+        let huge = format!(
+            r#"{{"version":2,"items":[],"pad":"{}"}}"#,
+            "x".repeat(MAX_CONFIG_BYTES)
+        );
         assert!(validate_content(&huge).is_err());
     }
 }

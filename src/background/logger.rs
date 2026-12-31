@@ -1,5 +1,6 @@
 use std::sync::LazyLock;
 
+#[cfg(dev)]
 use owo_colors::OwoColorize;
 
 use crate::{error::Result, platform::paths};

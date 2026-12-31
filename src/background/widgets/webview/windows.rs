@@ -407,29 +407,33 @@ pub fn lock_rasterization_scale_to_one(webview: &tauri::WebviewWindow) -> Result
 }
 
 /// Use WebView2's supported memory policy for inactive, non-critical widgets.
-pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+pub fn set_idle_memory_target(
+    webview: &tauri::WebviewWindow,
+    low: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
-        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
         ICoreWebView2_19,
     };
     use windows_core::Interface;
-    webview.with_webview(move |platform_webview| {
-        let result = (|| unsafe {
-            let core = platform_webview.controller().CoreWebView2()?;
-            let core = core.cast::<ICoreWebView2_19>()?;
-            // Multiple visibility messages can queue while WebView2 is busy.
-            // Apply the latest policy rather than a stale captured transition.
-            core.SetMemoryUsageTargetLevel(if low.load(std::sync::atomic::Ordering::Acquire) {
-                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
-            } else {
-                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
-            })
-        })();
-        if let Err(err) = result {
-            log::debug!("WebView2 memory target unavailable: {err:?}");
-        }
-    }).log_error();
+    webview
+        .with_webview(move |platform_webview| {
+            let result = (|| unsafe {
+                let core = platform_webview.controller().CoreWebView2()?;
+                let core = core.cast::<ICoreWebView2_19>()?;
+                // Multiple visibility messages can queue while WebView2 is busy.
+                // Apply the latest policy rather than a stale captured transition.
+                core.SetMemoryUsageTargetLevel(if low.load(std::sync::atomic::Ordering::Acquire) {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                } else {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                })
+            })();
+            if let Err(err) = result {
+                log::debug!("WebView2 memory target unavailable: {err:?}");
+            }
+        })
+        .log_error();
 }
 
 // SAFETY: HWND in windows 0.61 (tauri) and 0.62 (ours) share the same memory layout

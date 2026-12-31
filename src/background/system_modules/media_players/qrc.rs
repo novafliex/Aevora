@@ -361,22 +361,21 @@ fn des_crypt(input: &[u8; 8], key: &[[u8; 6]; 16]) -> [u8; 8] {
         s1 = des_f(s1, *round_key) ^ s0;
         s0 = prev_s1;
     }
-    s0 = des_f(s1, key[15]) ^ s0;
+    s0 ^= des_f(s1, key[15]);
     des_inverse_permutation(s0, s1)
 }
 
 fn des_key_schedule(key: &[u8; 8], decrypt: bool) -> [[u8; 6]; 16] {
     let mut schedule = [[0u8; 6]; 16];
     let mut c = 0u32;
-    for i in 0..28 {
-        c |= des_bitnum(key, DES_KEY_PERM_C[i], 31 - i as u32);
+    for (i, &bit) in DES_KEY_PERM_C.iter().enumerate() {
+        c |= des_bitnum(key, bit, 31 - i as u32);
     }
     let mut d = 0u32;
-    for i in 0..28 {
-        d |= des_bitnum(key, DES_KEY_PERM_D[i], 31 - i as u32);
+    for (i, &bit) in DES_KEY_PERM_D.iter().enumerate() {
+        d |= des_bitnum(key, bit, 31 - i as u32);
     }
-    for i in 0..16 {
-        let shift = DES_KEY_RND_SHIFT[i];
+    for (i, &shift) in DES_KEY_RND_SHIFT.iter().enumerate() {
         c = ((c << shift) | (c >> (28 - shift))) & 0xFFFF_FFF0;
         d = ((d << shift) | (d >> (28 - shift))) & 0xFFFF_FFF0;
         let togen = if decrypt { 15 - i } else { i };
@@ -437,7 +436,7 @@ fn triple_des_ecb_decrypt(data: &[u8], key: &[u8; 24]) -> Vec<u8> {
 
 fn try_hex_decode(data: &[u8]) -> Option<Vec<u8>> {
     let trimmed = data.trim_ascii();
-    if trimmed.len() < 16 || trimmed.len() % 2 != 0 {
+    if trimmed.len() < 16 || !trimmed.len().is_multiple_of(2) {
         return None;
     }
     let limited = if trimmed.len() > (1 << 20) {
@@ -540,10 +539,10 @@ fn payload_candidates(data: &[u8]) -> Vec<&[u8]> {
     if let Some(newline) = head.iter().position(|&b| b == b'\n') {
         out.push(&data[newline + 1..]);
     }
-    if data.starts_with(b"[offset:") {
-        if let Some(newline) = data[..data.len().min(64)].iter().position(|&b| b == b'\n') {
-            out.push(&data[newline + 1..]);
-        }
+    if data.starts_with(b"[offset:")
+        && let Some(newline) = data[..data.len().min(64)].iter().position(|&b| b == b'\n')
+    {
+        out.push(&data[newline + 1..]);
     }
     out
 }
@@ -832,12 +831,12 @@ fn parse(data: &[u8]) -> Option<Lyric> {
     }
     let first = contents.first()?;
     let mut lyric = Lyric::default();
-    if let Some(head) = head {
-        if let Some(version) = head.attrs.get("Version") {
-            let trimmed = version.trim();
-            if !trimmed.is_empty() {
-                lyric.version = trimmed.parse().ok()?;
-            }
+    if let Some(head) = head
+        && let Some(version) = head.attrs.get("Version")
+    {
+        let trimmed = version.trim();
+        if !trimmed.is_empty() {
+            lyric.version = trimmed.parse().ok()?;
         }
     }
     let main = parse_content(first.attrs.get("LyricContent")?);
@@ -857,10 +856,10 @@ fn parse(data: &[u8]) -> Option<Lyric> {
     lyric.artist = main.tags.get("ar").cloned().unwrap_or_default();
     lyric.album = main.tags.get("al").cloned().unwrap_or_default();
     lyric.by = main.tags.get("by").cloned().unwrap_or_default();
-    if let Some(offset) = main.tags.get("offset") {
-        if let Ok(value) = offset.trim().parse::<i64>() {
-            lyric.offset = value;
-        }
+    if let Some(offset) = main.tags.get("offset")
+        && let Ok(value) = offset.trim().parse::<i64>()
+    {
+        lyric.offset = value;
     }
     Some(lyric)
 }
@@ -924,17 +923,17 @@ fn parse_words(text: &str) -> Vec<Word> {
     let mut chunk_start = 0;
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'(' {
-            if let Some((start, duration, end)) = parse_time_tag(text, i) {
-                words.push(Word {
-                    start,
-                    duration,
-                    text: text[chunk_start..i].to_string(),
-                });
-                i = end;
-                chunk_start = end;
-                continue;
-            }
+        if bytes[i] == b'('
+            && let Some((start, duration, end)) = parse_time_tag(text, i)
+        {
+            words.push(Word {
+                start,
+                duration,
+                text: text[chunk_start..i].to_string(),
+            });
+            i = end;
+            chunk_start = end;
+            continue;
         }
         i += 1;
     }

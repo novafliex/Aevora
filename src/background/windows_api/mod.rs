@@ -1325,13 +1325,13 @@ impl WindowsApi {
         let mut sys = sysinfo::System::new();
         sys.refresh_processes(ProcessesToUpdate::All, false);
         let current_session = Self::current_session_id();
-        let running = sys
-            .processes()
-            .values()
-            .any(|p| {
-                p.name().to_string_lossy().eq_ignore_ascii_case("explorer.exe")
-                    && p.session_id().is_some_and(|s| s.as_u32() == current_session)
-            });
+        let running = sys.processes().values().any(|p| {
+            p.name()
+                .to_string_lossy()
+                .eq_ignore_ascii_case("explorer.exe")
+                && p.session_id()
+                    .is_some_and(|s| s.as_u32() == current_session)
+        });
         CACHE_MS.store(now, Ordering::Release);
         CACHE_VALUE.store(running, Ordering::Release);
         running

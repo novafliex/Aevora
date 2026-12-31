@@ -167,7 +167,8 @@ pub fn get_activity() -> Activity<'static> {
         )
         .timestamps(Timestamps::new().start(*START_TIME))
         .party(Party::new().id("aevora-party").size([10, 10]))
-        .buttons(vec![
-            Button::new("Upstream Seelen UI", "https://github.com/eythaann/Seelen-UI"),
-        ])
+        .buttons(vec![Button::new(
+            "Upstream Seelen UI",
+            "https://github.com/eythaann/Seelen-UI",
+        )])
 }

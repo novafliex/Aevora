@@ -123,7 +123,8 @@ async fn handle_client_message(
             } else {
                 ServerMessage::Ack { event }
             };
-            ws.send(Message::text(serde_json::to_string(&response)?)).await?;
+            ws.send(Message::text(serde_json::to_string(&response)?))
+                .await?;
         }
         ClientMessage::Unsubscribe { event } => {
             EVENTS_HUB.unsubscribe(connection, &event);

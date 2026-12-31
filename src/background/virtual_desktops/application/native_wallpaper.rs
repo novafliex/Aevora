@@ -85,7 +85,9 @@ pub(crate) fn primary_static_wallpaper() -> Option<PathBuf> {
     static_wallpaper_for(Monitor::primary().stable_id().ok()?)
 }
 
-pub(crate) fn static_wallpaper_for(monitor_id: seelen_core::system_state::MonitorId) -> Option<PathBuf> {
+pub(crate) fn static_wallpaper_for(
+    monitor_id: seelen_core::system_state::MonitorId,
+) -> Option<PathBuf> {
     let wallpaper_id = VdManager::instance()
         .monitors
         .get(&monitor_id, |monitor| {

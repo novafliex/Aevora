@@ -4,7 +4,9 @@ pub mod hook;
 pub mod state_v2;
 mod storage;
 
-pub(crate) fn flush_storage_on_exit() -> crate::error::Result<()> { storage::flush_save() }
+pub(crate) fn flush_storage_on_exit() -> crate::error::Result<()> {
+    storage::flush_save()
+}
 
 use seelen_core::{handlers::SeelenEvent, state::AppExtraFlag};
 

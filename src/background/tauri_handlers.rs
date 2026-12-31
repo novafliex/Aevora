@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use seelen_core::{
     handlers::SelfEventsToken, rect::Rect, resource::*, state::by_monitor::MonitorConfiguration,
     state::by_wallpaper::WallpaperInstanceSettings, state::context_menu::*,

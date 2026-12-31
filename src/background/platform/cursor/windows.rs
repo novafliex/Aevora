@@ -24,9 +24,9 @@ pub fn start_tracking() {
             // Only poll the cursor while some widget actually needs global mouse moves
             // (e.g. toolbar edge reveal). The default "always visible" toolbar has no
             // subscriber, so idle no longer wakes up at 10 Hz.
-            if !crate::server::events::EVENTS_HUB.has_listeners(
-                seelen_core::handlers::SeelenEvent::GlobalMouseMove,
-            ) {
+            if !crate::server::events::EVENTS_HUB
+                .has_listeners(seelen_core::handlers::SeelenEvent::GlobalMouseMove)
+            {
                 std::thread::sleep(Duration::from_secs(1));
                 continue;
             }

@@ -144,10 +144,8 @@ fn retire_old_icon(dir: &Path, pack: &IconPack, old_rel: Option<String>) {
                 .flatten()
                 .any(|reference| same_icon_basename(reference, &filename))
         });
-    if !still_referenced {
-        if let Err(error) = remove_owned_icon(dir, &filename) {
-            log::warn!("Failed to retire old custom icon: {error}");
-        }
+    if !still_referenced && let Err(error) = remove_owned_icon(dir, &filename) {
+        log::warn!("Failed to retire old custom icon: {error}");
     }
 }
 

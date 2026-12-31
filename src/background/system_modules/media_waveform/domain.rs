@@ -94,7 +94,11 @@ impl WaveformAnalyzer {
             return;
         }
 
-        for ((slot, sample), weight) in self.buffer.iter_mut().zip(&output.samples).zip(&self.window)
+        for ((slot, sample), weight) in self
+            .buffer
+            .iter_mut()
+            .zip(&output.samples)
+            .zip(&self.window)
         {
             *slot = Complex::new(sample * weight, 0.0);
         }

@@ -1,4 +1,4 @@
-﻿#[cfg(windows)]
+#[cfg(windows)]
 mod windows;
 
 #[cfg(windows)]
@@ -69,7 +69,10 @@ impl WidgetWebview {
         // Workspaces and the Settings wallpaper preview accept native file drops.
         // Tauri's drag-drop handler is the only way to receive absolute dropped paths in WebView2;
         // all other widgets keep the WebView2-native HTML5 behavior.
-        if !matches!(widget.id.to_string().as_str(), "@local/developer-shortcuts" | "@seelen/settings") {
+        if !matches!(
+            widget.id.to_string().as_str(),
+            "@local/developer-shortcuts" | "@seelen/settings"
+        ) {
             builder = builder.disable_drag_drop_handler();
         }
         builder = builder.transparent(true).visible(false);
@@ -132,10 +135,6 @@ impl WidgetWebview {
         Ok(Self(window))
     }
 
-    pub fn reload(&self) {
-        self.0.reload().log_error();
-    }
-
     /// Handle to the underlying webview, cheap to clone, safe to hold outside
     /// this struct's lifetime (unlike `WidgetWebview` itself, which destroys the
     /// native window on drop).
@@ -185,7 +184,10 @@ pub fn lock_rasterization_scale_to_one(webview: &tauri::WebviewWindow) -> Result
 }
 
 /// Ask the runtime to manage idle memory without suspending scripts.
-pub fn set_idle_memory_target(webview: &tauri::WebviewWindow, low: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+pub fn set_idle_memory_target(
+    webview: &tauri::WebviewWindow,
+    low: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) {
     imp::set_idle_memory_target(webview, low)
 }
 
@@ -431,8 +433,12 @@ mod tests {
         let gpu = WebviewArgs::create(true, false).to_string();
         let performance = WebviewArgs::create(false, false).to_string();
         for flags in [&gpu, &performance] {
-            for unsafe_flag in ["disable-ipc-flooding-protection", "disable-site-isolation-trials",
-                "msSmartScreenProtection", "RendererAppContainer"] {
+            for unsafe_flag in [
+                "disable-ipc-flooding-protection",
+                "disable-site-isolation-trials",
+                "msSmartScreenProtection",
+                "RendererAppContainer",
+            ] {
                 assert!(!flags.contains(unsafe_flag));
             }
         }
