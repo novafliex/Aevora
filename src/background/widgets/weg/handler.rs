@@ -111,6 +111,9 @@ impl crate::tauri_handlers::Handlers {
                 );
                 continue;
             }
+            // Best-effort foreground request after the async show; Windows may
+            // deny focus when another app owns it, which must not fail reveal.
+            let _ = window.focus();
             shown += 1;
         }
 

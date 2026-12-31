@@ -1,7 +1,9 @@
 import assert from "node:assert";
 import { test } from "node:test";
 import "./test-loader.mjs";
-const { isLaunchPending, launchOrActivate, TRAY_SETTLE_MS } = await import("./launchOrActivate.ts");
+const { isLaunchPending, launchOrActivate, TRAY_RETRY_MS } = await import("./launchOrActivate.ts");
+/** Longer than the old 400 ms unconditional fallback window. */
+const RETRY_WAIT_MS = Math.max(TRAY_RETRY_MS ?? 0, 450);
 import type { SysTrayIcon, UserAppWindow } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
@@ -53,7 +55,7 @@ function window(partial: Partial<UserAppWindow> = {}): UserAppWindow {
   } as UserAppWindow;
 }
 
-test("a tray click that restores no window must not freeze the dock for 15 seconds", async () => {
+test("a tray-resident app retries tray activation instead of a native cold launch", async () => {
   reset();
   const app = item("ineffective-tray");
   const tray = [icon()];
@@ -62,13 +64,27 @@ test("a tray click that restores no window must not freeze the dock for 15 secon
   assert.equal(calls.some((c) => c.command === "tray_action"), true);
 
   reset();
-  await new Promise((r) => setTimeout(r, TRAY_SETTLE_MS + 10));
+  await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
   await launchOrActivate(app, [], tray);
   assert.equal(
     calls.filter((c) => c.command === "run").length,
-    1,
-    "a click after an ineffective tray activation must launch the application",
+    0,
+    "a tray-resident app must never be cold-launched while its tray icon is alive",
   );
+  assert.equal(
+    calls.filter((c) => c.command === "tray_action").length,
+    3,
+    "one initial tray click plus two bounded short-interval retries",
+  );
+});
+
+test("a native cold launch happens only after the tray icon is gone", async () => {
+  reset();
+  const app = item("exited-app");
+  await launchOrActivate(app, [], [icon()]);
+  reset();
+  await launchOrActivate(app, [], []);
+  assert.equal(calls.filter((c) => c.command === "run").length, 1);
 });
 
 test("rapid clicks during an in-flight tray activation coalesce into one reveal", async () => {
@@ -100,7 +116,7 @@ test("rapid clicks during an in-flight tray activation coalesce into one reveal"
   }
 });
 
-test("a failed reveal/tray IPC releases the launch guard so the next click can launch", async () => {
+test("a failed reveal/tray IPC never falls back to a native cold launch while the tray is alive", async () => {
   reset();
   const app = item("failed-tray");
   setInvokeOverride((command, args) => {
@@ -114,9 +130,10 @@ test("a failed reveal/tray IPC releases the launch guard so the next click can l
   }
   assert.equal(isLaunchPending(app), false);
   reset();
-  await new Promise((r) => setTimeout(r, TRAY_SETTLE_MS + 10));
+  await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
   await launchOrActivate(app, [], [icon()]);
-  assert.equal(calls.filter((c) => c.command === "run").length, 1);
+  assert.equal(calls.filter((c) => c.command === "run").length, 0);
+  assert.equal(calls.filter((c) => c.command === "tray_action").length, 3);
 });
 
 test("multiple tray icons of one app select the visible promoted owner instead of doing nothing", async () => {
@@ -131,6 +148,22 @@ test("multiple tray icons of one app select the visible promoted owner instead o
     id: "main",
     action: "LeftClick",
   });
+});
+
+test("a background process without a valid tray icon or hidden window is launched natively", async () => {
+  reset();
+  const chromeExe = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+  const app = item("background-only", {
+    displayName: "Chrome",
+    path: "Google Chrome.lnk",
+    umid: "Chrome",
+    relaunch: { command: chromeExe, args: null, workingDir: null, icon: null },
+  });
+  // A live tray owner / hidden window is required; a process alone never
+  // short-circuits native launch (Chrome keeps background processes running).
+  await launchOrActivate(app, []);
+  assert.equal(calls.filter((c) => c.command === "run").length, 1);
+  assert.equal(calls.filter((c) => c.command === "reveal").length, 0);
 });
 
 test("an active window is always activated instead of relaunching the application", async () => {

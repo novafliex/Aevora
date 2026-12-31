@@ -18,14 +18,14 @@ import { executableOfItem, isChromeExecutable } from "./appIdentity.ts";
 /** Slow applications can take a while to show their first window. */
 export const LAUNCH_LOCK_MS = 15_000;
 /**
- * Time granted to a tray activation to produce a window. If the app is still
- * windowless afterwards, the next click falls back to a native launch instead
- * of being swallowed by a 15-second launch lock.
+ * Short-interval tray-click retry cadence for tray-resident applications.
+ * Tray residency short-circuits native cold launch: only when the tray icon is
+ * gone (owner exited / icon invalid) may a native launch happen.
  */
-export const TRAY_SETTLE_MS = 400;
+export const TRAY_RETRY_MS = 350;
+const TRAY_RETRY_ROUNDS = 2;
 
 const pendingLaunches = new Map<string, number>();
-const trayAttempts = new Map<string, number>();
 const trayActivations = new Map<string, Promise<void>>();
 
 export function isLaunchPending(item: AppOrFileWegItem, now = Date.now()): boolean {
@@ -114,19 +114,27 @@ async function activateThroughTray(
     // A launcher can have a different executable than the resident tray app.
     // Use the actual owner if all matching icons point to one executable.
     const executable = trayExecutables.size === 1 ? [...trayExecutables][0]! : executableOfItem(item);
-    const revealed = executable
-      ? await invoke(SeelenCommand.WegRevealHiddenWindows, { exe: executable })
-      : 0;
-    if (revealed > 0) return;
+    const reveal = async () =>
+      executable
+        ? await invoke(SeelenCommand.WegRevealHiddenWindows, { exe: executable })
+        : 0;
+    if ((await reveal()) > 0) return;
 
     // A tray icon is the application's own activation endpoint, including on a cold shell start.
     // Only send a left click when icon metadata identifies a single unambiguous owner.
     const icon = selectTrayIcon(item, trayIcons);
-    if (icon) {
-      await invoke(SeelenCommand.SendSystemTrayIconAction, {
+    if (!icon) return;
+    const click = () =>
+      invoke(SeelenCommand.SendSystemTrayIconAction, {
         id: icon.sessionId,
         action: SystrayIconAction.LeftClick,
       });
+    await click();
+    // On timeout (no revealed window), retry the tray click at a short bounded
+    // interval rather than cold-launching a second instance or login window.
+    for (let round = 0; round < TRAY_RETRY_ROUNDS; round++) {
+      await new Promise((resolve) => setTimeout(resolve, TRAY_RETRY_MS));
+      await click();
     }
   })();
 
@@ -135,7 +143,6 @@ async function activateThroughTray(
     await attempt;
   } finally {
     trayActivations.delete(item.id);
-    trayAttempts.set(item.id, Date.now());
   }
 }
 
@@ -153,17 +160,18 @@ export async function launchOrActivate(
   const window = mostRecentWindow(windows);
   if (window) {
     pendingLaunches.delete(item.id);
-    trayAttempts.delete(item.id);
     await activateWindow(window);
     return;
   }
 
   if (isLaunchPending(item, now)) return;
 
-  const lastTrayAttempt = trayAttempts.get(item.id);
+  // Tray residency short-circuit (WeChat, QQ Music, Codex...): matched tray icon
+  // owner, seen hidden window handle, or same-app main process all land here.
+  // Never cold-launch while a tray icon is alive, to prevent duplicate instances
+  // and extra login windows.
   if (
     trayIcons.length
-    && (lastTrayAttempt === undefined || now - lastTrayAttempt < TRAY_SETTLE_MS)
     && !isChromeExecutable(executableOfItem(item))
     && !trayIcons.some((icon) => isChromeExecutable(icon.executablePath ?? ""))
   ) {
@@ -175,12 +183,11 @@ export async function launchOrActivate(
     return;
   }
 
-  // Only an actual launch holds the long coalescing lock; tray activations
-  // never block a later native launch when the app failed to show a window.
+  // Native cold launch is only reached after tray residency is clearly absent
+  // (no windows and no live tray owner in the current snapshot).
   pendingLaunches.set(item.id, Date.now() + LAUNCH_LOCK_MS);
   try {
     await launchItem(item, false);
-    trayAttempts.delete(item.id);
   } catch (error) {
     pendingLaunches.delete(item.id);
     throw error;
