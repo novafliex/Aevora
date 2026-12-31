@@ -2,7 +2,7 @@ import { invoke } from "@seelen-ui/lib";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { message } from "antd";
 import { useState } from "react";
-import { LuLayoutDashboard } from "react-icons/lu";
+import { LuSquarePen, LuArrowUpRight } from "react-icons/lu";
 
 import { saveSettingsUntilClean } from "../../state/mod.ts";
 
@@ -28,8 +28,8 @@ export function EditDesktop({ zh }: { zh: boolean }) {
 
   return (
     <button className="editDesktop" type="button" disabled={busy} onClick={() => void startEdit()}>
-      <LuLayoutDashboard />
-      {busy ? label("正在打开…", "Opening…") : label("编辑桌面", "Edit desktop")}
+      <LuSquarePen />
+      {busy ? label("正在打开…", "Opening…") : label("编辑桌面", "Edit desktop")}<LuArrowUpRight />
     </button>
   );
 }

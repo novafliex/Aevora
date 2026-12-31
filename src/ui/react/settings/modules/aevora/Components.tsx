@@ -54,6 +54,18 @@ const SYSTEM_IDS = new Set<string>([
 ]);
 const EXTENSION_IDS = new Set<string>(["@seelen/window-manager"]);
 
+function componentLibrary() {
+  return widgets.value.filter(widget => !widget.hidden && !SYSTEM_IDS.has(widget.id) && !EXTENSION_IDS.has(widget.id));
+}
+
+function widgetEnabled(widget: Widget) {
+  return settings.value.byWidget[widget.id]?.enabled ?? (widget.id.startsWith("@seelen/") && widget.loader !== "Legacy");
+}
+
+export function enabledWidgetCount() {
+  return componentLibrary().filter(widgetEnabled).length;
+}
+
 function kindLabel(widget: Widget, zh: boolean): string {
   if (widget.id === WORKSPACE_WIDGET_ID) return zh ? "特色组件" : "Featured";
   if (widget.id === "@seelen/weg" || widget.id === "@seelen/fancy-toolbar" || widget.id === "@seelen/wallpaper-manager") {
@@ -334,15 +346,9 @@ export function Components() {
   const [query, setQuery] = useState("");
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
-  const byWidget = useComputed(() => settings.value.byWidget);
-  const list = widgets.value.filter(
-    (widget) => !widget.hidden && !SYSTEM_IDS.has(widget.id) && !EXTENSION_IDS.has(widget.id),
-  );
 
-  const isEnabled = (widget: Widget) => {
-    const config = byWidget.value[widget.id];
-    return config?.enabled ?? (widget.id.startsWith("@seelen/") && widget.loader !== "Legacy");
-  };
+  const list = componentLibrary();
+  const isEnabled = widgetEnabled;
   const search = query.trim().toLocaleLowerCase();
   const results = !search ? list : list.filter((widget) =>
     [widget.id, widget.metadata.displayName, widget.metadata.description].some((field) =>

@@ -1,4 +1,9 @@
-import { openWindowsSettings } from "../../state/appearance.ts";
+import { enabledWidgetCount } from "./Components.tsx";
+import { EditDesktop } from "./EditDesktop.tsx";
+import { DesktopLayers, visibleBounds } from "./DesktopLayers.tsx";
+import { Curation } from "./Curation.tsx";
+
+import { openWindowsSettings, patchAppearance } from "../../state/appearance.ts";
 import { monitors } from "../../state/system.ts";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -6,15 +11,20 @@ import { saveSettings, saveSettingsUntilClean } from "../../state/mod.ts";
 import { $virtual_desktops } from "../shared/signals.ts";
 import { wallpapers } from "../../state/resources.ts";
 import { getWallpaperCollections } from "../resources/Widget/Wall/application.ts";
-import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import {
+  LuArrowRight,
+  LuChevronDown,
+  LuChevronLeft,
+  LuChevronRight,
+  LuCirclePlay,
+  LuLayoutGrid,
+  LuMonitor,
+  LuPanelsTopLeft,
+  LuPlay,
+} from "react-icons/lu";
 import { invoke, SeelenCommand } from "@seelen-ui/lib";
 import { dialog } from "@seelen-ui/lib/tauri";
-import {
-  LuImage,
-  LuImages,
-  LuMaximize,
-  LuUndo2,
-} from "react-icons/lu";
+import { LuImage, LuImages, LuMaximize, LuUndo2 } from "react-icons/lu";
 import { NavLink } from "react-router";
 import { useRef } from "react";
 import { Select, Switch } from "antd";
@@ -24,7 +34,7 @@ import { useEffect, useState } from "react";
 
 import cs from "./aevora.module.css";
 
-interface ScreenImage {
+export interface ScreenImage {
   id: string;
   x: number;
   y: number;
@@ -77,7 +87,7 @@ function fitStyle(position: string): React.CSSProperties["objectFit"] {
   return "cover";
 }
 
-export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
+export function WallpaperSection() {
   const zh = navigator.language.startsWith("zh");
   const label = (cn: string, en: string) => (zh ? cn : en);
   const [info, setInfo] = useState<WallpaperInfo | null>(null);
@@ -113,34 +123,48 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
 
   useEffect(() => {
     void refresh();
-    return () => { request.current++; };
+    return () => {
+      request.current++;
+    };
   }, [workspace, wall.enabled, topology]);
 
   // The collection widget covers the Windows wallpaper on every enabled monitor.
   // Commit its removal before writing the native image, also on restore.
   async function manual(command: string, args?: Record<string, unknown>) {
-    if (busy) return;
+    if (busy) return false;
     if (multiple && screen?.managed) {
-      setError(label("请先在多屏布局中关闭该屏的壁纸管理，再更换 Windows 壁纸。", "Disable the wallpaper manager for this display first."));
-      return;
+      setError(
+        label(
+          "请先在多屏布局中关闭该屏的壁纸管理，再更换 Windows 壁纸。",
+          "Disable the wallpaper manager for this display first.",
+        ),
+      );
+      return false;
     }
     const rotating = !multiple && getWallConfig().enabled;
     setBusy(true);
     setError("");
     try {
       if (rotating) patchWallConfig({ enabled: false });
-      if (!(await saveSettingsUntilClean())) throw new Error(label("无法保存壁纸设置", "Could not save wallpaper settings"));
+      if (!(await saveSettingsUntilClean())) {
+        throw new Error(label("无法保存壁纸设置", "Could not save wallpaper settings"));
+      }
       // A targeted edit must never fall back to the global Windows wallpaper.
       if (targeted && !monitor) throw new Error(label("请重新选择显示器", "Select a connected display."));
       await call(command, { ...args, monitor });
       await refresh();
+      return true;
     } catch (e) {
       if (rotating) patchWallConfig({ enabled: true });
       const restored = !rotating || await saveSettingsUntilClean();
       await refresh();
-      setError(restored ? String(e) : label(
-        "未能恢复壁纸轮换，请重试保存设置。", "Slideshow recovery failed. Retry saving settings.",
-      ) + " " + String(e));
+      setError(
+        restored ? String(e) : label(
+          "未能恢复壁纸轮换，请重试保存设置。",
+          "Slideshow recovery failed. Retry saving settings.",
+        ) + " " + String(e),
+      );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -217,240 +241,385 @@ export function WallpaperSection({ tools }: { tools: React.ReactNode }) {
   });
   const unavailable = image.src === src && image.failed;
   const resolution = image.src === src ? image.resolution : "";
-  const ext = name.includes(".") ? name.split(".").pop() : "";
+
   const displayRatio = screen?.width && screen.height ? `${screen.width} / ${screen.height}` : "16 / 9";
   const systemWallpaper = name === "TranscodedWallpaper" || /^Shift-.*UID/i.test(name);
+  const boxes = visibleBounds(screen, info?.bounds);
+
+  const count = enabledWidgetCount();
+  const [candidate, setCandidate] = useState("");
+  const [zoom, setZoom] = useState(false);
+  const [failedPreview, setFailedPreview] = useState(false);
+  const [loaded, setLoaded] = useState("");
+  const [presetAccent, setPresetAccent] = useState("");
+  const show = (url = "", accent = "") => {
+    setPresetAccent(accent);
+    setCandidate(url);
+    setLoaded("");
+    setFailedPreview(false);
+    setZoom(true);
+    preview.current?.showModal();
+  };
+  const managed = multiple && screen?.managed;
+  const validCandidate = candidate && (candidate === path ? !unavailable : loaded === convertFileSrc(candidate));
+  const zoomSrc = candidate ? convertFileSrc(candidate) : src;
+  const tileStyle = (url: string) =>
+    position === "tile"
+      ? {
+        backgroundImage: 'url("' + url + '")',
+        backgroundSize: image.src === url && screen && resolution
+          ? 100 * parseInt(image.resolution, 10) / screen.width + "% auto"
+          : "auto",
+      }
+      : {};
+  useEffect(() => {
+    if (zoom) preview.current?.close();
+  }, [screen?.id]);
+  async function importImage() {
+    try {
+      const selection = await dialog.open({
+        multiple: false,
+        filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "bmp", "gif", "webp"] }],
+      });
+      const file = Array.isArray(selection) ? selection[0] : selection;
+      if (file) show(String(file));
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+  const scene = (url: string) => (
+    <>
+      {url && (
+        <img
+          key={url}
+          decoding="async"
+          src={url}
+          alt=""
+          style={{
+            objectFit: position === "center" ? "none" : fitStyle(position),
+            visibility: position === "tile" ? "hidden" : "visible",
+          }}
+          onLoad={(e) => {
+            if (url === zoomSrc) setLoaded(url);
+            if (url === src) {
+              setImage({
+                src,
+                failed: false,
+                resolution: e.currentTarget.naturalWidth + " × " + e.currentTarget.naturalHeight,
+              });
+            }
+          }}
+          onError={() => url === src ? setImage({ src, failed: true, resolution: "" }) : setFailedPreview(true)}
+        />
+      )}
+      {screen && <DesktopLayers screen={screen} boxes={boxes} />}
+    </>
+  );
   return (
     <>
-      <div className="hero">
-        <div className="displayStage" style={{ aspectRatio: displayRatio }}>
-        <button
-          ref={photo}
-          className="photo"
-          disabled={!path || busy || unavailable}
-          aria-label={label("放大预览", "Preview") + " " + name}
-          onClick={() => {
-            const dialog = preview.current;
-            const img = dialog?.querySelector("img");
-            if (!dialog || !img) return;
-            img.src = src;
-            dialog.showModal();
-          }}
-          style={{
-            aspectRatio: displayRatio,
-            width: screen ? "min(100%, " + 380 * screen.width / screen.height + "px)" : "100%",
-            ...(position === "tile" ? { backgroundImage: 'url("' + src + '")', backgroundSize: "33% auto" } : {}),
+      <div className="deskGrid">
+        <div className="deskLeft">
+          <button
+            ref={photo}
+            className="deskStage"
+            disabled={busy}
+            title={label("桌面布局预览，部分组件仅显示位置", "Layout preview, some widgets show positions only")}
+            aria-label={label("放大预览", "Preview")}
+            onClick={() => show()}
+            style={{ aspectRatio: displayRatio, ...tileStyle(src) }}
+          >
+            {scene(src)}
+            {(!src || unavailable) && <span>{label("静态壁纸不可用", "Static wallpaper unavailable")}</span>}
+            <LuMaximize />
+          </button>
+          <div className="deskActions">
+            <EditDesktop zh={zh} />
+            <button onClick={() => show()}>
+              <LuCirclePlay />
+              {label("预览运行效果", "Preview layout")}
+              <LuPlay />
+            </button>
+          </div>
+        </div>
+        <dialog
+          ref={preview}
+          className="deskZoom"
+          aria-label={label("桌面预览", "Desktop preview")}
+          onClose={() => {
+            setZoom(false);
+            setCandidate("");
           }}
         >
-          {!src && <span className="missingWall">{label("没有可显示的静态壁纸", "No static image available")}</span>}
-          {src && !unavailable && (
-            <img
-              key={src}
-              decoding="async"
-              src={src}
-              alt=""
+          {zoom && (
+            <div
+              className="deskStage"
               style={{
-                objectFit: position === "center" ? "none" : fitStyle(position),
-                visibility: position === "tile" ? "hidden" : "visible",
+                aspectRatio: displayRatio,
+                ...tileStyle(zoomSrc),
+                width: screen ? "min(88vw, " + 76 * screen.width / screen.height + "vh)" : "82vw",
               }}
-              onLoad={(e) => {
-                setImage({ src, failed: false, resolution: e.currentTarget.naturalWidth + " × " + e.currentTarget.naturalHeight });
-              }}
-              onError={() => setImage({ src, failed: true, resolution: "" })}
-            />
+            >
+              {scene(zoomSrc)}
+            </div>
           )}
-          {screen && info?.bounds?.map((box, index) => {
-            const x = box.x - screen.x, y = box.y - screen.y;
-            if (x >= screen.width || y >= screen.height || x + box.width <= 0 || y + box.height <= 0) return null;
-            return (
-              <span key={index} className="windowFootprint" title={box.widget} aria-hidden="true"
-                style={{ left: x / screen.width * 100 + "%", top: y / screen.height * 100 + "%",
-                  width: box.width / screen.width * 100 + "%", height: box.height / screen.height * 100 + "%" }}>
-                {box.widget.split("/").pop()}
-              </span>
-            );
-          })}
-          {src && !unavailable && <LuMaximize />}
-          {src && !unavailable && (
-            <span className="previewScope">
-              {info?.bounds?.length
-                ? label("壁纸与组件位置预览 · 不含 Dock", "Wallpaper and widget positions · Dock excluded")
-                : label("仅壁纸预览", "Wallpaper preview only")}
-            </span>
-          )}
-          {src && unavailable && (
-            <span role="alert" className="missingWall">
-              {label("图片无法读取，请检查文件或更换壁纸。", "Image unavailable. Check file access or choose another wallpaper.")}
-            </span>
-          )}
-        </button>
-        </div>
-        <dialog ref={preview} className="full" aria-label={name}
-          onClose={() => preview.current?.querySelector("img")?.removeAttribute("src")}
-          onClick={() => preview.current?.close()}>
-          <img alt={name} />
-        </dialog>
-        <div className="current">
-          {multiple && (
-            <select className="displaySelect" aria-label={label("显示器", "Display")}
-              value={screen?.id} disabled={busy} onChange={(event) => setDisplay(event.currentTarget.value)}>
-              {screens.map((item, index) => (
-                <option key={item.id} value={item.id}>
-                  {label("显示器", "Display")} {index + 1} · {item.width} × {item.height} · {aspectRatio(item.width, item.height)}
-                  {item.primary && label("（主屏）", " (Primary)")}
-                </option>
-              ))}
-            </select>
-          )}
-          {screen && !multiple && <small>{screen.width} × {screen.height} · {aspectRatio(screen.width, screen.height)} · {label("显示器", "Display")}</small>}
-          {multiple && screen?.managed && <p className="managedWall">{label("此屏由壁纸管理器控制。请在多屏布局中设置其来源。", "Use Displays to manage this slideshow.")}</p>}
-          <div className="wallTitle">
-            <h2>{(screen?.managed ?? wall.enabled) ? label("轮换中的壁纸", "Slideshow wallpaper") : label("当前壁纸", "Current wallpaper")}</h2>
-            {canStep && (
-              <div className="wallStep">
-                <button title={label("上一张", "Previous")} disabled={busy} onClick={() => step(false)}>
-                  <LuChevronLeft />
-                </button>
-                <button title={label("下一张", "Next")} disabled={busy} onClick={() => step(true)}>
-                  <LuChevronRight />
-                </button>
-              </div>
+          <p>
+            {label(
+              "桌面布局预览 · 部分第三方组件仅显示位置",
+              "Layout preview · Some third-party widgets show placement only",
             )}
-          </div>
-          <p className="wallName" title={path} dir="auto">
-            {systemWallpaper
-              ? label("Windows 桌面壁纸", "Windows wallpaper")
-              : name || label("未设置", "No wallpaper")}
           </p>
-          {!multiple && wall.enabled && <p>{label("手动更换将暂停轮换", "Choosing a picture pauses the slideshow.")}</p>}
-          {path && resolution && (
-            <details className="wallMetadata">
-              <summary>{label("壁纸详情", "Image details")}</summary>
-              <small>{resolution}{ext && " · " + ext.toUpperCase()}{!multiple && info?.bytes != null && " · " + new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumSignificantDigits: 3 }).format(info.bytes / 1_000_000)}</small>
-              <small dir="auto">{path}</small>
-            </details>
+          {presetAccent && (
+            <p>
+              <span
+                style={{
+                  background: presetAccent,
+                  display: "inline-block",
+                  width: 12,
+                  height: 12,
+                  borderRadius: "50%",
+                }}
+              />{" "}
+              {label("同时应用预设强调色", "Also apply preset accent")}
+            </p>
           )}
-          {!(multiple && screen?.managed) && (
-            <div className="choices wallpaperActions">
-              <button disabled={busy || !info} onClick={choose}>
-                <LuImage />{label("更换壁纸", "Change wallpaper")}
-              </button>
-              {(targeted ? screen?.restore : info?.hasBackup) && (
-                <button disabled={busy} onClick={reset}>
-                  <LuUndo2 />{label("恢复原壁纸", "Restore wallpaper")}
+          {failedPreview && <p role="alert">{label("无法加载预设", "Cannot load preset")}</p>}
+          <button onClick={() => preview.current?.close()}>{label("关闭", "Close")}</button>
+          {candidate && (
+            <button
+              disabled={busy || failedPreview || !validCandidate}
+              onClick={async () => {
+                preview.current?.close();
+                if (await apply(candidate, position) && presetAccent) {
+                  if (!await patchAppearance({ accent: presetAccent })) {
+                    setError(label("壁纸已更换，强调色保存失败。", "Wallpaper updated. Failed to save accent."));
+                  }
+                }
+              }}
+            >
+              {label("确认更换壁纸", "Apply wallpaper")}
+            </button>
+          )}
+        </dialog>
+        <aside className="deskQuick">
+          <div className="deskScreen">
+            <LuMonitor />
+            {screens.length > 0
+              ? (
+                <select
+                  aria-label={label("显示器", "Display")}
+                  value={screen?.id}
+                  disabled={busy}
+                  onChange={(event) => setDisplay(event.currentTarget.value)}
+                >
+                  {screens.map((item, index) => (
+                    <option key={item.id} value={item.id}>
+                      {label("显示器", "Display")} {index + 1} · {item.width} × {item.height} ·{" "}
+                      {aspectRatio(item.width, item.height)}
+                      {item.primary && label("（主屏）", " (Primary)")}
+                    </option>
+                  ))}
+                </select>
+              )
+              : <button onClick={() => void refresh()}>{label("重新读取显示器", "Reload displays")}</button>}
+            <LuChevronDown />
+          </div>
+          <div className="deskFile">
+            {src && !unavailable ? <img src={src} alt="" /> : <LuImage />}
+            <div>
+              <small>{label("当前壁纸", "Current wallpaper")}</small>
+              <strong title={name} dir="auto">
+                {systemWallpaper ? label("Windows 桌面壁纸", "Windows wallpaper") : name || label("未设置", "Unset")}
+              </strong>
+              <small>
+                {resolution}
+                {!multiple && info?.bytes != null && " · " + (info.bytes / 1e6).toFixed(1) + " MB"}
+              </small>
+            </div>
+          </div>
+          <div className="deskMenu">
+            {managed
+              ? (
+                <NavLink to="/monitors">
+                  <LuImage />
+                  {label("管理壁纸轮换", "Manage slideshow")}
+                  <LuArrowRight />
+                </NavLink>
+              )
+              : (
+                <button disabled={busy || !info} onClick={choose}>
+                  <LuImage />
+                  {label("更换壁纸", "Change wallpaper")}
+                  <LuArrowRight />
                 </button>
               )}
-            </div>
-          )}
-          {tools}
-        </div>
+            <NavLink to="/components">
+              <LuLayoutGrid />
+              {label("管理组件", "Manage widgets")}
+              <span>{info && count + label(" 个", "")}</span>
+              <LuArrowRight />
+            </NavLink>
+            <NavLink to="/monitors">
+              <LuPanelsTopLeft />
+              {label("多屏布局", "Displays")}
+              <LuArrowRight />
+            </NavLink>
+          </div>
+        </aside>
       </div>
+      <Curation zh={zh} path={path} disabled={busy || !info || !!managed} onPreview={show} onImport={importImage} />
       {error && <div role="alert" className={cs.errorText}>{error}</div>}
       <details className="wallDetails" id="wall-options">
-        <summary>{label("填充与轮换", "Fit and slideshow")}
-          <span>{POSITIONS.find((item) => item.value === position)?.[zh ? "zh" : "en"]} · {(screen?.managed ?? wall.enabled) ? label("轮换中", "On") : label("轮换已关", "Off")}</span>
+        <summary>
+          {label("填充与轮换", "Fit and slideshow")}
+          <span>
+            {POSITIONS.find((item) => item.value === position)?.[zh ? "zh" : "en"]} ·{" "}
+            {(screen?.managed ?? wall.enabled) ? label("轮换中", "On") : label("轮换已关", "Off")}
+          </span>
         </summary>
-      <div className="pair wallOptions">
-        <section className="panel" id="fit-options" tabIndex={-1}>
-          <h2>{label("填充方式", "Fit mode")}</h2>
-          {multiple && (
+        <div className="choices">
+          {canStep && (
             <>
-              <p>{label("所有显示器共用 Windows 的填充方式。", "Windows uses one fit mode for all displays.")}</p>
-              <button className={cs.link} onClick={() => void openWindowsSettings("personalization")}>
-                {label("打开 Windows 个性化设置", "Open Windows personalization")}
+              <button disabled={busy} onClick={() => step(false)}>
+                <LuChevronLeft />
+                {label("上一张", "Previous")}
+              </button>
+              <button disabled={busy} onClick={() => step(true)}>
+                <LuChevronRight />
+                {label("下一张", "Next")}
               </button>
             </>
           )}
-          {!multiple && wall.enabled && <p>{label("暂停轮换后可调整填充方式", "Pause the slideshow to change fit.")}</p>}
-          {!multiple && !wall.enabled && <div className="choices">
-            {POSITIONS.map(({ value, zh: cn, en }) => {
-              return (
-                <button
-                  key={value}
-                  aria-pressed={position === value}
-                  disabled={busy || !path}
-                  onClick={() => apply(path, value)}
-                >
-                  <span className="fitMonitor" data-fit={value} aria-hidden="true">
-                    <span style={{ backgroundImage: src ? 'url("' + src + '")' : undefined }} />
-                  </span>
-                  {label(cn, en)}
+          {!managed && (targeted ? screen?.restore : info?.hasBackup) &&
+            (
+              <button disabled={busy} onClick={reset}>
+                <LuUndo2 />
+                {label("恢复原壁纸", "Restore wallpaper")}
+              </button>
+            )}
+          {path && <small dir="auto">{path}</small>}
+        </div>
+        <div className="pair wallOptions">
+          <section className="panel" id="fit-options" tabIndex={-1}>
+            <h2>{label("填充方式", "Fit mode")}</h2>
+            {multiple && (
+              <>
+                <p>{label("所有显示器共用 Windows 的填充方式。", "Windows uses one fit mode for all displays.")}</p>
+                <button className={cs.link} onClick={() => void openWindowsSettings("personalization")}>
+                  {label("打开 Windows 个性化设置", "Open Windows personalization")}
                 </button>
-              );
-            })}
-          </div>}
-        </section>
-        <section className="panel rotation" id="wall-rotation" tabIndex={-1}>
-
-          <h2>
-            {label("壁纸轮换", "Slideshow")}
-            <Switch checked={wall.enabled} aria-label={label("壁纸轮换", "Slideshow")} disabled={busy || (!wall.enabled && !collection?.wallpapers.length)}
-              onChange={async (enabled) => {
-                setBusy(true);
-                try {
-                  setError("");
-                  patchWallConfig({ enabled });
-                  if (await saveSettingsUntilClean()) await refresh();
-                  else {
+              </>
+            )}
+            {!multiple && wall.enabled && (
+              <p>{label("暂停轮换后可调整填充方式", "Pause the slideshow to change fit.")}</p>
+            )}
+            {!multiple && !wall.enabled && (
+              <div className="choices">
+                {POSITIONS.map(({ value, zh: cn, en }) => {
+                  return (
+                    <button
+                      key={value}
+                      aria-pressed={position === value}
+                      disabled={busy || !path}
+                      onClick={() => apply(path, value)}
+                    >
+                      <span className="fitMonitor" data-fit={value} aria-hidden="true">
+                        <span style={{ backgroundImage: src ? 'url("' + src + '")' : undefined }} />
+                      </span>
+                      {label(cn, en)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+          <section className="panel rotation" id="wall-rotation" tabIndex={-1}>
+            <h2>
+              {label("壁纸轮换", "Slideshow")}
+              <Switch
+                checked={wall.enabled}
+                aria-label={label("壁纸轮换", "Slideshow")}
+                disabled={busy || (!wall.enabled && !collection?.wallpapers.length)}
+                onChange={async (enabled) => {
+                  setBusy(true);
+                  try {
+                    setError("");
+                    patchWallConfig({ enabled });
+                    if (await saveSettingsUntilClean()) await refresh();
+                    else {
+                      patchWallConfig({ enabled: !enabled });
+                      setError(label("无法保存壁纸轮换设置", "Could not save slideshow settings"));
+                    }
+                  } catch (e) {
                     patchWallConfig({ enabled: !enabled });
-                    setError(label("无法保存壁纸轮换设置", "Could not save slideshow settings"));
+                    setError(String(e));
+                  } finally {
+                    setBusy(false);
                   }
-                } catch (e) {
-                  patchWallConfig({ enabled: !enabled });
-                  setError(String(e));
-                } finally { setBusy(false); }
-              }} />
-          </h2>
-          {samples.length > 0 && (
-            <div className="wallStrip">
-              {samples.map((url, index) => <img key={index} loading="lazy" decoding="async" src={url} alt="" />)}
+                }}
+              />
+            </h2>
+            {samples.length > 0 && (
+              <div className="wallStrip">
+                {samples.map((url, index) => <img key={index} loading="lazy" decoding="async" src={url} alt="" />)}
+              </div>
+            )}
+            {!collection?.wallpapers.length && (
+              <NavLink className={cs.link} to="/resources/wallpaper">
+                <LuImages /> {label("添加壁纸或选择合集", "Add wallpapers or choose a collection")}
+              </NavLink>
+            )}
+            {wall.enabled && (
+              <div>
+                {label("时间间隔", "Interval")}
+                <Select
+                  disabled={!wall.enabled || busy}
+                  value={wall.interval}
+                  options={Array.from(new Set([wall.interval, 300, 900, 1800, 3600, 86400])).map((value) => ({
+                    value,
+                    label: value % 3600 === 0
+                      ? value / 3600 + label(" 小时", " h")
+                      : value / 60 + label(" 分钟", " min"),
+                  }))}
+                  onChange={(interval) => patchWallConfig({ interval })}
+                />
+              </div>
+            )}
+            <div>
+              <NavLink title={label("管理壁纸合集", "Manage collections")} to="/resources/wallpaper">
+                {label("来源", "Source")} ›
+              </NavLink>
+              <WallpaperCollectionSelector
+                style={{ width: "60%" }}
+                value={wall.defaultCollection}
+                disabled={busy}
+                onChange={setDefaultWallpaperCollection}
+                placeholder={label("选择合集", "Collection")}
+              />
             </div>
-          )}
-          {!collection?.wallpapers.length && (
-            <NavLink className={cs.link} to="/resources/wallpaper">
-              <LuImages /> {label("添加壁纸或选择合集", "Add wallpapers or choose a collection")}
-            </NavLink>
-          )}
-          {wall.enabled && <div>
-            {label("时间间隔", "Interval")}
-            <Select
-              disabled={!wall.enabled || busy}
-              value={wall.interval}
-              options={Array.from(new Set([wall.interval, 300, 900, 1800, 3600, 86400])).map((value) => ({
-                value,
-                label: value % 3600 === 0 ? value / 3600 + label(" 小时", " h") : value / 60 + label(" 分钟", " min"),
-              }))}
-              onChange={(interval) => patchWallConfig({ interval })}
-            />
-          </div>}
-          <div>
-            <NavLink title={label("管理壁纸合集", "Manage collections")} to="/resources/wallpaper">
-              {label("来源", "Source")} ›
-            </NavLink>
-            <WallpaperCollectionSelector
-              style={{ width: "60%" }}
-              value={wall.defaultCollection}
-              disabled={busy}
-              onChange={setDefaultWallpaperCollection}
-              placeholder={label("选择合集", "Collection")}
-            />
-          </div>
-          {wall.enabled && (
-            <>
-              <label className="rotationOption">
-                {label("随机轮换", "Shuffle")}
-                <Switch size="small" disabled={busy} checked={wall.randomize}
-                  onChange={(randomize) => patchWallConfig({ randomize })} />
-              </label>
-              <label className="rotationOption">
-                {label("强调色跟随壁纸", "Use wallpaper accent color")}
-                <Switch size="small" disabled={busy} checked={wall.useAccentColor}
-                  onChange={(useAccentColor) => patchWallConfig({ useAccentColor })} />
-              </label>
-            </>
-          )}
-        </section>
-      </div>
+            {wall.enabled && (
+              <>
+                <label className="rotationOption">
+                  {label("随机轮换", "Shuffle")}
+                  <Switch
+                    size="small"
+                    disabled={busy}
+                    checked={wall.randomize}
+                    onChange={(randomize) => patchWallConfig({ randomize })}
+                  />
+                </label>
+                <label className="rotationOption">
+                  {label("强调色跟随壁纸", "Use wallpaper accent color")}
+                  <Switch
+                    size="small"
+                    disabled={busy}
+                    checked={wall.useAccentColor}
+                    onChange={(useAccentColor) => patchWallConfig({ useAccentColor })}
+                  />
+                </label>
+              </>
+            )}
+          </section>
+        </div>
       </details>
     </>
   );
