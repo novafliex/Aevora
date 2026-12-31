@@ -10,12 +10,12 @@ pub mod shortcuts;
 
 pub use settings_by_app::*;
 
-use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::path::Path;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_alias::serde_alias;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::path::Path;
 
 use crate::resource::WidgetId;
 use crate::state::WallpaperCollection;
@@ -761,7 +761,9 @@ impl Settings {
             files.push(SettingsFile {
                 path: parent.join(format!("{stem}_by_app.yml")),
                 bytes: serde_yaml::to_string(&self.by_app)?.into_bytes(),
-                valid_backup: |bytes| serde_yaml::from_slice::<AppsConfigurationList>(bytes).is_ok(),
+                valid_backup: |bytes| {
+                    serde_yaml::from_slice::<AppsConfigurationList>(bytes).is_ok()
+                },
             });
         }
         files.push(SettingsFile {

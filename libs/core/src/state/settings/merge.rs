@@ -114,8 +114,10 @@ mod tests {
     #[test]
     fn real_settings_merge_retains_concurrent_native_edit_and_rejects_conflict() {
         use super::super::Settings;
-        let mut expected = Settings::default();
-        expected.polling_interval = 2;
+        let mut expected = Settings {
+            polling_interval: 2,
+            ..Settings::default()
+        };
         expected.sanitize().unwrap();
         let mut desired = expected.clone();
         desired.polling_interval = 3;

@@ -270,13 +270,13 @@ mod tests {
                 file(last.clone(), b"new last"),
             ],
             |source, target| {
-                if target == &first {
+                if target == first {
                     first_attempts.set(first_attempts.get() + 1);
                     if first_attempts.get() > 1 {
                         return Err(io::Error::other("injected rollback failure"));
                     }
                 }
-                if target == &last {
+                if target == last {
                     return Err(io::Error::other("injected late replacement failure"));
                 }
                 fs::rename(source, target)
@@ -302,9 +302,11 @@ mod tests {
         use super::super::Settings;
         let dir = TestDir::new();
         let main = dir.path("settings.json");
-        let mut settings = Settings::default();
-        settings.language = "zh".to_owned();
-        settings.polling_interval = 42;
+        let mut settings = Settings {
+            language: "zh".to_owned(),
+            polling_interval: 42,
+            ..Settings::default()
+        };
         settings.shortcuts.enabled = false;
         settings.save(&main).unwrap();
         let json: serde_json::Value = serde_json::from_slice(&fs::read(&main).unwrap()).unwrap();
