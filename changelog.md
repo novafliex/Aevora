@@ -38,6 +38,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   when the matching window appears, and Dock hitbox actions run serially.
 - Workspace entry dialog accepts `host:port`, URLs with paths and local paths, and scopes the retry label to the
   failed operation.
+- Updated the dev-only `js-yaml` dependency to 4.3.3 to address GHSA-2xrw-5p2q-h55j; `npm audit` reports
+  0 vulnerabilities.
 
 ### Fixed
 
