@@ -53,12 +53,16 @@ const SHCNRF_SHELL_LEVEL: SHCNRF_SOURCE = SHCNRF_SOURCE(0x0002);
 /// SHCNE_ALLEVENTS
 const SHCNE_ALL_EVENTS: i32 = 0x7FFFFFFF_u32 as i32;
 
-const DISPLAY: windows_core::GUID = windows_core::GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
+const DISPLAY: windows_core::GUID =
+    windows_core::GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn notify_sleep() {
     use tauri::Emitter;
     if let Some(app) = crate::APP_HANDLE.get() {
-        let _ = app.emit("fliex-suspended", OFF.load(Ordering::Acquire) || session::is_locked());
+        let _ = app.emit(
+            "fliex-suspended",
+            OFF.load(Ordering::Acquire) || session::is_locked(),
+        );
     }
 }
 pub struct BgWindowProc {}
@@ -114,8 +118,12 @@ impl BgWindowProc {
                 RegisterSuspendResumeNotification(hwnd.into(), DEVICE_NOTIFY_WINDOW_HANDLE)?;
 
             if let Err(e) = windows::Win32::System::Power::RegisterPowerSettingNotification(
-                windows::Win32::Foundation::HANDLE(hwnd.0), &DISPLAY, DEVICE_NOTIFY_WINDOW_HANDLE
-            ) { log::warn!("Display notification: {e}"); }
+                windows::Win32::Foundation::HANDLE(hwnd.0),
+                &DISPLAY,
+                DEVICE_NOTIFY_WINDOW_HANDLE,
+            ) {
+                log::warn!("Display notification: {e}");
+            }
             // Register for session change notifications (lock/unlock, user switch, etc.)
             // This is critical for pausing background threads when session is not interactive
             WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_ALL_SESSIONS)?;
@@ -183,17 +191,18 @@ impl BgWindowProc {
             // reload all pods webviews on session resume; the reloads run after the registry
             // locks are released (they hop to the main thread and can stall there).
             std::thread::spawn(move || {
-                let webviews: Vec<tauri::WebviewWindow> = WIDGET_MANAGER.deployments.with_lock(|map| {
-                    map.values_mut()
-                        .flat_map(|deployment| {
-                            deployment.pods.with_lock(|pods| {
-                                pods.values_mut()
-                                    .filter_map(|pod| pod.begin_soft_restart())
-                                    .collect::<Vec<_>>()
+                let webviews: Vec<tauri::WebviewWindow> =
+                    WIDGET_MANAGER.deployments.with_lock(|map| {
+                        map.values_mut()
+                            .flat_map(|deployment| {
+                                deployment.pods.with_lock(|pods| {
+                                    pods.values_mut()
+                                        .filter_map(|pod| pod.begin_soft_restart())
+                                        .collect::<Vec<_>>()
+                                })
                             })
-                        })
-                        .collect()
-                });
+                            .collect()
+                    });
                 for webview in webviews {
                     webview.reload().log_error();
                 }
@@ -218,9 +227,15 @@ impl BgWindowProc {
         l_param: LPARAM,
     ) -> LRESULT {
         unsafe {
-            use windows::Win32::UI::WindowsAndMessaging::{WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE};
-            if msg == WM_POWERBROADCAST && w_param.0 == PBT_POWERSETTINGCHANGE as usize && l_param.0 != 0 {
-                let data = &*(l_param.0 as *const windows::Win32::System::Power::POWERBROADCAST_SETTING);
+            use windows::Win32::UI::WindowsAndMessaging::{
+                PBT_POWERSETTINGCHANGE, WM_POWERBROADCAST,
+            };
+            if msg == WM_POWERBROADCAST
+                && w_param.0 == PBT_POWERSETTINGCHANGE as usize
+                && l_param.0 != 0
+            {
+                let data =
+                    &*(l_param.0 as *const windows::Win32::System::Power::POWERBROADCAST_SETTING);
                 if data.PowerSetting == DISPLAY && data.DataLength == 4 {
                     OFF.store(data.Data[0] == 0, Ordering::Release);
                     notify_sleep();

@@ -22,8 +22,12 @@ use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use windows::{
     Win32::{
-        Foundation::*, Graphics::Direct2D::Common::*, Graphics::Direct2D::*,
-        Graphics::DirectWrite::*, Graphics::Dxgi::Common::*, Graphics::Gdi::*,
+        Foundation::*,
+        Graphics::Direct2D::Common::*,
+        Graphics::Direct2D::*,
+        Graphics::DirectWrite::*,
+        Graphics::Dxgi::Common::*,
+        Graphics::Gdi::*,
         System::LibraryLoader::GetModuleHandleW,
         UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture},
         UI::WindowsAndMessaging::*,
@@ -97,13 +101,19 @@ fn default_version() -> u32 {
 
 impl Default for EditStore {
     fn default() -> Self {
-        Self { version: 1, overrides: BTreeMap::new(), defaults: BTreeMap::new() }
+        Self {
+            version: 1,
+            overrides: BTreeMap::new(),
+            defaults: BTreeMap::new(),
+        }
     }
 }
 
 impl EditStore {
     fn path() -> PathBuf {
-        SEELEN_COMMON.app_data_dir().join("aevora-desktop-edit.json")
+        SEELEN_COMMON
+            .app_data_dir()
+            .join("aevora-desktop-edit.json")
     }
 
     fn load() -> Self {
@@ -214,16 +224,21 @@ fn is_editable_label(raw_label: &str) -> Option<WidgetWebviewLabel> {
 /// Do not serialize widget content or initialize the layout editor on reads.
 pub(crate) fn preview_bounds() -> Vec<serde_json::Value> {
     let app = crate::app::get_app_handle();
-    app.webview_windows().into_iter().filter_map(|(name, view)| {
-        let label = is_editable_label(&name)?;
-        if !view.is_visible().ok()? { return None; }
-        let origin = view.outer_position().ok()?;
-        let size = view.outer_size().ok()?;
-        Some(serde_json::json!({
-            "widget": label.widget_id.to_string(),
-            "x": origin.x, "y": origin.y, "width": size.width, "height": size.height
-        }))
-    }).collect()
+    app.webview_windows()
+        .into_iter()
+        .filter_map(|(name, view)| {
+            let label = is_editable_label(&name)?;
+            if !view.is_visible().ok()? {
+                return None;
+            }
+            let origin = view.outer_position().ok()?;
+            let size = view.outer_size().ok()?;
+            Some(serde_json::json!({
+                "widget": label.widget_id.to_string(),
+                "x": origin.x, "y": origin.y, "width": size.width, "height": size.height
+            }))
+        })
+        .collect()
 }
 
 fn snapshot_widgets_v1(
@@ -237,7 +252,10 @@ fn snapshot_widgets_v1(
     let mut widgets = HashMap::new();
     for (id, widget) in raw_widgets {
         if editable(id) {
-            widgets.insert(WidgetId::from(id.clone()), serde_json::from_value(widget.clone())?);
+            widgets.insert(
+                WidgetId::from(id.clone()),
+                serde_json::from_value(widget.clone())?,
+            );
         }
     }
     Ok(widgets)
@@ -281,14 +299,20 @@ impl DesktopSnapshot {
     }
 
     fn save(&self, name: &str) -> crate::error::Result<()> {
-        atomic_write_file(&SEELEN_COMMON.app_data_dir().join(name), &serde_json::to_vec(self)?)
+        atomic_write_file(
+            &SEELEN_COMMON.app_data_dir().join(name),
+            &serde_json::to_vec(self)?,
+        )
     }
 
     /// Version 1 snapshots also stored Dock/toolbar data. Read only editable
     /// desktop widgets from them; never re-apply the unrelated fields.
     fn load(path: &std::path::Path) -> crate::error::Result<Self> {
         let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
-        let version = value.get("version").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        let version = value
+            .get("version")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
         if version == u64::from(SNAPSHOT_VERSION) {
             return Ok(serde_json::from_value(value)?);
         }
@@ -299,8 +323,18 @@ impl DesktopSnapshot {
         Ok(Self {
             version: SNAPSHOT_VERSION,
             widgets,
-            geometry: serde_json::from_value(value.get("geometry").cloned().ok_or("Missing snapshot geometry")?)?,
-            native: serde_json::from_value(value.get("native").cloned().ok_or("Missing snapshot native layout")?)?,
+            geometry: serde_json::from_value(
+                value
+                    .get("geometry")
+                    .cloned()
+                    .ok_or("Missing snapshot geometry")?,
+            )?,
+            native: serde_json::from_value(
+                value
+                    .get("native")
+                    .cloned()
+                    .ok_or("Missing snapshot native layout")?,
+            )?,
         })
     }
 }
@@ -318,26 +352,42 @@ impl crate::tauri_handlers::Handlers {
         }
         let instance = label.instance_id.ok_or("Missing workspace instance")?;
         StateManager::update_settings(|state| {
-            let config = state.settings.by_widget.others.get_mut(&label.widget_id)
+            let config = state
+                .settings
+                .by_widget
+                .others
+                .get_mut(&label.widget_id)
                 .and_then(|widget| widget.instances.as_mut())
                 .and_then(|instances| instances.get_mut(&instance))
                 .ok_or("Workspace was removed")?;
-            let entries = config.get_mut("entries").and_then(|v| v.0.as_array_mut())
+            let entries = config
+                .get_mut("entries")
+                .and_then(|v| v.0.as_array_mut())
                 .ok_or("Missing workspace entries")?;
-            let index = |id: &str| entries.iter().position(|v| v["id"].as_str() == Some(id)).ok_or("Entry was removed");
+            let index = |id: &str| {
+                entries
+                    .iter()
+                    .position(|v| v["id"].as_str() == Some(id))
+                    .ok_or("Entry was removed")
+            };
             let from = index(&source)?;
             let to = index(&destination)?;
-            if from == to { return Ok(false); }
+            if from == to {
+                return Ok(false);
+            }
             let entry = entries.remove(from);
-            entries.insert(to,entry);
+            entries.insert(to, entry);
             Ok(true)
         })?;
         crate::backups::application::on_settings_saved();
         Ok(())
     }
 
-    pub fn aevora_desktop_template(webview: tauri::WebviewWindow, action: String) -> crate::error::Result<String> {
-        use crate::widgets::aevora_engine_service::{AEVORA_LAYOUTS,signature_document};
+    pub fn aevora_desktop_template(
+        webview: tauri::WebviewWindow,
+        action: String,
+    ) -> crate::error::Result<String> {
+        use crate::widgets::aevora_engine_service::{AEVORA_LAYOUTS, signature_document};
         static GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _guard = GATE.lock().unwrap_or_else(|err| err.into_inner());
         let label = WidgetWebviewLabel::try_from_raw(webview.label())?;
@@ -348,7 +398,8 @@ impl crate::tauri_handlers::Handlers {
         let mut next = before.clone();
         let saved = SEELEN_COMMON.app_data_dir().join("desktop-user-v1.json");
         let undo = SEELEN_COMMON.app_data_dir().join("desktop-undo-v1.json");
-        let status = || serde_json::json!({"saved":saved.is_file(),"undo":undo.is_file()}).to_string();
+        let status =
+            || serde_json::json!({"saved":saved.is_file(),"undo":undo.is_file()}).to_string();
         match action.as_str() {
             "status" => return Ok(status()),
             "save" => {
@@ -392,7 +443,7 @@ impl crate::tauri_handlers::Handlers {
                 return Err("The desktop changed. Retry with the latest layout.".into());
             }
             by.others.retain(|id, _| !is_editable_widget(id.as_str()));
-            by.others.extend(next.widgets.into_iter());
+            by.others.extend(next.widgets);
             state.settings.sanitize()?;
             Ok(true)
         })?;
@@ -543,7 +594,9 @@ impl EditRuntime {
         };
         let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
         let mem_dc = unsafe { CreateCompatibleDC(None) };
-        let bitmap = match unsafe { CreateDIBSection(Some(mem_dc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0) } {
+        let bitmap = match unsafe {
+            CreateDIBSection(Some(mem_dc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0)
+        } {
             Ok(bitmap) => bitmap,
             Err(err) => {
                 log::warn!("aevora_desktop: failed to create overlay surface: {err}");
@@ -556,12 +609,26 @@ impl EditRuntime {
         let previous = unsafe { SelectObject(mem_dc, HGDIOBJ(bitmap.0)) };
 
         let graphics = Graphics::new().ok();
-        let family = if zh() { "Microsoft YaHei UI" } else { "Segoe UI" };
+        let family = if zh() {
+            "Microsoft YaHei UI"
+        } else {
+            "Segoe UI"
+        };
         let text_format = graphics.as_ref().and_then(|graphics| {
             graphics
-                .create_text_format(family, 13.0, DWRITE_FONT_WEIGHT(500), DWRITE_TEXT_ALIGNMENT_CENTER)
+                .create_text_format(
+                    family,
+                    13.0,
+                    DWRITE_FONT_WEIGHT(500),
+                    DWRITE_TEXT_ALIGNMENT_CENTER,
+                )
                 .or_else(|_| {
-                    graphics.create_text_format("Segoe UI", 13.0, DWRITE_FONT_WEIGHT(500), DWRITE_TEXT_ALIGNMENT_CENTER)
+                    graphics.create_text_format(
+                        "Segoe UI",
+                        13.0,
+                        DWRITE_FONT_WEIGHT(500),
+                        DWRITE_TEXT_ALIGNMENT_CENTER,
+                    )
                 })
                 .ok()
         });
@@ -574,7 +641,9 @@ impl EditRuntime {
                 if !store.overrides.contains_key(&target.key)
                     && !store.defaults.contains_key(&target.key)
                 {
-                    store.defaults.insert(target.key.clone(), target.rect.clone());
+                    store
+                        .defaults
+                        .insert(target.key.clone(), target.rect.clone());
                     changed = true;
                 }
             }
@@ -589,7 +658,11 @@ impl EditRuntime {
             vy,
             vw,
             vh,
-            surface: OverlaySurface { mem_dc, bitmap, previous },
+            surface: OverlaySurface {
+                mem_dc,
+                bitmap,
+                previous,
+            },
             graphics,
             text_format,
             target: None,
@@ -606,7 +679,12 @@ impl EditRuntime {
     }
 
     fn bounds(&self) -> Rect {
-        Rect { left: self.vx, top: self.vy, right: self.vx + self.vw, bottom: self.vy + self.vh }
+        Rect {
+            left: self.vx,
+            top: self.vy,
+            right: self.vx + self.vw,
+            bottom: self.vy + self.vh,
+        }
     }
 
     fn target_index(&self, key: &str) -> Option<usize> {
@@ -657,7 +735,11 @@ fn collect_targets() -> Vec<Target> {
 
 pub(crate) fn start_edit_mode() -> crate::error::Result<()> {
     if !crate::aevora_tray::is_aevora_desktop_active() {
-        return Err(label("请先从托盘启用 Aevora 桌面", "Enable the Aevora desktop from the tray first").into());
+        return Err(label(
+            "请先从托盘启用 Aevora 桌面",
+            "Enable the Aevora desktop from the tray first",
+        )
+        .into());
     }
     if EDIT_RUNNING.swap(true, Ordering::AcqRel) {
         return Ok(());
@@ -777,12 +859,11 @@ unsafe extern "system" fn edit_wndproc(
         }
         WM_CAPTURECHANGED => {
             EDIT.with(|cell| {
-                if let Ok(mut borrow) = cell.try_borrow_mut() {
-                    if let Some(runtime) = borrow.as_mut() {
-                        if runtime.drag.take().is_some() {
-                            runtime.guides.clear();
-                        }
-                    }
+                if let Ok(mut borrow) = cell.try_borrow_mut()
+                    && let Some(runtime) = borrow.as_mut()
+                    && runtime.drag.take().is_some()
+                {
+                    runtime.guides.clear();
                 }
             });
             if edit_active() {
@@ -844,21 +925,21 @@ fn timer_tick(hwnd: HWND) {
 
         // Drop targets whose windows were closed or hidden meanwhile.
         let before = runtime.targets.len();
-        runtime.targets.retain(|target| {
-            unsafe { IsWindow(Some(target.hwnd)).as_bool() && IsWindowVisible(target.hwnd).as_bool() }
+        runtime.targets.retain(|target| unsafe {
+            IsWindow(Some(target.hwnd)).as_bool() && IsWindowVisible(target.hwnd).as_bool()
         });
         if runtime.targets.len() != before {
             changed = true;
-            if let Some(selected) = runtime.selected.as_ref() {
-                if !runtime.targets.iter().any(|target| &target.key == selected) {
-                    runtime.selected = None;
-                }
+            if let Some(selected) = runtime.selected.as_ref()
+                && !runtime.targets.iter().any(|target| &target.key == selected)
+            {
+                runtime.selected = None;
             }
-            if let Some(drag) = runtime.drag.as_ref() {
-                if !runtime.targets.iter().any(|target| target.key == drag.key) {
-                    runtime.drag = None;
-                    runtime.guides.clear();
-                }
+            if let Some(drag) = runtime.drag.as_ref()
+                && !runtime.targets.iter().any(|target| target.key == drag.key)
+            {
+                runtime.drag = None;
+                runtime.guides.clear();
             }
         }
         // Keep the overlay in sync with live geometry (e.g. a widget restored its own default).
@@ -867,11 +948,11 @@ fn timer_tick(hwnd: HWND) {
             if dragging_id.as_deref() == Some(target.key.as_str()) {
                 continue;
             }
-            if let Ok(rect) = Window::from(target.hwnd).outer_rect() {
-                if rect != target.rect {
-                    target.rect = rect;
-                    changed = true;
-                }
+            if let Ok(rect) = Window::from(target.hwnd).outer_rect()
+                && rect != target.rect
+            {
+                target.rect = rect;
+                changed = true;
             }
         }
     });
@@ -916,7 +997,10 @@ fn handle_points(rect: &Rect) -> [(i32, i32); 8] {
 
 fn hit_handle(runtime: &EditRuntime, sx: i32, sy: i32) -> Option<usize> {
     let selected = runtime.selected.as_ref()?;
-    let target = runtime.targets.iter().find(|target| &target.key == selected)?;
+    let target = runtime
+        .targets
+        .iter()
+        .find(|target| &target.key == selected)?;
     for (index, (hx, hy)) in handle_points(&target.rect).into_iter().enumerate() {
         if (sx - hx).abs() <= HANDLE_GRAB && (sy - hy).abs() <= HANDLE_GRAB {
             return Some(index);
@@ -926,10 +1010,12 @@ fn hit_handle(runtime: &EditRuntime, sx: i32, sy: i32) -> Option<usize> {
 }
 
 fn hit_target(runtime: &EditRuntime, sx: i32, sy: i32) -> Option<usize> {
-    runtime
-        .targets
-        .iter()
-        .position(|target| sx >= target.rect.left && sx < target.rect.right && sy >= target.rect.top && sy < target.rect.bottom)
+    runtime.targets.iter().position(|target| {
+        sx >= target.rect.left
+            && sx < target.rect.right
+            && sy >= target.rect.top
+            && sy < target.rect.bottom
+    })
 }
 
 fn on_left_down(hwnd: HWND, lparam: LPARAM) {
@@ -943,19 +1029,19 @@ fn on_left_down(hwnd: HWND, lparam: LPARAM) {
         };
         let (sx, sy) = client_to_screen(runtime, lparam);
         if let Some(handle) = hit_handle(runtime, sx, sy) {
-            if let Some(selected) = runtime.selected.clone() {
-                if let Some(index) = runtime.target_index(&selected) {
-                    let rect = runtime.targets[index].rect.clone();
-                    runtime.drag = Some(Drag {
-                        key: selected,
-                        kind: DragKind::Resize(handle),
-                        start_cursor: (sx, sy),
-                        start_rect: rect,
-                    });
-                    runtime.guides.clear();
-                    unsafe {
-                        SetCapture(hwnd);
-                    }
+            if let Some(selected) = runtime.selected.clone()
+                && let Some(index) = runtime.target_index(&selected)
+            {
+                let rect = runtime.targets[index].rect.clone();
+                runtime.drag = Some(Drag {
+                    key: selected,
+                    kind: DragKind::Resize(handle),
+                    start_cursor: (sx, sy),
+                    start_rect: rect,
+                });
+                runtime.guides.clear();
+                unsafe {
+                    SetCapture(hwnd);
                 }
             }
             return;
@@ -1016,7 +1102,9 @@ fn on_mouse_move(hwnd: HWND, lparam: LPARAM) {
 
         let (new_rect, guides) = match drag.kind {
             DragKind::Move => snap_move(&drag.start_rect, dx, dy, &others, &bounds),
-            DragKind::Resize(handle) => snap_resize(&drag.start_rect, handle, dx, dy, &others, &bounds),
+            DragKind::Resize(handle) => {
+                snap_resize(&drag.start_rect, handle, dx, dy, &others, &bounds)
+            }
         };
         let mut moved = false;
         if let Some(index) = runtime.target_index(&drag.key) {
@@ -1057,7 +1145,9 @@ fn on_left_up(hwnd: HWND) {
                         if !store.overrides.contains_key(&drag.key)
                             && !store.defaults.contains_key(&drag.key)
                         {
-                            store.defaults.insert(drag.key.clone(), drag.start_rect.clone());
+                            store
+                                .defaults
+                                .insert(drag.key.clone(), drag.start_rect.clone());
                         }
                         store.overrides.insert(drag.key.clone(), rect.clone());
                         runtime.push_history(store.overrides.clone());
@@ -1111,10 +1201,15 @@ impl EditRuntime {
             } else if let Some(rect) = defaults.get(&target.key).cloned() {
                 let _ = Window::from(target.hwnd).set_rect(&rect);
                 target.rect = rect;
-            } else if let Some(webview) = crate::app::get_app_handle().get_webview_window(&target.raw_label) {
+            } else if let Some(webview) =
+                crate::app::get_app_handle().get_webview_window(&target.raw_label)
+            {
                 allow_self_position_for(&target.widget_id, Duration::from_millis(1500));
                 if let Err(err) = webview.reload() {
-                    log::warn!("aevora_desktop: failed to reload widget {}: {err}", target.raw_label);
+                    log::warn!(
+                        "aevora_desktop: failed to reload widget {}: {err}",
+                        target.raw_label
+                    );
                 }
             }
         }
@@ -1207,7 +1302,7 @@ fn hide_selected_widget() {
             .find(|target| &target.key == selected)
             .map(|target| (target.widget_id.clone(), target.key.clone()))
     });
-    let Some((widget_id,key)) = selected else {
+    let Some((widget_id, key)) = selected else {
         return;
     };
     std::thread::spawn(move || {
@@ -1215,9 +1310,15 @@ fn hide_selected_widget() {
         if let Err(err) = StateManager::update_settings(move |state| {
             let by = &mut state.settings.by_widget;
             if widget_id == crate::desktop_template::WORKSPACE {
-                if let Some(instances) = by.others.get_mut(&id).and_then(|root| root.instances.as_mut()) {
-                    instances.retain(|uuid,_| !key.ends_with(&uuid.to_string()));
-                    if instances.is_empty() { by.set_enabled(&id, false); }
+                if let Some(instances) = by
+                    .others
+                    .get_mut(&id)
+                    .and_then(|root| root.instances.as_mut())
+                {
+                    instances.retain(|uuid, _| !key.ends_with(&uuid.to_string()));
+                    if instances.is_empty() {
+                        by.set_enabled(&id, false);
+                    }
                 }
             } else {
                 by.set_enabled(&id, false);
@@ -1267,10 +1368,7 @@ unsafe fn show_edit_menu(owner: HWND) {
         None => label("隐藏所选组件", "Hide selected component").to_string(),
     };
 
-    let mut entries: Vec<(usize, String)> = vec![
-        (1, finish.to_string()),
-        (0, String::new()),
-    ];
+    let mut entries: Vec<(usize, String)> = vec![(1, finish.to_string()), (0, String::new())];
     if can_undo {
         entries.push((2, undo_text.to_string()));
     }
@@ -1287,7 +1385,10 @@ unsafe fn show_edit_menu(owner: HWND) {
     entries.push((0, String::new()));
     entries.push((6, add.to_string()));
     if selected_title.is_some() {
-        entries.push((9, label("编辑工作区与快捷入口…", "Edit workspaces and shortcuts…").into()));
+        entries.push((
+            9,
+            label("编辑工作区与快捷入口…", "Edit workspaces and shortcuts…").into(),
+        ));
     }
     entries.push((7, wallpaper.to_string()));
     entries.push((8, settings.to_string()));
@@ -1336,7 +1437,11 @@ unsafe fn show_edit_menu(owner: HWND) {
             unsafe {
                 let _ = DestroyWindow(owner);
             }
-            open_settings(Some(if chosen == 9 { "/components#workspace-manager" } else { "/components" }));
+            open_settings(Some(if chosen == 9 {
+                "/components#workspace-manager"
+            } else {
+                "/components"
+            }));
         }
         7 => {
             unsafe {
@@ -1357,7 +1462,12 @@ unsafe fn show_edit_menu(owner: HWND) {
 // =============================================================================
 // Snapping
 
-fn snap_axis_move(pos: i32, size: i32, edge_lines: &[i32], center_lines: &[i32]) -> (i32, Option<i32>) {
+fn snap_axis_move(
+    pos: i32,
+    size: i32,
+    edge_lines: &[i32],
+    center_lines: &[i32],
+) -> (i32, Option<i32>) {
     let grid_pos = ((pos + GRID / 2).div_euclid(GRID)) * GRID;
     let mut best: Option<(i32, i32, i32)> = None; // (distance, pos, guide)
     let mut consider = |delta: i32, guide: i32| {
@@ -1430,13 +1540,24 @@ fn snap_move(rect: &Rect, dx: i32, dy: i32, others: &[Rect], bounds: &Rect) -> (
     let (top, gy) = snap_axis_move(raw_top, height, &y_edges, &y_centers);
     let mut guides = Vec::new();
     if let Some(pos) = gx {
-        guides.push(Guide { vertical: true, pos });
+        guides.push(Guide {
+            vertical: true,
+            pos,
+        });
     }
     if let Some(pos) = gy {
-        guides.push(Guide { vertical: false, pos });
+        guides.push(Guide {
+            vertical: false,
+            pos,
+        });
     }
     (
-        Rect { left, top, right: left + width, bottom: top + height },
+        Rect {
+            left,
+            top,
+            right: left + width,
+            bottom: top + height,
+        },
         guides,
     )
 }
@@ -1457,35 +1578,47 @@ fn snap_resize(
     let mut bottom = rect.bottom;
     let mut guides = Vec::new();
     let moves_left = matches!(handle, 0 | 6 | 7);
-    let moves_right = matches!(handle, 2 | 3 | 4);
-    let moves_top = matches!(handle, 0 | 1 | 2);
-    let moves_bottom = matches!(handle, 4 | 5 | 6);
+    let moves_right = matches!(handle, 2..=4);
+    let moves_top = matches!(handle, 0..=2);
+    let moves_bottom = matches!(handle, 4..=6);
     if moves_left {
         let (value, guide) = snap_edge_value(rect.left + dx, &x_edges);
         left = value;
         if let Some(pos) = guide {
-            guides.push(Guide { vertical: true, pos });
+            guides.push(Guide {
+                vertical: true,
+                pos,
+            });
         }
     }
     if moves_right {
         let (value, guide) = snap_edge_value(rect.right + dx, &x_edges);
         right = value;
         if let Some(pos) = guide {
-            guides.push(Guide { vertical: true, pos });
+            guides.push(Guide {
+                vertical: true,
+                pos,
+            });
         }
     }
     if moves_top {
         let (value, guide) = snap_edge_value(rect.top + dy, &y_edges);
         top = value;
         if let Some(pos) = guide {
-            guides.push(Guide { vertical: false, pos });
+            guides.push(Guide {
+                vertical: false,
+                pos,
+            });
         }
     }
     if moves_bottom {
         let (value, guide) = snap_edge_value(rect.bottom + dy, &y_edges);
         bottom = value;
         if let Some(pos) = guide {
-            guides.push(Guide { vertical: false, pos });
+            guides.push(Guide {
+                vertical: false,
+                pos,
+            });
         }
     }
     if right - left < MIN_WIDTH {
@@ -1502,7 +1635,15 @@ fn snap_resize(
             bottom = top + MIN_HEIGHT;
         }
     }
-    (Rect { left, top, right, bottom }, guides)
+    (
+        Rect {
+            left,
+            top,
+            right,
+            bottom,
+        },
+        guides,
+    )
 }
 
 // =============================================================================
@@ -1534,7 +1675,12 @@ fn render_overlay(hwnd: HWND) {
             let created = unsafe { graphics.factory.CreateDCRenderTarget(&props) };
             match created {
                 Ok(target) => {
-                    let subrect = RECT { left: 0, top: 0, right: runtime.vw, bottom: runtime.vh };
+                    let subrect = RECT {
+                        left: 0,
+                        top: 0,
+                        right: runtime.vw,
+                        bottom: runtime.vh,
+                    };
                     if let Err(err) = unsafe { target.BindDC(runtime.surface.mem_dc, &subrect) } {
                         log::warn!("aevora_desktop: overlay BindDC failed: {err}");
                         return;
@@ -1561,8 +1707,14 @@ fn render_overlay(hwnd: HWND) {
             runtime.target = None;
             return;
         }
-        let pt_dst = POINT { x: runtime.vx, y: runtime.vy };
-        let size = SIZE { cx: runtime.vw, cy: runtime.vh };
+        let pt_dst = POINT {
+            x: runtime.vx,
+            y: runtime.vy,
+        };
+        let size = SIZE {
+            cx: runtime.vw,
+            cy: runtime.vh,
+        };
         let pt_src = POINT { x: 0, y: 0 };
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
@@ -1589,13 +1741,25 @@ fn render_overlay(hwnd: HWND) {
     });
 }
 
-fn fill_rect(rt: &ID2D1RenderTarget, brush: &ID2D1SolidColorBrush, left: f32, top: f32, right: f32, bottom: f32) {
+fn fill_rect(
+    rt: &ID2D1RenderTarget,
+    brush: &ID2D1SolidColorBrush,
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+) {
     if right <= left || bottom <= top {
         return;
     }
     unsafe {
         rt.FillRectangle(
-            &D2D_RECT_F { left, top, right, bottom },
+            &D2D_RECT_F {
+                left,
+                top,
+                right,
+                bottom,
+            },
             brush,
         );
     }
@@ -1612,8 +1776,22 @@ fn stroke_rect(
 ) {
     fill_rect(rt, brush, left, top, right, top + thickness);
     fill_rect(rt, brush, left, bottom - thickness, right, bottom);
-    fill_rect(rt, brush, left, top + thickness, left + thickness, bottom - thickness);
-    fill_rect(rt, brush, right - thickness, top + thickness, right, bottom - thickness);
+    fill_rect(
+        rt,
+        brush,
+        left,
+        top + thickness,
+        left + thickness,
+        bottom - thickness,
+    );
+    fill_rect(
+        rt,
+        brush,
+        right - thickness,
+        top + thickness,
+        right,
+        bottom - thickness,
+    );
 }
 
 fn accent_rgb() -> (f32, f32, f32) {
@@ -1638,7 +1816,16 @@ fn draw_scene(graphics: &Graphics, rt: &ID2D1RenderTarget, runtime: &EditRuntime
             rt.CreateSolidColorBrush(&graphics::color(ar, ag, ab, 0.85), None),
         )
     };
-    let (Ok(border), Ok(selected_fill), Ok(idle_fill), Ok(handle), Ok(hint_bg), Ok(hint_text), Ok(guide)) = brushes else {
+    let (
+        Ok(border),
+        Ok(selected_fill),
+        Ok(idle_fill),
+        Ok(handle),
+        Ok(hint_bg),
+        Ok(hint_text),
+        Ok(guide),
+    ) = brushes
+    else {
         return;
     };
     let ox = runtime.vx as f32;
@@ -1653,7 +1840,14 @@ fn draw_scene(graphics: &Graphics, rt: &ID2D1RenderTarget, runtime: &EditRuntime
             continue;
         }
         let selected = runtime.selected.as_deref() == Some(target.key.as_str());
-        fill_rect(rt, if selected { &selected_fill } else { &idle_fill }, left, top, right, bottom);
+        fill_rect(
+            rt,
+            if selected { &selected_fill } else { &idle_fill },
+            left,
+            top,
+            right,
+            bottom,
+        );
         if selected {
             stroke_rect(rt, &border, left, top, right, bottom, 2.0);
             for (hx, hy) in handle_points(&target.rect) {
@@ -1697,7 +1891,14 @@ fn draw_scene(graphics: &Graphics, rt: &ID2D1RenderTarget, runtime: &EditRuntime
     let hint_h = 34.0_f32;
     let hint_x = (runtime.vw as f32 - hint_w) / 2.0;
     let hint_y = 54.0_f32;
-    fill_rect(rt, &hint_bg, hint_x, hint_y, hint_x + hint_w, hint_y + hint_h);
+    fill_rect(
+        rt,
+        &hint_bg,
+        hint_x,
+        hint_y,
+        hint_x + hint_w,
+        hint_y + hint_h,
+    );
     if let Some(format) = runtime.text_format.as_ref() {
         let units: Vec<u16> = runtime.hint_text().encode_utf16().collect();
         let rect = D2D_RECT_F {
@@ -1724,7 +1925,12 @@ mod tests {
     use super::*;
 
     fn rect(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
-        Rect { left, top, right, bottom }
+        Rect {
+            left,
+            top,
+            right,
+            bottom,
+        }
     }
 
     #[test]
@@ -1752,7 +1958,11 @@ mod tests {
         let bounds = rect(0, 0, 1920, 1080);
         let (moved, guides) = snap_move(&moving, 0, 0, &[other], &bounds);
         assert_eq!(moved, rect(100, 104, 300, 224));
-        assert!(guides.iter().any(|guide| guide.vertical && guide.pos == 300));
+        assert!(
+            guides
+                .iter()
+                .any(|guide| guide.vertical && guide.pos == 300)
+        );
         assert_eq!(guides.len(), 1);
     }
 
@@ -1785,7 +1995,11 @@ mod tests {
         // Right-bottom handle (index 4): right edge 497 snaps to 500.
         let (resized, guides) = snap_resize(&resizing, 4, 197, 0, &[other], &bounds);
         assert_eq!(resized, rect(100, 100, 500, 220));
-        assert!(guides.iter().any(|guide| guide.vertical && guide.pos == 500));
+        assert!(
+            guides
+                .iter()
+                .any(|guide| guide.vertical && guide.pos == 500)
+        );
 
         // Shrinking past the minimum clamps to MIN_WIDTH instead of inverting the rect.
         let (clamped, _) = snap_resize(&resizing, 4, -260, 0, &[], &bounds);

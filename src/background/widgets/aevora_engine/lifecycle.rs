@@ -1,4 +1,4 @@
-﻿//! Generation-tagged lifecycle reducer for native widget hosts.
+//! Generation-tagged lifecycle reducer for native widget hosts.
 //! Added by Fliex's Aevora project, 2026-12-21.
 //! SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -16,6 +16,7 @@ pub enum Visibility {
     Suspended,
 }
 
+#[cfg(test)]
 impl Visibility {
     fn can_render(self) -> bool {
         matches!(self, Self::Visible | Self::PartiallyOccluded)
@@ -26,6 +27,7 @@ impl Visibility {
     }
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RuntimeState {
@@ -42,6 +44,7 @@ pub enum RuntimeState {
 /// Host operations are generation-scoped. A host must ignore old generation
 /// visibility requests, make destruction idempotent, and report destruction only
 /// once pending creation and all resources of that generation are disposed.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostEffect {
     Create(u64),
@@ -51,6 +54,7 @@ pub enum HostEffect {
     Destroy(u64),
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstanceLifecycle {
     state: RuntimeState,
@@ -62,6 +66,7 @@ pub struct InstanceLifecycle {
     failed: bool,
 }
 
+#[cfg(test)]
 impl InstanceLifecycle {
     pub fn new() -> Self {
         Self {
@@ -111,7 +116,10 @@ impl InstanceLifecycle {
                 }
                 effects
             }
-            RuntimeState::Destroying | RuntimeState::Disabled | RuntimeState::Dormant | RuntimeState::Failed => {
+            RuntimeState::Destroying
+            | RuntimeState::Disabled
+            | RuntimeState::Dormant
+            | RuntimeState::Failed => {
                 vec![HostEffect::Destroy(generation)]
             }
             _ => Vec::new(), // Duplicate readiness for this live resource.
@@ -121,8 +129,14 @@ impl InstanceLifecycle {
     /// Creation can fail after allocating partial resources. The host must
     /// clean those up through Destroy before acknowledging completion.
     pub fn failed(&mut self, generation: u64) -> Vec<HostEffect> {
-        if generation != self.generation || !matches!(self.state,
-            RuntimeState::Creating | RuntimeState::Active | RuntimeState::Hidden | RuntimeState::Suspended)
+        if generation != self.generation
+            || !matches!(
+                self.state,
+                RuntimeState::Creating
+                    | RuntimeState::Active
+                    | RuntimeState::Hidden
+                    | RuntimeState::Suspended
+            )
         {
             return Vec::new();
         }
@@ -210,6 +224,7 @@ impl InstanceLifecycle {
     }
 }
 
+#[cfg(test)]
 impl Default for InstanceLifecycle {
     fn default() -> Self {
         Self::new()
@@ -227,7 +242,10 @@ mod tests {
         assert!(instance.set_visibility(Visibility::Hidden).is_empty());
         assert!(instance.set_enabled(true).is_empty());
         assert_eq!(instance.state(), RuntimeState::Dormant);
-        assert_eq!(instance.set_visibility(Visibility::Visible), vec![HostEffect::Create(1)]);
+        assert_eq!(
+            instance.set_visibility(Visibility::Visible),
+            vec![HostEffect::Create(1)]
+        );
         assert_eq!(instance.ready(1), vec![HostEffect::Show(1)]);
     }
 
@@ -237,8 +255,14 @@ mod tests {
         instance.set_enabled(true);
         instance.set_visibility(Visibility::Visible);
         instance.ready(1);
-        assert_eq!(instance.set_visibility(Visibility::Hidden), vec![HostEffect::Hide(1)]);
-        assert_eq!(instance.set_visibility(Visibility::Locked), vec![HostEffect::Suspend(1)]);
+        assert_eq!(
+            instance.set_visibility(Visibility::Hidden),
+            vec![HostEffect::Hide(1)]
+        );
+        assert_eq!(
+            instance.set_visibility(Visibility::Locked),
+            vec![HostEffect::Suspend(1)]
+        );
         assert!(instance.set_visibility(Visibility::Locked).is_empty());
         assert_eq!(instance.reclaim_hidden(), vec![HostEffect::Destroy(1)]);
         assert!(instance.set_visibility(Visibility::Visible).is_empty());

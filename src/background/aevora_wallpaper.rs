@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use slu_utils::windows::{Com, WindowsString};
 use windows::{
     Win32::UI::Shell::{
-        DESKTOP_WALLPAPER_POSITION, DWPOS_CENTER, DWPOS_FILL, DWPOS_FIT, DWPOS_SPAN,
-        DWPOS_STRETCH, DWPOS_TILE, DesktopWallpaper, IDesktopWallpaper,
+        DESKTOP_WALLPAPER_POSITION, DWPOS_CENTER, DWPOS_FILL, DWPOS_FIT, DWPOS_SPAN, DWPOS_STRETCH,
+        DWPOS_TILE, DesktopWallpaper, IDesktopWallpaper,
     },
     core::{PCWSTR, PWSTR},
 };
@@ -70,7 +70,12 @@ fn save_private_copy(original: &Path) -> Option<PathBuf> {
         .extension()
         .and_then(|value| value.to_str())
         .map(|value| value.to_ascii_lowercase())
-        .filter(|value| matches!(value.as_str(), "jpg" | "jpeg" | "png" | "bmp" | "gif" | "webp"))
+        .filter(|value| {
+            matches!(
+                value.as_str(),
+                "jpg" | "jpeg" | "png" | "bmp" | "gif" | "webp"
+            )
+        })
         .unwrap_or_else(|| "jpg".to_string());
     let target = SEELEN_COMMON
         .app_data_dir()
@@ -131,29 +136,48 @@ fn displays(api: &IDesktopWallpaper) -> Result<Vec<DisplayImage>> {
     let mut output = Vec::new();
     for index in 0..unsafe { api.GetMonitorDevicePathCount()? } {
         let id = take_pwstr(unsafe { api.GetMonitorDevicePathAt(index)? });
-        if id.is_empty() { continue; }
+        if id.is_empty() {
+            continue;
+        }
         let wide = WindowsString::from_str(&id);
-        let Ok(rect) = (unsafe { api.GetMonitorRECT(wide.as_pcwstr()) }) else { continue; };
-        if rect.right <= rect.left || rect.bottom <= rect.top { continue; }
+        let Ok(rect) = (unsafe { api.GetMonitorRECT(wide.as_pcwstr()) }) else {
+            continue;
+        };
+        if rect.right <= rect.left || rect.bottom <= rect.top {
+            continue;
+        }
         let mut path = take_pwstr(unsafe { api.GetWallpaper(wide.as_pcwstr())? });
         let primary = rect.left == 0 && rect.top == 0;
         let mut managed = false;
         for device in crate::platform::monitor::Monitor::enumerate()? {
             let area = device.rect()?;
-            if area.left != rect.left || area.top != rect.top { continue; }
+            if area.left != rect.left || area.top != rect.top {
+                continue;
+            }
             let monitor_id = device.stable_id()?;
             managed = crate::state::FULL_STATE.load().is_widget_enable_on_monitor(
-                &seelen_core::resource::WidgetId::known_wall(), &monitor_id,
+                &seelen_core::resource::WidgetId::known_wall(),
+                &monitor_id,
             );
             if managed {
                 path = crate::virtual_desktops::native_wallpaper::static_wallpaper_for(monitor_id)
-                    .map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
+                    .map(|file| file.to_string_lossy().into_owned())
+                    .unwrap_or_default();
             }
             break;
         }
         let restore = monitor_backup(&id).is_file();
-        output.push(DisplayImage { id, primary, managed, x: rect.left, y: rect.top,
-            width: rect.right - rect.left, height: rect.bottom - rect.top, path, restore });
+        output.push(DisplayImage {
+            id,
+            primary,
+            managed,
+            x: rect.left,
+            y: rect.top,
+            width: rect.right - rect.left,
+            height: rect.bottom - rect.top,
+            path,
+            restore,
+        });
     }
     Ok(output)
 }
@@ -168,7 +192,9 @@ fn monitor_backup(id: &str) -> PathBuf {
 // Windows exposes one global fit mode. Never change it during a targeted write.
 fn write_display(api: &IDesktopWallpaper, id: &str, image: Option<&str>) -> Result<()> {
     let connected = displays(api)?;
-    let screen = connected.iter().find(|entry| entry.id == id)
+    let screen = connected
+        .iter()
+        .find(|entry| entry.id == id)
         .ok_or("Display disconnected. Refresh the display list.")?;
     if screen.managed {
         return Err("Pause the wallpaper manager on this display first".into());
@@ -177,13 +203,19 @@ fn write_display(api: &IDesktopWallpaper, id: &str, image: Option<&str>) -> Resu
     let path = match image {
         Some(path) => {
             if !record.exists() && Path::new(&screen.path).is_file() {
-                if let Some(parent) = record.parent() { fs::create_dir_all(parent)?; }
-                crate::utils::atomic_write_file(&record, &serde_json::to_vec(&(id, &screen.path))?)?;
+                if let Some(parent) = record.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                crate::utils::atomic_write_file(
+                    &record,
+                    &serde_json::to_vec(&(id, &screen.path))?,
+                )?;
             }
             path.to_owned()
         }
         None => {
-            let (saved_id, original): (String, String) = serde_json::from_slice(&fs::read(&record)?)?;
+            let (saved_id, original): (String, String) =
+                serde_json::from_slice(&fs::read(&record)?)?;
             if saved_id != id || !Path::new(&original).is_file() {
                 return Err("The original image is unavailable on this display.".into());
             }
@@ -193,7 +225,9 @@ fn write_display(api: &IDesktopWallpaper, id: &str, image: Option<&str>) -> Resu
     let monitor = WindowsString::from_str(id);
     let target = WindowsString::from_str(&path);
     let expected = Path::new(&path).canonicalize()?;
-    unsafe { api.SetWallpaper(monitor.as_pcwstr(), target.as_pcwstr())?; }
+    unsafe {
+        api.SetWallpaper(monitor.as_pcwstr(), target.as_pcwstr())?;
+    }
     let verify = || -> Result<()> {
         let applied = take_pwstr(unsafe { api.GetWallpaper(monitor.as_pcwstr())? });
         if Path::new(&applied).canonicalize()? != expected {
@@ -204,11 +238,15 @@ fn write_display(api: &IDesktopWallpaper, id: &str, image: Option<&str>) -> Resu
     if let Err(error) = verify() {
         if Path::new(&screen.path).is_file() {
             let previous = WindowsString::from_str(&screen.path);
-            unsafe { api.SetWallpaper(monitor.as_pcwstr(), previous.as_pcwstr())?; }
+            unsafe {
+                api.SetWallpaper(monitor.as_pcwstr(), previous.as_pcwstr())?;
+            }
         }
         return Err(error);
     }
-    if image.is_none() { fs::remove_file(record)?; }
+    if image.is_none() {
+        fs::remove_file(record)?;
+    }
     Ok(())
 }
 
@@ -268,12 +306,14 @@ impl crate::tauri_handlers::Handlers {
         });
         let info = match result {
             Ok((path, position, screens)) => {
-                let path = if crate::virtual_desktops::native_wallpaper::is_wall_enabled_on_primary() {
-                    crate::virtual_desktops::native_wallpaper::primary_static_wallpaper()
-                        .map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
-                } else {
-                    path
-                };
+                let path =
+                    if crate::virtual_desktops::native_wallpaper::is_wall_enabled_on_primary() {
+                        crate::virtual_desktops::native_wallpaper::primary_static_wallpaper()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    } else {
+                        path
+                    };
                 let bytes = if path.is_empty() {
                     None
                 } else {
@@ -304,7 +344,11 @@ impl crate::tauri_handlers::Handlers {
         serde_json::to_string(&info).unwrap_or_default()
     }
 
-    pub fn aevora_wallpaper_set(path: String, position: String, monitor: Option<String>) -> Result<()> {
+    pub fn aevora_wallpaper_set(
+        path: String,
+        position: String,
+        monitor: Option<String>,
+    ) -> Result<()> {
         let file = Path::new(&path);
         if !file.is_file() {
             return Err("Wallpaper file does not exist".into());
@@ -314,7 +358,10 @@ impl crate::tauri_handlers::Handlers {
             .and_then(|value| value.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        if !matches!(extension.as_str(), "jpg" | "jpeg" | "png" | "bmp" | "gif" | "webp") {
+        if !matches!(
+            extension.as_str(),
+            "jpg" | "jpeg" | "png" | "bmp" | "gif" | "webp"
+        ) {
             return Err("Unsupported wallpaper image type".into());
         }
 
@@ -332,8 +379,8 @@ impl crate::tauri_handlers::Handlers {
             }
             // Keep the first original wallpaper as the restore target. A stale record with
             // no surviving file is replaced instead of blocking future restores.
-            let has_valid_backup = read_backup()
-                .is_some_and(|backup| backup.restore_target().is_some());
+            let has_valid_backup =
+                read_backup().is_some_and(|backup| backup.restore_target().is_some());
             if !has_valid_backup {
                 let (original_path, original_position) = current(&api)?;
                 let original_file = Path::new(&original_path);
@@ -348,7 +395,10 @@ impl crate::tauri_handlers::Handlers {
                     if let Some(parent) = backup_file().parent() {
                         let _ = fs::create_dir_all(parent);
                     }
-                    crate::utils::atomic_write_file(&backup_file(), &serde_json::to_vec_pretty(&backup)?)?;
+                    crate::utils::atomic_write_file(
+                        &backup_file(),
+                        &serde_json::to_vec_pretty(&backup)?,
+                    )?;
                 }
             }
 
@@ -395,13 +445,18 @@ impl crate::tauri_handlers::Handlers {
         let original = PathBuf::from(&backup.path);
         let target = if original.is_file() {
             original
-        } else if let Some(copy) = backup.copy_path.as_deref().map(PathBuf::from)
+        } else if let Some(copy) = backup
+            .copy_path
+            .as_deref()
+            .map(PathBuf::from)
             .filter(|path| path.is_file())
         {
             // Imported records are data, never authority to rename or delete a path.
             let data = SEELEN_COMMON.app_data_dir().join("data");
             if copy.parent() != Some(data.as_path())
-                || copy.file_stem().is_none_or(|s| s != "aevora-wallpaper-original")
+                || copy
+                    .file_stem()
+                    .is_none_or(|s| s != "aevora-wallpaper-original")
                 || !copy.canonicalize()?.starts_with(data.canonicalize()?)
             {
                 return Err("Wallpaper backup outside the active profile".into());
@@ -411,7 +466,10 @@ impl crate::tauri_handlers::Handlers {
             if !matches!(ext, "jpg" | "jpeg" | "png" | "bmp" | "gif" | "webp") {
                 return Err("Unsupported wallpaper backup".into());
             }
-            let stable = data.join(format!("aevora-wallpaper-restored-{}.{ext}", uuid::Uuid::new_v4()));
+            let stable = data.join(format!(
+                "aevora-wallpaper-restored-{}.{ext}",
+                uuid::Uuid::new_v4()
+            ));
             fs::copy(copy, &stable)?;
             stable
         } else {

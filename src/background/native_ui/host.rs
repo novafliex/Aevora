@@ -16,7 +16,6 @@ use std::{
     },
 };
 
-use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::Direct2D::*;
@@ -31,6 +30,7 @@ use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::*;
 
 use crate::{
     error::Result,
@@ -38,8 +38,8 @@ use crate::{
         clock::{self, ClockSettings, ClockSpec},
         graphics::{self, Graphics},
     },
-    widgets::aevora_engine::Visibility,
     utils::lock_free::TracedMutex,
+    widgets::aevora_engine::Visibility,
 };
 
 const WM_NATIVE_UI_WAKE: u32 = WM_APP + 0x41;
@@ -53,7 +53,10 @@ static CONTROL_HWND: AtomicIsize = AtomicIsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 enum HostCommand {
-    Reconcile { revision: Option<u64>, specs: Vec<ClockSpec> },
+    Reconcile {
+        revision: Option<u64>,
+        specs: Vec<ClockSpec>,
+    },
     SetVisibility(Visibility),
     Shutdown,
 }
@@ -101,8 +104,12 @@ fn dpi_scale(hwnd: Option<HWND>) -> f32 {
     }
 }
 
-#[cfg(not(test))]
 pub fn start() -> Result<()> {
+    // Tests exercise the command protocol without starting a desktop thread.
+    if cfg!(test) {
+        STARTED.store(true, Ordering::Release);
+        return Ok(());
+    }
     if STARTED.swap(true, Ordering::AcqRel) {
         return Ok(());
     }
@@ -122,19 +129,17 @@ pub fn start() -> Result<()> {
         }
         Ok(Err(err)) => {
             STARTED.store(false, Ordering::Release);
-            Err(crate::error::AppError::from(format!("native_ui host failed to start: {err}")))
+            Err(crate::error::AppError::from(format!(
+                "native_ui host failed to start: {err}"
+            )))
         }
         Err(err) => {
             STARTED.store(false, Ordering::Release);
-            Err(crate::error::AppError::from(format!("native_ui host start timed out: {err}")))
+            Err(crate::error::AppError::from(format!(
+                "native_ui host start timed out: {err}"
+            )))
         }
     }
-}
-
-#[cfg(test)]
-pub fn start() -> Result<()> {
-    STARTED.store(true, Ordering::Release);
-    Ok(())
 }
 
 fn send_command(command: HostCommand) -> Result<()> {
@@ -169,18 +174,6 @@ pub fn send_visibility(visibility: Visibility) -> Result<()> {
 
 pub fn shutdown() {
     let _ = send_command(HostCommand::Shutdown);
-}
-
-#[cfg(test)]
-pub fn host_running() -> bool {
-    // Test deterministic model/protocol paths without booting a GUI thread that
-    // would depend on the live interactive desktop or a Tauri AppHandle.
-    false
-}
-
-#[cfg(not(test))]
-pub fn host_running() -> bool {
-    STARTED.load(Ordering::Acquire) && CONTROL_HWND.load(Ordering::Acquire) != 0
 }
 
 fn host_thread(tx: mpsc::Sender<std::result::Result<(), String>>) -> Result<()> {
@@ -228,14 +221,19 @@ fn host_thread(tx: mpsc::Sender<std::result::Result<(), String>>) -> Result<()> 
         )?;
         let _ = WTSRegisterSessionNotification(control, NOTIFY_FOR_THIS_SESSION);
 
-        let locked = !crate::platform::session::is_interactive() || crate::platform::session::is_locked();
+        let locked =
+            !crate::platform::session::is_interactive() || crate::platform::session::is_locked();
         HOST.with(|cell| {
             *cell.borrow_mut() = Some(HostRuntime {
                 graphics: None,
                 clocks: HashMap::new(),
                 requested_count: 0,
                 applied_revision: None,
-                visibility: if crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) { Visibility::Fullscreen } else { Visibility::Visible },
+                visibility: if crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+                    Visibility::Fullscreen
+                } else {
+                    Visibility::Visible
+                },
                 session_locked: locked,
                 control_hwnd: control,
             });
@@ -264,7 +262,9 @@ fn drain_commands() {
         };
         HOST.with(|cell| {
             let mut borrowed = cell.borrow_mut();
-            let Some(host) = borrowed.as_mut() else { return; };
+            let Some(host) = borrowed.as_mut() else {
+                return;
+            };
             match command {
                 HostCommand::Reconcile { revision, specs } => reconcile_host(host, revision, specs),
                 HostCommand::SetVisibility(visibility) => {
@@ -275,10 +275,14 @@ fn drain_commands() {
                     let keys: Vec<isize> = host.clocks.keys().copied().collect();
                     for key in keys {
                         if let Some(clock) = host.clocks.remove(&key) {
-                            unsafe { let _ = DestroyWindow(clock.hwnd); }
+                            unsafe {
+                                let _ = DestroyWindow(clock.hwnd);
+                            }
                         }
                     }
-                    unsafe { let _ = DestroyWindow(host.control_hwnd); }
+                    unsafe {
+                        let _ = DestroyWindow(host.control_hwnd);
+                    }
                 }
             }
         });
@@ -286,12 +290,17 @@ fn drain_commands() {
 }
 
 fn should_render(visibility: Visibility, session_locked: bool) -> bool {
-    matches!(visibility, Visibility::Visible | Visibility::PartiallyOccluded)
-        && !session_locked
+    matches!(
+        visibility,
+        Visibility::Visible | Visibility::PartiallyOccluded
+    ) && !session_locked
         && crate::platform::session::is_interactive()
 }
 
-fn logical_rect_to_physical(rect: &crate::widgets::aevora_engine::LayoutRect, hwnd: Option<HWND>) -> (i32, i32, i32, i32) {
+fn logical_rect_to_physical(
+    rect: &crate::widgets::aevora_engine::LayoutRect,
+    hwnd: Option<HWND>,
+) -> (i32, i32, i32, i32) {
     let s = dpi_scale(hwnd);
     // Use full display bounds like Workspace. Taskbar visibility must not move one
     // half of the stack independently. Keep the old anchor for saved v1 layouts.
@@ -302,19 +311,34 @@ fn logical_rect_to_physical(rect: &crate::widgets::aevora_engine::LayoutRect, hw
         let width = unsafe { GetSystemMetrics(SM_CXSCREEN) } as f32;
         let height = unsafe { GetSystemMetrics(SM_CYSCREEN) } as f32;
         let unit = (width / 2560.0).min(height / 1440.0);
-        return ((width * 150.0 / 2560.0).round() as i32,
+        return (
+            (width * 150.0 / 2560.0).round() as i32,
             (height * 196.0 / 1440.0).round() as i32,
-            (620.0 * unit).round() as i32, (150.0 * unit).round() as i32);
+            (620.0 * unit).round() as i32,
+            (150.0 * unit).round() as i32,
+        );
     }
     if (rect.x, rect.y, rect.w, rect.h) == (28, 28, 420, 140) {
         let mut area = RECT::default();
-        if unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) }.is_ok() {
+        if unsafe {
+            SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                Some((&raw mut area).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+        }
+        .is_ok()
+        {
             let width = area.right - area.left;
             let height = area.bottom - area.top;
             let pad = (width as f32 * 0.055).clamp(12.0 * s, 84.0 * s).round() as i32;
-            return (area.left + pad, area.top + (height as f32 * 0.046).clamp(12.0*s, 40.0*s) as i32,
-                (420.0*s).round().min((width - 2*pad).max(1) as f32) as i32,
-                (128.0*s).round().min((height - 48).max(1) as f32) as i32);
+            return (
+                area.left + pad,
+                area.top + (height as f32 * 0.046).clamp(12.0 * s, 40.0 * s) as i32,
+                (420.0 * s).round().min((width - 2 * pad).max(1) as f32) as i32,
+                (128.0 * s).round().min((height - 48).max(1) as f32) as i32,
+            );
         }
     }
     (
@@ -367,8 +391,10 @@ fn destroy_clock(clock: ClockWindow) {
 }
 
 fn reconcile_host(host: &mut HostRuntime, revision: Option<u64>, specs: Vec<ClockSpec>) {
-    if let Some(previous) = host.applied_revision {
-        if revision.is_none_or(|next| next < previous) { return; }
+    if let Some(previous) = host.applied_revision
+        && revision.is_none_or(|next| next < previous)
+    {
+        return;
     }
     host.applied_revision = revision;
     host.requested_count = specs.len();
@@ -414,17 +440,15 @@ fn reconcile_host(host: &mut HostRuntime, revision: Option<u64>, specs: Vec<Cloc
             .find(|(_, clock)| clock.spec.instance_id == instance_id)
             .map(|(key, _)| *key);
         match existing_key {
-            None => {
-                match create_clock_window(spec) {
-                    Ok(clock) => {
-                        let key = clock.hwnd.0 as isize;
-                        host.clocks.insert(key, clock);
-                    }
-                    Err(err) => {
-                        log::error!("native_ui: failed to create clock window {instance_id}: {err}");
-                    }
+            None => match create_clock_window(spec) {
+                Ok(clock) => {
+                    let key = clock.hwnd.0 as isize;
+                    host.clocks.insert(key, clock);
                 }
-            }
+                Err(err) => {
+                    log::error!("native_ui: failed to create clock window {instance_id}: {err}");
+                }
+            },
             Some(key) => {
                 if let Some(clock) = host.clocks.get_mut(&key) {
                     let previous = clock.spec.clone();
@@ -433,7 +457,8 @@ fn reconcile_host(host: &mut HostRuntime, revision: Option<u64>, specs: Vec<Cloc
                         let settings_changed = previous.settings != spec.settings;
                         clock.spec = spec;
                         if rect_changed {
-                            let (x, y, w, h) = logical_rect_to_physical(&clock.spec.rect, Some(clock.hwnd));
+                            let (x, y, w, h) =
+                                logical_rect_to_physical(&clock.spec.rect, Some(clock.hwnd));
                             unsafe {
                                 let _ = SetWindowPos(
                                     clock.hwnd,
@@ -448,10 +473,14 @@ fn reconcile_host(host: &mut HostRuntime, revision: Option<u64>, specs: Vec<Cloc
                         }
                         if rect_changed || settings_changed {
                             clock.target = None;
-                            unsafe { let _ = InvalidateRect(Some(clock.hwnd), None, false); }
+                            unsafe {
+                                let _ = InvalidateRect(Some(clock.hwnd), None, false);
+                            }
                         }
                         if clock.timer_active {
-                            unsafe { let _ = KillTimer(Some(clock.hwnd), CLOCK_TIMER_ID); }
+                            unsafe {
+                                let _ = KillTimer(Some(clock.hwnd), CLOCK_TIMER_ID);
+                            }
                             clock.timer_active = false;
                         }
                     }
@@ -476,26 +505,42 @@ fn apply_visibility(host: &mut HostRuntime) {
     let render = should_render(visibility, session_locked);
     let keys: Vec<isize> = host.clocks.keys().copied().collect();
     for key in keys {
-        let Some(clock) = host.clocks.get_mut(&key) else { continue; };
+        let Some(clock) = host.clocks.get_mut(&key) else {
+            continue;
+        };
         if render {
             if !clock.shown {
                 unsafe {
-                    let _ = SetWindowPos(clock.hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    let _ = SetWindowPos(
+                        clock.hwnd,
+                        Some(HWND_BOTTOM),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    );
                 }
                 clock.shown = true;
             }
-            unsafe { let _ = InvalidateRect(Some(clock.hwnd), None, false); }
+            unsafe {
+                let _ = InvalidateRect(Some(clock.hwnd), None, false);
+            }
             if !clock.timer_active {
                 schedule_clock_timer(clock.hwnd, clock.spec.settings.show_seconds);
                 clock.timer_active = true;
             }
         } else {
             if clock.shown {
-                unsafe { let _ = ShowWindow(clock.hwnd, SW_HIDE); }
+                unsafe {
+                    let _ = ShowWindow(clock.hwnd, SW_HIDE);
+                }
                 clock.shown = false;
             }
             if clock.timer_active {
-                unsafe { let _ = KillTimer(Some(clock.hwnd), CLOCK_TIMER_ID); }
+                unsafe {
+                    let _ = KillTimer(Some(clock.hwnd), CLOCK_TIMER_ID);
+                }
                 clock.timer_active = false;
             }
             clock.target = None;
@@ -585,7 +630,11 @@ fn draw_clock_scene(
 
     // Fit the Classic stack vertically if a user-specified rect is smaller.
     let natural_h = time_size * 1.02 + 9.0 * scale + date_size * 1.35;
-    let fit = if !signature && natural_h > height && natural_h > 0.0 { height / natural_h } else { 1.0 };
+    let fit = if !signature && natural_h > height && natural_h > 0.0 {
+        height / natural_h
+    } else {
+        1.0
+    };
     let time_size = time_size * fit;
     let date_size = date_size * fit;
     let gap = 9.0 * scale * fit;
@@ -598,8 +647,8 @@ fn draw_clock_scene(
     };
     // Wallpaper-direct: transparent black background is the layered color key.
     unsafe {
-        let [r,g,b,_] = settings.background_color;
-        rt.Clear(Some(&graphics::color(r,g,b,1.0)));
+        let [r, g, b, _] = settings.background_color;
+        rt.Clear(Some(&graphics::color(r, g, b, 1.0)));
         if let Ok(time_fmt) = format_with_fallback(
             graphics,
             family,
@@ -622,18 +671,41 @@ fn draw_clock_scene(
             // Reference: time cap ~57 CSS, 20 CSS gap, date row ~26 CSS high with a
             // 2px red bar spanning the date row; the whole block ends at ~266 CSS.
             let date_top = if signature {
-                time_size * 0.88 + 6.0 * scale
+                time_size * 1.04 + 5.0 * scale
             } else {
                 time_size * 1.02 + gap
             };
             let bar_w = (2.0 * scale * fit).max(1.0);
-            let bar_top = if signature { date_top + date_size * 0.02 } else { date_top + date_size * 0.08 };
-            let bar_bottom = if signature { (date_top + date_size * 1.42).min(height) } else { (date_top + date_size * 1.35).min(height) };
-            let leading_margin = (if signature && settings.show_accent { 12.0 } else if signature { 0.0 } else { 18.0 }) * scale * fit;
+            let bar_top = if signature {
+                date_top + date_size * 0.02
+            } else {
+                date_top + date_size * 0.08
+            };
+            let bar_bottom = if signature {
+                (date_top + date_size * 1.42).min(height)
+            } else {
+                (date_top + date_size * 1.35).min(height)
+            };
+            let leading_margin = (if signature && settings.show_accent {
+                12.0
+            } else if signature {
+                0.0
+            } else {
+                18.0
+            }) * scale
+                * fit;
             let date_rect = D2D_RECT_F {
-                left: if settings.alignment == 2 { 0.0 } else if settings.alignment == 1 { 0.0 } else { leading_margin },
+                left: if settings.alignment == 0 {
+                    leading_margin
+                } else {
+                    0.0
+                },
                 top: date_top,
-                right: if settings.alignment == 2 { (width - bar_w * 4.0).max(0.0) } else { width },
+                right: if settings.alignment == 2 {
+                    (width - bar_w * 4.0).max(0.0)
+                } else {
+                    width
+                },
                 bottom: height,
             };
             if settings.show_accent {
@@ -650,13 +722,9 @@ fn draw_clock_scene(
                     graphics::fill_rect(rt, 0.0, bar_top, bar_w, bar_bottom, &accent_brush);
                 }
             }
-            if let Ok(date_fmt) = format_with_fallback(
-                graphics,
-                family,
-                date_size,
-                DWRITE_FONT_WEIGHT(400),
-                align,
-            ) {
+            if let Ok(date_fmt) =
+                format_with_fallback(graphics, family, date_size, DWRITE_FONT_WEIGHT(400), align)
+            {
                 let units: Vec<u16> = date_text.encode_utf16().collect();
                 rt.DrawText(
                     &units,
@@ -678,7 +746,9 @@ fn paint_clock(hwnd: HWND) {
         let _ = EndPaint(hwnd, &ps);
     }
     let mut rc = RECT::default();
-    unsafe { let _ = GetClientRect(hwnd, &mut rc); }
+    unsafe {
+        let _ = GetClientRect(hwnd, &mut rc);
+    }
     let width = (rc.right - rc.left).max(1) as f32;
     let height = (rc.bottom - rc.top).max(1) as f32;
     let key = hwnd.0 as isize;
@@ -687,13 +757,23 @@ fn paint_clock(hwnd: HWND) {
     HOST.with(|cell| {
         let Ok(mut borrowed) = cell.try_borrow_mut() else {
             // Show/resize can dispatch WM_PAINT synchronously during reconciliation.
-            unsafe { let _ = InvalidateRect(Some(hwnd), None, false); }
+            unsafe {
+                let _ = InvalidateRect(Some(hwnd), None, false);
+            }
             return;
         };
-        let Some(host) = borrowed.as_mut() else { return; };
-        if !should_render(host.visibility, host.session_locked) { return; }
-        let Some(graphics) = host.graphics.as_ref() else { return; };
-        let Some(clock) = host.clocks.get_mut(&key) else { return; };
+        let Some(host) = borrowed.as_mut() else {
+            return;
+        };
+        if !should_render(host.visibility, host.session_locked) {
+            return;
+        }
+        let Some(graphics) = host.graphics.as_ref() else {
+            return;
+        };
+        let Some(clock) = host.clocks.get_mut(&key) else {
+            return;
+        };
         if clock.target.is_none() {
             match graphics.create_target(hwnd, width as u32, height as u32) {
                 Ok(target) => clock.target = Some(target),
@@ -705,7 +785,9 @@ fn paint_clock(hwnd: HWND) {
                 }
             }
         }
-        let Some(target) = clock.target.as_ref() else { return; };
+        let Some(target) = clock.target.as_ref() else {
+            return;
+        };
         unsafe {
             // The client rect and every draw metric are already physical pixels
             // (scaled by `dpi_scale`). Direct2D render targets default to the
@@ -717,7 +799,15 @@ fn paint_clock(hwnd: HWND) {
             // Signature geometry is resolution-relative; the host scale is in
             // physical pixels already (SetDpi pins 1 DIP = 1 px above).
             let scale = if signature { height / 150.0 } else { scale };
-            draw_clock_scene(graphics, target, width, height, scale, &clock.spec.settings, signature);
+            draw_clock_scene(
+                graphics,
+                target,
+                width,
+                height,
+                scale,
+                &clock.spec.settings,
+                signature,
+            );
             match target.EndDraw(None, None) {
                 Ok(()) => clock.rendered = true,
                 Err(error) => {
@@ -733,105 +823,117 @@ fn paint_clock(hwnd: HWND) {
     });
 }
 
-unsafe extern "system" fn clock_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn clock_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
-    match msg {
-        WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
-        WM_ERASEBKGND => LRESULT(1),
-        WM_PAINT => {
-            paint_clock(hwnd);
-            LRESULT(0)
-        }
-        WM_TIMER => {
-            if wparam.0 == CLOCK_TIMER_ID {
-                HOST.with(|cell| {
-                    if let Some(host) = cell.borrow().as_ref() {
-                        if let Some(clock) = host.clocks.get(&(hwnd.0 as isize)) {
+        match msg {
+            WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
+            WM_ERASEBKGND => LRESULT(1),
+            WM_PAINT => {
+                paint_clock(hwnd);
+                LRESULT(0)
+            }
+            WM_TIMER => {
+                if wparam.0 == CLOCK_TIMER_ID {
+                    HOST.with(|cell| {
+                        if let Some(host) = cell.borrow().as_ref()
+                            && let Some(clock) = host.clocks.get(&(hwnd.0 as isize))
+                        {
                             let _ = InvalidateRect(Some(hwnd), None, false);
                             schedule_clock_timer(hwnd, clock.spec.settings.show_seconds);
                         }
-                    }
-                });
+                    });
+                }
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        WM_DPICHANGED => {
-            let suggested = lparam.0 as *const RECT;
-            if !suggested.is_null() {
-                let r = *suggested;
-                let _ = SetWindowPos(
-                    hwnd,
-                    None,
-                    r.left,
-                    r.top,
-                    r.right - r.left,
-                    r.bottom - r.top,
-                    SWP_NOACTIVATE | SWP_NOZORDER,
-                );
-            }
-            HOST.with(|cell| {
-                if let Ok(mut borrowed) = cell.try_borrow_mut() {
-                    if let Some(clock) = borrowed.as_mut().and_then(|host| host.clocks.get_mut(&(hwnd.0 as isize))) {
+            WM_DPICHANGED => {
+                let suggested = lparam.0 as *const RECT;
+                if !suggested.is_null() {
+                    let r = *suggested;
+                    let _ = SetWindowPos(
+                        hwnd,
+                        None,
+                        r.left,
+                        r.top,
+                        r.right - r.left,
+                        r.bottom - r.top,
+                        SWP_NOACTIVATE | SWP_NOZORDER,
+                    );
+                }
+                HOST.with(|cell| {
+                    if let Ok(mut borrowed) = cell.try_borrow_mut()
+                        && let Some(clock) = borrowed
+                            .as_mut()
+                            .and_then(|host| host.clocks.get_mut(&(hwnd.0 as isize)))
+                    {
                         clock.target = None;
                         if clock.timer_active {
                             let _ = KillTimer(Some(hwnd), CLOCK_TIMER_ID);
                             clock.timer_active = false;
                         }
                     }
-                }
-            });
-            let _ = InvalidateRect(Some(hwnd), None, false);
-            LRESULT(0)
+                });
+                let _ = InvalidateRect(Some(hwnd), None, false);
+                LRESULT(0)
+            }
+            WM_DISPLAYCHANGE => {
+                let _ = InvalidateRect(Some(hwnd), None, false);
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
-        WM_DISPLAYCHANGE => {
-            let _ = InvalidateRect(Some(hwnd), None, false);
-            LRESULT(0)
-        }
-        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
-    }
     }
 }
 
-unsafe extern "system" fn control_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn control_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     unsafe {
-    match msg {
-        WM_NATIVE_UI_WAKE => {
-            drain_commands();
-            LRESULT(0)
-        }
-        WM_WTSSESSION_CHANGE => {
-            let locked = match wparam.0 as u32 {
-                WTS_SESSION_LOCK => Some(true),
-                WTS_SESSION_UNLOCK => Some(false),
-                _ => None,
-            };
-            if let Some(locked) = locked {
+        match msg {
+            WM_NATIVE_UI_WAKE => {
+                drain_commands();
+                LRESULT(0)
+            }
+            WM_WTSSESSION_CHANGE => {
+                let locked = match wparam.0 as u32 {
+                    WTS_SESSION_LOCK => Some(true),
+                    WTS_SESSION_UNLOCK => Some(false),
+                    _ => None,
+                };
+                if let Some(locked) = locked {
+                    HOST.with(|cell| {
+                        if let Some(host) = cell.borrow_mut().as_mut() {
+                            host.session_locked = locked;
+                            apply_visibility(host);
+                        }
+                    });
+                }
+                LRESULT(0)
+            }
+            WM_DISPLAYCHANGE => {
                 HOST.with(|cell| {
                     if let Some(host) = cell.borrow_mut().as_mut() {
-                        host.session_locked = locked;
                         apply_visibility(host);
                     }
                 });
+                LRESULT(0)
             }
-            LRESULT(0)
+            WM_CLOSE => {
+                let _ = DestroyWindow(hwnd);
+                LRESULT(0)
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
-        WM_DISPLAYCHANGE => {
-            HOST.with(|cell| {
-                if let Some(host) = cell.borrow_mut().as_mut() {
-                    apply_visibility(host);
-                }
-            });
-            LRESULT(0)
-        }
-        WM_CLOSE => {
-            let _ = DestroyWindow(hwnd);
-            LRESULT(0)
-        }
-        WM_DESTROY => {
-            PostQuitMessage(0);
-            LRESULT(0)
-        }
-        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
-    }
     }
 }

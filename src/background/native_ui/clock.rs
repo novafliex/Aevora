@@ -11,7 +11,12 @@ use serde_json::{Map, Value};
 use crate::widgets::aevora_engine::{LayoutDocument, LayoutRect};
 
 // Nominal logical rectangle at 150% on the 2560 x 1440 reference desktop.
-pub(crate) const SIGNATURE_RECT: LayoutRect = LayoutRect { x: 103, y: 121, w: 394, h: 116 };
+pub(crate) const SIGNATURE_RECT: LayoutRect = LayoutRect {
+    x: 103,
+    y: 121,
+    w: 394,
+    h: 116,
+};
 
 pub const NATIVE_CLOCK_COMPONENT: &str = "@aevora/clock";
 pub const LEGACY_CLOCK_WIDGET: &str = "@local/fliex-clock";
@@ -54,7 +59,7 @@ impl Default for ClockSettings {
             date_size: 14.0,
             time_color: [0.98, 0.973, 0.961, 1.0], // #faf8f5 (Classic body color)
             date_color: [0.98, 0.973, 0.961, 1.0],
-            background_color: [0.,0.,0.,1.],
+            background_color: [0., 0., 0., 1.],
             accent_color: [0.929, 0.149, 0.22, 1.0], // #ed2638 (Classic date border)
         }
     }
@@ -126,7 +131,8 @@ impl ClockSettings {
             out.date_color = super::graphics::parse_hex_color(v).unwrap_or(out.date_color);
         }
         if let Some(v) = map.get("backgroundColor").and_then(Value::as_str) {
-            out.background_color = super::graphics::parse_hex_color(v).unwrap_or(out.background_color);
+            out.background_color =
+                super::graphics::parse_hex_color(v).unwrap_or(out.background_color);
         }
         if let Some(v) = map.get("accentColor").and_then(Value::as_str) {
             out.accent_color = super::graphics::parse_hex_color(v).unwrap_or(out.accent_color);
@@ -157,10 +163,20 @@ pub fn extract_specs(document: &LayoutDocument) -> Vec<ClockSpec> {
             if item.rect.w <= 0 || item.rect.h <= 0 {
                 continue;
             }
+            let mut settings = ClockSettings::from_map(&item.settings);
+            // Signature uses reference pixels. Keep explicit sizes and Classic defaults.
+            if item.rect == SIGNATURE_RECT {
+                if !item.settings.contains_key("timeSize") {
+                    settings.time_size = 100.0;
+                }
+                if !item.settings.contains_key("dateSize") {
+                    settings.date_size = 26.0;
+                }
+            }
             specs.push(ClockSpec {
                 instance_id: item.instance_id.clone(),
                 rect: item.rect,
-                settings: ClockSettings::from_map(&item.settings),
+                settings,
             });
         }
     }
@@ -268,22 +284,27 @@ impl LocalParts {
         let mut output = String::new();
         let mut remaining = format;
         while !remaining.is_empty() {
-            if let Some(literal) = remaining.strip_prefix('[') {
-                if let Some(end) = literal.find(']') {
-                    output.push_str(&literal[..end]);
-                    remaining = &literal[end + 1..];
-                    continue;
-                }
+            if let Some(literal) = remaining.strip_prefix('[')
+                && let Some(end) = literal.find(']')
+            {
+                output.push_str(&literal[..end]);
+                remaining = &literal[end + 1..];
+                continue;
             }
             // Treat an ASCII word as literal when it cannot be fully parsed as
             // date tokens. This leaves ordinary words intact while allowing
             // compact formats such as yyyyMMdd and legacy adjacent tokens.
             if remaining.as_bytes()[0].is_ascii_alphabetic() {
-                let end = remaining.bytes().take_while(u8::is_ascii_alphabetic).count();
+                let end = remaining
+                    .bytes()
+                    .take_while(u8::is_ascii_alphabetic)
+                    .count();
                 let word = &remaining[..end];
                 let mut probe = word;
                 while !probe.is_empty() {
-                    if let Some((token, _)) = tokens.iter().find(|(token, _)| probe.starts_with(token)) {
+                    if let Some((token, _)) =
+                        tokens.iter().find(|(token, _)| probe.starts_with(token))
+                    {
                         probe = &probe[token.len()..];
                     } else {
                         output.push_str(word);
@@ -295,7 +316,10 @@ impl LocalParts {
                     continue;
                 }
             }
-            if let Some((token, value)) = tokens.iter().find(|(token, _)| remaining.starts_with(token)) {
+            if let Some((token, value)) = tokens
+                .iter()
+                .find(|(token, _)| remaining.starts_with(token))
+            {
                 output.push_str(value);
                 remaining = &remaining[token.len()..];
             } else {
@@ -364,10 +388,23 @@ fn weekday_name_locale(weekday: u16, chinese: bool, short: bool) -> String {
             weekday_name(weekday).into()
         };
     }
-    let long = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+    let long = [
+        "星期日",
+        "星期一",
+        "星期二",
+        "星期三",
+        "星期四",
+        "星期五",
+        "星期六",
+    ];
     let short_names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     let index = (weekday as usize).min(6);
-    if short { short_names[index] } else { long[index] }.into()
+    if short {
+        short_names[index]
+    } else {
+        long[index]
+    }
+    .into()
 }
 
 fn month_name_locale(month: u16, chinese: bool, short: bool) -> String {
@@ -375,7 +412,11 @@ fn month_name_locale(month: u16, chinese: bool, short: bool) -> String {
         return format!("{}月", month.clamp(1, 12));
     }
     let name = month_name(month);
-    if short { name[..3].to_string() } else { name.to_string() }
+    if short {
+        name[..3].to_string()
+    } else {
+        name.to_string()
+    }
 }
 
 #[cfg(test)]
@@ -384,7 +425,12 @@ mod tests {
     use serde_json::json;
 
     fn rect() -> LayoutRect {
-        LayoutRect { x: 104, y: 120, w: 391, h: 118 }
+        LayoutRect {
+            x: 104,
+            y: 120,
+            w: 391,
+            h: 118,
+        }
     }
 
     #[test]
@@ -417,22 +463,54 @@ mod tests {
         assert_eq!(parsed.date_format, "YYYY-MM-DD");
         assert_eq!(parsed.date_language, "zh");
         assert_eq!(parsed.time_size, 100.0);
-        assert_eq!(parsed.time_color, [0x11 as f32 / 255.0, 0x22 as f32 / 255.0, 0x33 as f32 / 255.0, 1.0]);
+        assert_eq!(
+            parsed.time_color,
+            [
+                0x11 as f32 / 255.0,
+                0x22 as f32 / 255.0,
+                0x33 as f32 / 255.0,
+                1.0
+            ]
+        );
     }
 
     #[test]
     fn signature_date_keeps_english_on_chinese_windows() {
         let doc = crate::widgets::aevora_engine_service::signature_document();
         let specs = extract_specs(&doc);
-        let parts = LocalParts { year: 2026, month: 12, day: 20, weekday: 0, hour: 22, minute: 48, second: 0, millis: 0 };
-        assert_eq!(parts.date_text_with(&specs[0].settings, "zh-CN"), "Sunday, 20 December 2026");
+        let parts = LocalParts {
+            year: 2026,
+            month: 12,
+            day: 20,
+            weekday: 0,
+            hour: 22,
+            minute: 48,
+            second: 0,
+            millis: 0,
+        };
+        assert_eq!(
+            parts.date_text_with(&specs[0].settings, "zh-CN"),
+            "Sunday, 20 December 2026"
+        );
     }
 
     #[test]
     fn date_format_and_language_are_real() {
-        let parts = LocalParts { year: 2026, month: 12, day: 28, weekday: 1, hour: 9, minute: 41, second: 5, millis: 0 };
+        let parts = LocalParts {
+            year: 2026,
+            month: 12,
+            day: 28,
+            weekday: 1,
+            hour: 9,
+            minute: 41,
+            second: 5,
+            millis: 0,
+        };
         let mut settings = ClockSettings::default();
-        assert_eq!(parts.date_text_with(&settings, "en-US"), "Monday, 28 December 2026");
+        assert_eq!(
+            parts.date_text_with(&settings, "en-US"),
+            "Monday, 28 December 2026"
+        );
         settings.date_language = "zh".into();
         settings.date_format.clear();
         assert_eq!(parts.date_text_with(&settings, "en-US"), "12月28日 星期一");
@@ -445,23 +523,59 @@ mod tests {
 
     #[test]
     fn date_tokens_are_single_pass_and_preserve_literals() {
-        let mut parts = LocalParts { year: 2026, month: 12, day: 30, weekday: 3, hour: 0, minute: 0, second: 0, millis: 0 };
+        let mut parts = LocalParts {
+            year: 2026,
+            month: 12,
+            day: 30,
+            weekday: 3,
+            hour: 0,
+            minute: 0,
+            second: 0,
+            millis: 0,
+        };
         let mut settings = ClockSettings::default();
-        assert_eq!(parts.date_text_with(&settings, "en-US"), "Wednesday, 30 December 2026");
+        assert_eq!(
+            parts.date_text_with(&settings, "en-US"),
+            "Wednesday, 30 December 2026"
+        );
         settings.date_format = "yyyy yy y YYYY YY | EEEE EEE d dd | MMMM MMM MM M | [Today]".into();
-        assert_eq!(parts.date_text_with(&settings, "en"), "2026 26 2026 2026 26 | Wednesday Wed 30 30 | December Dec 12 12 | Today");
+        assert_eq!(
+            parts.date_text_with(&settings, "en"),
+            "2026 26 2026 2026 26 | Wednesday Wed 30 30 | December Dec 12 12 | Today"
+        );
         settings.date_format = "Today is yyyyMMdd and [day]".into();
-        assert_eq!(parts.date_text_with(&settings, "en"), "Today is 20261230 and day");
-        parts.year = 2000; parts.month = 1; parts.day = 1; parts.weekday = 6;
+        assert_eq!(
+            parts.date_text_with(&settings, "en"),
+            "Today is 20261230 and day"
+        );
+        parts.year = 2000;
+        parts.month = 1;
+        parts.day = 1;
+        parts.weekday = 6;
         settings.date_format = "yyyy-yy-y MM M dd d DDDD DDD dddd ddd".into();
-        assert_eq!(parts.date_text_with(&settings, "en"), "2000-00-2000 01 1 01 1 Saturday Sat Saturday Sat");
+        assert_eq!(
+            parts.date_text_with(&settings, "en"),
+            "2000-00-2000 01 1 01 1 Saturday Sat Saturday Sat"
+        );
         parts.year = 1999;
-        assert_eq!(parts.date_text_with(&settings, "en"), "1999-99-1999 01 1 01 1 Saturday Sat Saturday Sat");
+        assert_eq!(
+            parts.date_text_with(&settings, "en"),
+            "1999-99-1999 01 1 01 1 Saturday Sat Saturday Sat"
+        );
     }
 
     #[test]
     fn local_parts_formats_24h_and_seconds() {
-        let parts = LocalParts { year: 2026, month: 12, day: 21, weekday: 1, hour: 14, minute: 5, second: 9, millis: 500 };
+        let parts = LocalParts {
+            year: 2026,
+            month: 12,
+            day: 21,
+            weekday: 1,
+            hour: 14,
+            minute: 5,
+            second: 9,
+            millis: 500,
+        };
         let mut s = ClockSettings::default();
         assert_eq!(parts.time_text(&s), "14:05");
         assert_eq!(parts.date_text(), "Monday, 21 December 2026");
@@ -496,10 +610,37 @@ mod tests {
             }],
             "components": {}
         });
-        let doc = LayoutDocument::decode(doc_json.to_string().as_bytes()).expect("valid layout fixture");
+        let doc =
+            LayoutDocument::decode(doc_json.to_string().as_bytes()).expect("valid layout fixture");
         let specs = extract_specs(&doc);
         assert_eq!(specs.len(), 1);
         assert_eq!(specs[0].instance_id, "clock-native");
         assert_eq!(specs[0].rect, rect());
+    }
+
+    #[test]
+    fn signature_sizes_respect_explicit_settings() {
+        let mut doc = crate::widgets::aevora_engine_service::signature_document();
+        let spec = extract_specs(&doc).remove(0);
+        assert_eq!(
+            (spec.settings.time_size, spec.settings.date_size),
+            (100.0, 26.0)
+        );
+        for item in doc
+            .layouts
+            .iter_mut()
+            .flat_map(|layout| &mut layout.zones)
+            .flat_map(|zone| &mut zone.items)
+        {
+            if item.rect == SIGNATURE_RECT {
+                item.settings
+                    .insert("timeSize".into(), serde_json::json!(88));
+            }
+        }
+        let spec = extract_specs(&doc).remove(0);
+        assert_eq!(
+            (spec.settings.time_size, spec.settings.date_size),
+            (88.0, 26.0)
+        );
     }
 }

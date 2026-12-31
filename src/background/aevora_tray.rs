@@ -11,7 +11,10 @@
 //! gate around the native taskbar hide/restore and widget deployment checks this
 //! module, making the tray icon the single source of truth for the active desktop.
 
-use std::sync::{Mutex, atomic::{AtomicBool, Ordering}};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 #[path = "desktop_switch.rs"]
 mod desktop_switch;
@@ -42,7 +45,9 @@ pub fn begin_exit() {
 ///
 /// No-op when the requested state is already active.
 pub fn set_aevora_desktop(active: bool) -> Result<()> {
-    let mut switch = DESKTOP_SWITCH.lock().unwrap_or_else(|error| error.into_inner());
+    let mut switch = DESKTOP_SWITCH
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     if DESKTOP_EXITING.load(Ordering::Acquire) {
         return Err("Aevora is exiting".into());
     }
@@ -75,7 +80,10 @@ pub fn set_aevora_desktop(active: bool) -> Result<()> {
         Ok(changed) => {
             if changed {
                 crate::desktop_template::remember(active);
-                log::info!("Desktop switched: {}", if active { "Aevora" } else { "Windows" });
+                log::info!(
+                    "Desktop switched: {}",
+                    if active { "Aevora" } else { "Windows" }
+                );
                 crate::cli::shortcuts::sync_for_desktop().log_error();
                 if active {
                     crate::native_ui::schedule_classic_layout_adoption();
@@ -124,11 +132,10 @@ mod imp {
             WindowsAndMessaging::{
                 AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
                 DispatchMessageW, GetCursorPos, GetMessageW, HICON, IDI_APPLICATION, LoadIconW,
-                MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG, PostMessageW,
-                PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetForegroundWindow,
-                TPM_BOTTOMALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage,
-                WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_LBUTTONUP, WM_NULL,
-                WM_RBUTTONUP, WNDCLASSW,
+                MF_CHECKED, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage,
+                RegisterClassW, RegisterWindowMessageW, SetForegroundWindow, TPM_BOTTOMALIGN,
+                TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE,
+                WINDOW_STYLE, WM_APP, WM_CLOSE, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WNDCLASSW,
             },
         },
     };
@@ -200,7 +207,11 @@ mod imp {
 
     fn tray_hwnd() -> HWND {
         let raw = TRAY_HWND.load(Ordering::Acquire);
-        if raw == 0 { HWND::default() } else { HWND(raw as *mut _) }
+        if raw == 0 {
+            HWND::default()
+        } else {
+            HWND(raw as *mut _)
+        }
     }
 
     fn run_message_loop(tx: &std::sync::mpsc::Sender<Result<()>>) -> Result<()> {
@@ -266,8 +277,11 @@ mod imp {
         unsafe {
             let module = WindowsApi::module_handle_w().ok()?;
             // The resource id is a small integer, passed as an integer atom pointer.
-            let icon = LoadIconW(Some(module.into()), PCWSTR(APP_ICON_RESOURCE_ID as *const u16))
-                .or_else(|_| LoadIconW(None, IDI_APPLICATION));
+            let icon = LoadIconW(
+                Some(module.into()),
+                PCWSTR(APP_ICON_RESOURCE_ID as *const u16),
+            )
+            .or_else(|_| LoadIconW(None, IDI_APPLICATION));
             icon.ok()
         }
     }
@@ -333,11 +347,23 @@ mod imp {
             let zh = crate::state::FULL_STATE.load().locale().starts_with("zh");
             let edit = WindowsString::from_str(if zh { "编辑桌面" } else { "Edit desktop" });
             let add = WindowsString::from_str(if zh { "添加组件" } else { "Add component" });
-            let settings = WindowsString::from_str(if zh { "Aevora 设置" } else { "Aevora settings" });
+            let settings = WindowsString::from_str(if zh {
+                "Aevora 设置"
+            } else {
+                "Aevora settings"
+            });
             let quit = WindowsString::from_str(&t!("tray.quit"));
 
-            let a_flags = if active { MF_STRING | MF_CHECKED } else { MF_STRING };
-            let w_flags = if active { MF_STRING } else { MF_STRING | MF_CHECKED };
+            let a_flags = if active {
+                MF_STRING | MF_CHECKED
+            } else {
+                MF_STRING
+            };
+            let w_flags = if active {
+                MF_STRING
+            } else {
+                MF_STRING | MF_CHECKED
+            };
 
             let _ = AppendMenuW(menu, a_flags, MENU_USE_AEVORA, a.as_pcwstr());
             let _ = AppendMenuW(menu, w_flags, MENU_USE_WINDOWS, w.as_pcwstr());
@@ -371,7 +397,9 @@ mod imp {
                 MENU_EDIT_DESKTOP if super::is_aevora_desktop_active() => {
                     crate::aevora_desktop::start_edit_mode().log_error();
                 }
-                MENU_ADD_COMPONENT => crate::widgets::show_settings_at("/components#component-library").log_error(),
+                MENU_ADD_COMPONENT => {
+                    crate::widgets::show_settings_at("/components#component-library").log_error()
+                }
                 MENU_OPEN_SETTINGS => crate::widgets::show_settings().log_error(),
                 MENU_QUIT => crate::tauri_handlers::Handlers::app_exit(),
                 _ => {}

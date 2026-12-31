@@ -3,11 +3,11 @@
 //! Phase 5: one process-wide factory pair; all native components (currently the
 //! clock) share these instead of each component creating its own render stack.
 
-use windows::core::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::core::*;
 
 use crate::error::Result;
 
@@ -18,12 +18,9 @@ pub struct Graphics {
 
 impl Graphics {
     pub fn new() -> Result<Self> {
-        let factory: ID2D1Factory = unsafe {
-            D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?
-        };
-        let dwrite: IDWriteFactory = unsafe {
-            DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?
-        };
+        let factory: ID2D1Factory =
+            unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)? };
+        let dwrite: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? };
         Ok(Self { factory, dwrite })
     }
 
@@ -52,7 +49,10 @@ impl Graphics {
             },
             presentOptions: D2D1_PRESENT_OPTIONS_NONE,
         };
-        Ok(unsafe { self.factory.CreateHwndRenderTarget(&rt_props, &hwnd_props)? })
+        Ok(unsafe {
+            self.factory
+                .CreateHwndRenderTarget(&rt_props, &hwnd_props)?
+        })
     }
 
     pub fn create_text_format(
@@ -93,7 +93,12 @@ pub fn parse_hex_color(input: &str) -> Option<[f32; 4]> {
     let hex = input.trim().strip_prefix('#')?;
     let parse = |s: &str| u8::from_str_radix(s, 16).ok();
     let (r, g, b, a) = match hex.len() {
-        6 => (parse(&hex[0..2])?, parse(&hex[2..4])?, parse(&hex[4..6])?, 255),
+        6 => (
+            parse(&hex[0..2])?,
+            parse(&hex[2..4])?,
+            parse(&hex[4..6])?,
+            255,
+        ),
         8 => (
             parse(&hex[0..2])?,
             parse(&hex[2..4])?,
@@ -102,34 +107,27 @@ pub fn parse_hex_color(input: &str) -> Option<[f32; 4]> {
         ),
         _ => return None,
     };
-    Some([r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0])
+    Some([
+        r as f32 / 255.0,
+        g as f32 / 255.0,
+        b as f32 / 255.0,
+        a as f32 / 255.0,
+    ])
 }
 
-pub fn fill_rect(rt: &ID2D1RenderTarget, l: f32, t: f32, r: f32, b: f32, brush: &ID2D1SolidColorBrush) {
-    let rect = D2D_RECT_F { left: l, top: t, right: r, bottom: b };
-    unsafe { rt.FillRectangle(&rect, brush) };
-}
-
-pub fn draw_text(
+pub fn fill_rect(
     rt: &ID2D1RenderTarget,
-    text: &str,
-    format: &IDWriteTextFormat,
     l: f32,
     t: f32,
     r: f32,
     b: f32,
     brush: &ID2D1SolidColorBrush,
 ) {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let rect = D2D_RECT_F { left: l, top: t, right: r, bottom: b };
-    unsafe {
-        rt.DrawText(
-            &units,
-            format,
-            &rect,
-            brush,
-            D2D1_DRAW_TEXT_OPTIONS_CLIP,
-            DWRITE_MEASURING_MODE_NATURAL,
-        );
-    }
+    let rect = D2D_RECT_F {
+        left: l,
+        top: t,
+        right: r,
+        bottom: b,
+    };
+    unsafe { rt.FillRectangle(&rect, brush) };
 }

@@ -4,7 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::{collections::{BTreeMap, HashSet}, fmt, fs, io, path::Path};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt, fs, io,
+    path::Path,
+};
 
 pub const LAYOUT_VERSION: u32 = 1;
 pub const CLASSIC_ID: &str = "aevora-classic";
@@ -39,7 +43,10 @@ impl fmt::Display for LayoutError {
             Self::UnsupportedVersion(version) => write!(f, "Unsupported layout version {version}"),
             Self::TooLarge => f.write_str("Layout document exceeds the permitted size"),
             Self::NotInitialized => f.write_str("The Classic layout has not yet been captured"),
-            Self::StaleRevision { expected, actual } => write!(f, "Layout revision changed: expected {expected}, actual {actual}"),
+            Self::StaleRevision { expected, actual } => write!(
+                f,
+                "Layout revision changed: expected {expected}, actual {actual}"
+            ),
             Self::ReadOnlyClassic => f.write_str("The captured Classic layout is read-only"),
             Self::NotFound(id) => write!(f, "Layout entry not found: {id}"),
             Self::Duplicate(id) => write!(f, "Duplicate layout entry: {id}"),
@@ -66,10 +73,16 @@ pub struct LayoutRect {
 
 impl LayoutRect {
     fn validate(&self) -> Result<(), LayoutError> {
-        if self.w <= 0 || self.h <= 0 || self.w > MAX_EXTENT || self.h > MAX_EXTENT ||
-            self.x.checked_add(self.w).is_none() || self.y.checked_add(self.h).is_none()
+        if self.w <= 0
+            || self.h <= 0
+            || self.w > MAX_EXTENT
+            || self.h > MAX_EXTENT
+            || self.x.checked_add(self.w).is_none()
+            || self.y.checked_add(self.h).is_none()
         {
-            return Err(LayoutError::Invalid("non-positive or overflowing rectangle".into()));
+            return Err(LayoutError::Invalid(
+                "non-positive or overflowing rectangle".into(),
+            ));
         }
         Ok(())
     }
@@ -79,16 +92,25 @@ impl LayoutRect {
     pub fn snapped(self, step: u32) -> Result<Self, LayoutError> {
         self.validate()?;
         if step == 0 || step > 256 {
-            return Err(LayoutError::Invalid("grid snap must be 1–256 logical pixels".into()));
+            return Err(LayoutError::Invalid(
+                "grid snap must be 1–256 logical pixels".into(),
+            ));
         }
         let snap = |value: i32| -> i32 {
             let step = i64::from(step);
             let value = i64::from(value);
-            let rounded = if value >= 0 { (value + step / 2) / step * step }
-                else { -((-value + step / 2) / step * step) };
+            let rounded = if value >= 0 {
+                (value + step / 2) / step * step
+            } else {
+                -((-value + step / 2) / step * step)
+            };
             rounded.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
         };
-        let snapped = Self { x: snap(self.x), y: snap(self.y), ..self };
+        let snapped = Self {
+            x: snap(self.x),
+            y: snap(self.y),
+            ..self
+        };
         snapped.validate()?;
         Ok(snapped)
     }
@@ -124,7 +146,13 @@ pub struct Grid {
 
 impl Default for Grid {
     fn default() -> Self {
-        Self { columns: 12, rows: 8, snap: 8, margin: 16, extension: Extra::new() }
+        Self {
+            columns: 12,
+            rows: 8,
+            snap: 8,
+            margin: 16,
+            extension: Extra::new(),
+        }
     }
 }
 
@@ -191,11 +219,14 @@ impl LayoutDocument {
         if bytes.len() as u64 > MAX_LAYOUT_BYTES {
             return Err(LayoutError::TooLarge);
         }
-        let raw: Value = serde_json::from_slice(bytes).map_err(|e| LayoutError::Json(e.to_string()))?;
-        if let Some(version) = raw.get("version").and_then(Value::as_u64) {
-            if version != u64::from(LAYOUT_VERSION) {
-                return Err(LayoutError::UnsupportedVersion(version.min(u64::from(u32::MAX)) as u32));
-            }
+        let raw: Value =
+            serde_json::from_slice(bytes).map_err(|e| LayoutError::Json(e.to_string()))?;
+        if let Some(version) = raw.get("version").and_then(Value::as_u64)
+            && version != u64::from(LAYOUT_VERSION)
+        {
+            return Err(LayoutError::UnsupportedVersion(
+                version.min(u64::from(u32::MAX)) as u32,
+            ));
         }
         let document: Self =
             serde_json::from_value(raw).map_err(|e| LayoutError::Json(e.to_string()))?;
@@ -208,7 +239,9 @@ impl LayoutDocument {
     pub fn load(path: &Path) -> Result<Self, LayoutError> {
         let meta = match fs::metadata(path) {
             Ok(meta) => meta,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Err(LayoutError::NotInitialized),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                return Err(LayoutError::NotInitialized);
+            }
             Err(err) => return Err(LayoutError::Io(err.to_string())),
         };
         if meta.len() > MAX_LAYOUT_BYTES {
@@ -217,14 +250,16 @@ impl LayoutDocument {
         use std::io::Read;
         let file = fs::File::open(path).map_err(|e| LayoutError::Io(e.to_string()))?;
         let mut bytes = Vec::with_capacity(meta.len() as usize);
-        file.take(MAX_LAYOUT_BYTES + 1).read_to_end(&mut bytes)
+        file.take(MAX_LAYOUT_BYTES + 1)
+            .read_to_end(&mut bytes)
             .map_err(|e| LayoutError::Io(e.to_string()))?;
         Self::decode(&bytes)
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, LayoutError> {
         self.validate()?;
-        let bytes = serde_json::to_vec_pretty(self).map_err(|e| LayoutError::Json(e.to_string()))?;
+        let bytes =
+            serde_json::to_vec_pretty(self).map_err(|e| LayoutError::Json(e.to_string()))?;
         if bytes.len() as u64 > MAX_LAYOUT_BYTES {
             return Err(LayoutError::TooLarge);
         }
@@ -246,8 +281,12 @@ impl LayoutDocument {
             if !layout_ids.insert(layout.id.as_str()) {
                 return Err(LayoutError::Duplicate(layout.id.clone()));
             }
-            if layout.id == CLASSIC_ID && (!layout.builtin || !layout.locked || layout.zones.is_empty()) {
-                return Err(LayoutError::Invalid("Classic must be captured, builtin and locked".into()));
+            if layout.id == CLASSIC_ID
+                && (!layout.builtin || !layout.locked || layout.zones.is_empty())
+            {
+                return Err(LayoutError::Invalid(
+                    "Classic must be captured, builtin and locked".into(),
+                ));
             }
             if layout.id != CLASSIC_ID && layout.builtin {
                 return Err(LayoutError::Invalid("unexpected builtin layout".into()));
@@ -262,13 +301,23 @@ impl LayoutDocument {
                 if !zone_ids.insert(zone.id.as_str()) {
                     return Err(LayoutError::Duplicate(zone.id.clone()));
                 }
-                if zone.monitors.is_empty() || zone.monitors.len() > MAX_ZONES
-                    || zone.grid.columns == 0 || zone.grid.columns > 256
-                    || zone.grid.rows == 0 || zone.grid.rows > 256
-                    || zone.grid.snap == 0 || zone.grid.snap > 256 || zone.grid.margin > 4096 {
-                    return Err(LayoutError::Invalid("invalid monitor selection or grid".into()));
+                if zone.monitors.is_empty()
+                    || zone.monitors.len() > MAX_ZONES
+                    || zone.grid.columns == 0
+                    || zone.grid.columns > 256
+                    || zone.grid.rows == 0
+                    || zone.grid.rows > 256
+                    || zone.grid.snap == 0
+                    || zone.grid.snap > 256
+                    || zone.grid.margin > 4096
+                {
+                    return Err(LayoutError::Invalid(
+                        "invalid monitor selection or grid".into(),
+                    ));
                 }
-                for monitor in &zone.monitors { validate_id(monitor)?; }
+                for monitor in &zone.monitors {
+                    validate_id(monitor)?;
+                }
                 for item in &zone.items {
                     validate_id(&item.instance_id)?;
                     validate_id(&item.component)?;
@@ -283,14 +332,19 @@ impl LayoutDocument {
                 }
             }
         }
-        if !layout_ids.contains(CLASSIC_ID) || !layout_ids.contains(self.active_layout_id.as_str()) {
-            return Err(LayoutError::Invalid("Classic or active layout missing".into()));
+        if !layout_ids.contains(CLASSIC_ID) || !layout_ids.contains(self.active_layout_id.as_str())
+        {
+            return Err(LayoutError::Invalid(
+                "Classic or active layout missing".into(),
+            ));
         }
         Ok(())
     }
 
     pub fn active(&self) -> Result<&Layout, LayoutError> {
-        self.layouts.iter().find(|layout| layout.id == self.active_layout_id)
+        self.layouts
+            .iter()
+            .find(|layout| layout.id == self.active_layout_id)
             .ok_or_else(|| LayoutError::NotFound(self.active_layout_id.clone()))
     }
 
@@ -308,7 +362,12 @@ impl LayoutDocument {
         self.select(CLASSIC_ID)
     }
 
-    pub fn clone_layout(&mut self, source: &str, id: String, name: String) -> Result<(), LayoutError> {
+    pub fn clone_layout(
+        &mut self,
+        source: &str,
+        id: String,
+        name: String,
+    ) -> Result<(), LayoutError> {
         validate_id(&id)?;
         validate_id(&name)?;
         if self.layouts.len() >= MAX_LAYOUTS {
@@ -317,8 +376,12 @@ impl LayoutDocument {
         if self.layouts.iter().any(|layout| layout.id == id) {
             return Err(LayoutError::Duplicate(id));
         }
-        let mut layout = self.layouts.iter().find(|layout| layout.id == source)
-            .ok_or_else(|| LayoutError::NotFound(source.into()))?.clone();
+        let mut layout = self
+            .layouts
+            .iter()
+            .find(|layout| layout.id == source)
+            .ok_or_else(|| LayoutError::NotFound(source.into()))?
+            .clone();
         layout.id = id;
         layout.name = name;
         layout.builtin = false;
@@ -338,7 +401,9 @@ impl LayoutDocument {
         // component identifiers survive, but the native host must explicitly
         // enable an available component after the user reviews the import.
         for zone in &mut layout.zones {
-            for item in &mut zone.items { item.enabled = false; }
+            for item in &mut zone.items {
+                item.enabled = false;
+            }
         }
         let mut candidate = self.clone();
         candidate.layouts.push(layout);
@@ -347,23 +412,36 @@ impl LayoutDocument {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn export_layout(&self, id: &str) -> Result<Vec<u8>, LayoutError> {
-        let layout = self.layouts.iter().find(|layout| layout.id == id)
+        let layout = self
+            .layouts
+            .iter()
+            .find(|layout| layout.id == id)
             .ok_or_else(|| LayoutError::NotFound(id.into()))?;
-        let bytes = serde_json::to_vec_pretty(layout).map_err(|e| LayoutError::Json(e.to_string()))?;
-        if bytes.len() as u64 > MAX_LAYOUT_BYTES { return Err(LayoutError::TooLarge); }
+        let bytes =
+            serde_json::to_vec_pretty(layout).map_err(|e| LayoutError::Json(e.to_string()))?;
+        if bytes.len() as u64 > MAX_LAYOUT_BYTES {
+            return Err(LayoutError::TooLarge);
+        }
         Ok(bytes)
     }
 
+    #[cfg(test)]
     pub fn parse_import(bytes: &[u8]) -> Result<Layout, LayoutError> {
-        if bytes.len() as u64 > MAX_LAYOUT_BYTES { return Err(LayoutError::TooLarge); }
+        if bytes.len() as u64 > MAX_LAYOUT_BYTES {
+            return Err(LayoutError::TooLarge);
+        }
         serde_json::from_slice(bytes).map_err(|e| LayoutError::Json(e.to_string()))
     }
     pub fn set_layout_locked(&mut self, id: &str, locked: bool) -> Result<(), LayoutError> {
         if id == CLASSIC_ID {
             return Err(LayoutError::ReadOnlyClassic);
         }
-        let layout = self.layouts.iter_mut().find(|layout| layout.id == id)
+        let layout = self
+            .layouts
+            .iter_mut()
+            .find(|layout| layout.id == id)
             .ok_or_else(|| LayoutError::NotFound(id.into()))?;
         layout.locked = locked;
         Ok(())
@@ -373,7 +451,10 @@ impl LayoutDocument {
         if id == CLASSIC_ID {
             return Err(LayoutError::ReadOnlyClassic);
         }
-        let index = self.layouts.iter().position(|layout| layout.id == id)
+        let index = self
+            .layouts
+            .iter()
+            .position(|layout| layout.id == id)
             .ok_or_else(|| LayoutError::NotFound(id.into()))?;
         if self.layouts[index].locked {
             return Err(LayoutError::Invalid("layout is locked".into()));
@@ -384,19 +465,28 @@ impl LayoutDocument {
         }
         Ok(())
     }
-    pub fn edit_layout(&mut self, id: &str, edit: impl FnOnce(&mut Layout) -> Result<(), LayoutError>) -> Result<(), LayoutError> {
+    pub fn edit_layout(
+        &mut self,
+        id: &str,
+        edit: impl FnOnce(&mut Layout) -> Result<(), LayoutError>,
+    ) -> Result<(), LayoutError> {
         if id == CLASSIC_ID {
             return Err(LayoutError::ReadOnlyClassic);
         }
         let mut candidate = self.clone();
-        let layout = candidate.layouts.iter_mut().find(|layout| layout.id == id)
+        let layout = candidate
+            .layouts
+            .iter_mut()
+            .find(|layout| layout.id == id)
             .ok_or_else(|| LayoutError::NotFound(id.into()))?;
         if layout.locked {
             return Err(LayoutError::Invalid("layout is locked".into()));
         }
         edit(layout)?;
         if layout.id != id || layout.builtin {
-            return Err(LayoutError::Invalid("identity cannot be changed by an edit".into()));
+            return Err(LayoutError::Invalid(
+                "identity cannot be changed by an edit".into(),
+            ));
         }
         candidate.validate()?;
         *self = candidate;
@@ -415,13 +505,21 @@ impl LayoutDocument {
         let mut candidate = self.clone();
         edit(&mut candidate)?;
         candidate.revision = self.revision;
-        if candidate == *self { return Ok(false); }
+        if candidate == *self {
+            return Ok(false);
+        }
         // Do not permit bypassing the readonly Classic boundary via a generic edit.
-        if candidate.layouts.iter().find(|layout| layout.id == CLASSIC_ID)
-            != self.layouts.iter().find(|layout| layout.id == CLASSIC_ID) {
+        if candidate
+            .layouts
+            .iter()
+            .find(|layout| layout.id == CLASSIC_ID)
+            != self.layouts.iter().find(|layout| layout.id == CLASSIC_ID)
+        {
             return Err(LayoutError::ReadOnlyClassic);
         }
-        candidate.revision = candidate.revision.checked_add(1)
+        candidate.revision = candidate
+            .revision
+            .checked_add(1)
             .ok_or_else(|| LayoutError::Invalid("layout revision exhausted".into()))?;
         let content = candidate.encode()?;
         atomic_write(path, &content)?;
@@ -436,15 +534,35 @@ mod tests {
 
     fn fixture() -> LayoutDocument {
         let item = LayoutInstance {
-            instance_id: "real-id".into(), component: "@local/fliex-clock".into(),
-            enabled: true, pinned: false,
-            rect: LayoutRect { x: -120, y: 10, w: 300, h: 120 }, z_order: 0,
-            settings: Extra::new(), extension: Extra::new(),
+            instance_id: "real-id".into(),
+            component: "@local/fliex-clock".into(),
+            enabled: true,
+            pinned: false,
+            rect: LayoutRect {
+                x: -120,
+                y: 10,
+                w: 300,
+                h: 120,
+            },
+            z_order: 0,
+            settings: Extra::new(),
+            extension: Extra::new(),
         };
-        let zone = Zone { id: "desktop".into(), monitors: vec!["DISPLAY2".into()],
-            grid: Grid::default(), items: vec![item], extension: Extra::new() };
-        let layout = Layout { id: "captured".into(), name: "Classic".into(), builtin: false,
-            locked: false, zones: vec![zone], extension: Extra::new() };
+        let zone = Zone {
+            id: "desktop".into(),
+            monitors: vec!["DISPLAY2".into()],
+            grid: Grid::default(),
+            items: vec![item],
+            extension: Extra::new(),
+        };
+        let layout = Layout {
+            id: "captured".into(),
+            name: "Classic".into(),
+            builtin: false,
+            locked: false,
+            zones: vec![zone],
+            extension: Extra::new(),
+        };
         LayoutDocument::from_classic(layout).unwrap()
     }
 
@@ -452,12 +570,17 @@ mod tests {
     fn classic_is_immutable_and_restore_preserves_personal_changes() {
         let mut doc = fixture();
         assert_eq!(doc.active().unwrap().zones[0].items[0].rect.x, -120);
-        assert_eq!(doc.edit_layout(CLASSIC_ID, |_| Ok(())), Err(LayoutError::ReadOnlyClassic));
-        doc.clone_layout(CLASSIC_ID, "personal".into(), "Personal".into()).unwrap();
+        assert_eq!(
+            doc.edit_layout(CLASSIC_ID, |_| Ok(())),
+            Err(LayoutError::ReadOnlyClassic)
+        );
+        doc.clone_layout(CLASSIC_ID, "personal".into(), "Personal".into())
+            .unwrap();
         doc.edit_layout("personal", |layout| {
             layout.zones[0].items[0].rect.x = 80;
             Ok(())
-        }).unwrap();
+        })
+        .unwrap();
         doc.select("personal").unwrap();
         assert_eq!(doc.active().unwrap().zones[0].items[0].rect.x, 80);
         doc.restore_classic().unwrap();
@@ -469,7 +592,8 @@ mod tests {
     fn round_trip_preserves_unknown_widgets_config_and_fields_without_guessing() {
         let mut raw: Value = serde_json::from_slice(&fixture().encode().unwrap()).unwrap();
         raw["futureField"] = serde_json::json!({"x":1});
-        raw["layouts"][0]["zones"][0]["items"][0]["component"] = serde_json::json!("@custom/unknown");
+        raw["layouts"][0]["zones"][0]["items"][0]["component"] =
+            serde_json::json!("@custom/unknown");
         raw["layouts"][0]["zones"][0]["items"][0]["futureFlag"] = serde_json::json!(true);
         let decoded = LayoutDocument::decode(&serde_json::to_vec(&raw).unwrap()).unwrap();
         let saved: Value = serde_json::from_slice(&decoded.encode().unwrap()).unwrap();
@@ -496,46 +620,69 @@ mod tests {
         let mut doc = fixture();
         let original = doc.clone();
         let path = Path::new("fixture-layouts.json");
-        let result = doc.transaction(path, |candidate| {
-            candidate.clone_layout(CLASSIC_ID, "my".into(), "My".into())
-        }, |_, _| Err(LayoutError::Io("injected write failure".into())));
+        let result = doc.transaction(
+            path,
+            |candidate| candidate.clone_layout(CLASSIC_ID, "my".into(), "My".into()),
+            |_, _| Err(LayoutError::Io("injected write failure".into())),
+        );
         assert!(result.is_err());
         assert_eq!(doc, original);
-        assert_eq!(doc.transaction(path, |_| Ok(()), |_, _| panic!("unnecessary write")), Ok(false));
-        assert_eq!(doc.transaction(path, |candidate| {
-            candidate.layouts[0].name = "changed".into();
-            Ok(())
-        }, |_, _| panic!("Classic must never be overwritten")), Err(LayoutError::ReadOnlyClassic));
-        assert!(doc.transaction(path, |candidate| {
-            candidate.clone_layout(CLASSIC_ID, "my".into(), "My".into())
-        }, |_, bytes| {
-            assert_eq!(LayoutDocument::decode(bytes).unwrap().layouts.len(), 2);
-            Ok(())
-        }).unwrap());
+        assert_eq!(
+            doc.transaction(path, |_| Ok(()), |_, _| panic!("unnecessary write")),
+            Ok(false)
+        );
+        assert_eq!(
+            doc.transaction(
+                path,
+                |candidate| {
+                    candidate.layouts[0].name = "changed".into();
+                    Ok(())
+                },
+                |_, _| panic!("Classic must never be overwritten")
+            ),
+            Err(LayoutError::ReadOnlyClassic)
+        );
+        assert!(
+            doc.transaction(
+                path,
+                |candidate| { candidate.clone_layout(CLASSIC_ID, "my".into(), "My".into()) },
+                |_, bytes| {
+                    assert_eq!(LayoutDocument::decode(bytes).unwrap().layouts.len(), 2);
+                    Ok(())
+                }
+            )
+            .unwrap()
+        );
         assert_eq!(doc.layouts.len(), 2);
     }
 
     #[test]
     fn actual_file_roundtrip_and_import_never_activate_widgets() {
         let mut doc = fixture();
-        doc.clone_layout(CLASSIC_ID, "personal".into(), "Personal".into()).unwrap();
-        let mut imported = LayoutDocument::parse_import(&doc.export_layout("personal").unwrap()).unwrap();
+        doc.clone_layout(CLASSIC_ID, "personal".into(), "Personal".into())
+            .unwrap();
+        let mut imported =
+            LayoutDocument::parse_import(&doc.export_layout("personal").unwrap()).unwrap();
         imported.id = "imported".into();
         imported.zones[0].items[0].component = "@future/unknown".into();
         doc.import_layout(imported).unwrap();
         assert!(!doc.layouts.last().unwrap().zones[0].items[0].enabled);
         assert_eq!(doc.active_layout_id, CLASSIC_ID);
-        let directory = std::env::temp_dir().join(format!("aevora-layout-test-{}",
-            std::process::id()));
+        let directory =
+            std::env::temp_dir().join(format!("aevora-layout-test-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
         let path = directory.join("layouts.json");
         let expected = doc.revision + 1;
-        doc.transaction(&path, |candidate| candidate.select("personal"),
+        doc.transaction(
+            &path,
+            |candidate| candidate.select("personal"),
             |path, content| {
                 let staging = path.with_extension("stage");
                 fs::write(&staging, content).map_err(|e| LayoutError::Io(e.to_string()))?;
                 fs::rename(staging, path).map_err(|e| LayoutError::Io(e.to_string()))
-            }).unwrap();
+            },
+        )
+        .unwrap();
         let reloaded = LayoutDocument::load(&path).unwrap();
         assert_eq!(reloaded, doc);
         assert_eq!(reloaded.revision, expected);
@@ -544,9 +691,25 @@ mod tests {
     }
     #[test]
     fn snapped_positions_support_negative_monitor_coordinates_and_reject_overflow() {
-        let rect = LayoutRect { x: -13, y: 13, w: 100, h: 100 }.snapped(8).unwrap();
+        let rect = LayoutRect {
+            x: -13,
+            y: 13,
+            w: 100,
+            h: 100,
+        }
+        .snapped(8)
+        .unwrap();
         assert_eq!((rect.x, rect.y), (-16, 16));
         assert!(rect.snapped(0).is_err());
-        assert!(LayoutRect { x: i32::MAX, y: 0, w: 10, h: 10 }.snapped(8).is_err());
+        assert!(
+            LayoutRect {
+                x: i32::MAX,
+                y: 0,
+                w: 10,
+                h: 10
+            }
+            .snapped(8)
+            .is_err()
+        );
     }
 }

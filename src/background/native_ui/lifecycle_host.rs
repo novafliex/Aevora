@@ -19,11 +19,26 @@ use crate::widgets::aevora_engine::{HostEffect, InstanceLifecycle, RuntimeState,
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostAction {
     /// Build the window/resources for this generation; keep it hidden.
-    CreateWindow { instance_id: String, generation: u64 },
-    ShowWindow { instance_id: String, generation: u64 },
-    HideWindow { instance_id: String, generation: u64 },
-    Suspend { instance_id: String, generation: u64 },
-    DestroyWindow { instance_id: String, generation: u64 },
+    CreateWindow {
+        instance_id: String,
+        generation: u64,
+    },
+    ShowWindow {
+        instance_id: String,
+        generation: u64,
+    },
+    HideWindow {
+        instance_id: String,
+        generation: u64,
+    },
+    Suspend {
+        instance_id: String,
+        generation: u64,
+    },
+    DestroyWindow {
+        instance_id: String,
+        generation: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,13 +95,13 @@ impl HostPod {
             match effect {
                 HostEffect::Create(generation_id) => {
                     // Never keep two live windows for one instance.
-                    if let Some(old) = self.window_generation {
-                        if old != generation_id {
-                            out.push_back(HostAction::DestroyWindow {
-                                instance_id: self.instance_id.clone(),
-                                generation: old,
-                            });
-                        }
+                    if let Some(old) = self.window_generation
+                        && old != generation_id
+                    {
+                        out.push_back(HostAction::DestroyWindow {
+                            instance_id: self.instance_id.clone(),
+                            generation: old,
+                        });
                     }
                     self.window_generation = Some(generation_id);
                     self.destroy_pending = false;
@@ -154,7 +169,9 @@ impl HostPod {
             // Stale ack for an older window; ignore.
             return;
         }
-        if self.lifecycle.state() == RuntimeState::Destroying && self.lifecycle.generation() == generation {
+        if self.lifecycle.state() == RuntimeState::Destroying
+            && self.lifecycle.generation() == generation
+        {
             let effects = self.lifecycle.destroyed(generation);
             self.translate_effects(effects, out);
         }
@@ -336,7 +353,10 @@ mod tests {
         enable_visible(&mut pod, &mut out);
         let generation_id = pod.generation();
         assert!(out.iter().any(|a| matches!(a, HostAction::CreateWindow { generation, .. } if *generation == generation_id)));
-        assert!(!out.iter().any(|a| matches!(a, HostAction::ShowWindow { .. })));
+        assert!(
+            !out.iter()
+                .any(|a| matches!(a, HostAction::ShowWindow { .. }))
+        );
         assert_eq!(pod.state(), RuntimeState::Creating);
 
         out.clear();
@@ -369,7 +389,10 @@ mod tests {
         assert_ne!(new_gen, old_gen);
         out.clear();
         pod.ready(old_gen, &mut out);
-        assert!(!out.iter().any(|a| matches!(a, HostAction::ShowWindow { .. })));
+        assert!(
+            !out.iter()
+                .any(|a| matches!(a, HostAction::ShowWindow { .. }))
+        );
     }
 
     #[test]
@@ -390,7 +413,9 @@ mod tests {
         out.clear();
         pod.set_visibility(Visibility::Fullscreen, &mut out);
         assert_eq!(pod.state(), RuntimeState::Suspended);
-        assert!(out.iter().any(|a| matches!(a, HostAction::Suspend { generation, .. } if *generation == generation_id)));
+        assert!(out.iter().any(
+            |a| matches!(a, HostAction::Suspend { generation, .. } if *generation == generation_id)
+        ));
 
         out.clear();
         pod.set_visibility(Visibility::Visible, &mut out);
@@ -414,9 +439,15 @@ mod tests {
         out.clear();
         pod.set_visibility(Visibility::Hidden, &mut out);
         pod.set_visibility(Visibility::Visible, &mut out);
-        assert!(!out.iter().any(|a| matches!(a, HostAction::CreateWindow { .. })));
+        assert!(
+            !out.iter()
+                .any(|a| matches!(a, HostAction::CreateWindow { .. }))
+        );
         pod.retry(&mut out);
-        assert!(out.iter().any(|a| matches!(a, HostAction::CreateWindow { .. })));
+        assert!(
+            out.iter()
+                .any(|a| matches!(a, HostAction::CreateWindow { .. }))
+        );
     }
 
     #[test]
@@ -438,10 +469,16 @@ mod tests {
         out.clear();
         pod.ack_destroyed(generation_id, &mut out);
         assert_eq!(pod.state(), RuntimeState::Dormant);
-        assert!(!out.iter().any(|a| matches!(a, HostAction::CreateWindow { .. })));
+        assert!(
+            !out.iter()
+                .any(|a| matches!(a, HostAction::CreateWindow { .. }))
+        );
         pod.set_visibility(Visibility::Visible, &mut out);
         // Desired state became visible while dormant -> new generation is created.
-        assert!(out.iter().any(|a| matches!(a, HostAction::CreateWindow { .. })));
+        assert!(
+            out.iter()
+                .any(|a| matches!(a, HostAction::CreateWindow { .. }))
+        );
     }
 
     #[test]
@@ -463,6 +500,34 @@ mod tests {
         // A late ready for the canceled generation must never show anything.
         out.clear();
         pod.ready(generation_id, &mut out);
-        assert!(!out.iter().any(|a| matches!(a, HostAction::ShowWindow { .. })));
+        assert!(
+            !out.iter()
+                .any(|a| matches!(a, HostAction::ShowWindow { .. }))
+        );
+    }
+
+    #[test]
+    fn registry_keeps_pending_destroy_until_ack_and_ignores_late_failures() {
+        let mut pods = HostPods::new();
+        assert!(pods.is_empty());
+        assert!(!pods.ensure_pod("clock").enabled());
+        assert_eq!(pods.ids(), ["clock"]);
+        pods.set_visibility("clock", Visibility::Visible);
+        pods.set_enabled("clock", true);
+        let generation = pods.get("clock").unwrap().generation();
+        let create = pods.drain_actions().pop().unwrap();
+        pods.push_action(create.clone());
+        assert_eq!(pods.drain_actions(), [create]);
+        pods.ready("clock", generation);
+        pods.set_visibility("clock", Visibility::Hidden);
+        assert_eq!(pods.get("clock").unwrap().visibility(), Visibility::Hidden);
+        pods.reclaim_hidden();
+        assert!(pods.get("clock").unwrap().destroy_pending());
+        pods.ack_destroyed("clock", generation);
+        assert!(pods.remove("clock").is_some());
+        pods.drain_actions();
+        pods.failed("clock", generation);
+        assert_eq!(pods.len(), 0);
+        assert!(pods.drain_actions().is_empty());
     }
 }

@@ -14,9 +14,10 @@
 
 pub mod clock;
 pub mod graphics;
-pub mod lifecycle_host;
 #[cfg(windows)]
 mod host;
+#[cfg(test)]
+pub mod lifecycle_host;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -80,7 +81,12 @@ pub fn host_enabled() -> bool {
 
 fn env_flag(name: &str) -> bool {
     std::env::var(name)
-        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
         .unwrap_or(false)
 }
 
@@ -127,11 +133,11 @@ pub fn reconcile(document: &LayoutDocument) -> Result<()> {
     let specs = clock::extract_specs(document);
     #[cfg(windows)]
     {
-        if !specs.is_empty() {
-            if let Err(error) = host::start() {
-                publish_clock_ready(false);
-                return Err(error);
-            }
+        if !specs.is_empty()
+            && let Err(error) = host::start()
+        {
+            publish_clock_ready(false);
+            return Err(error);
         }
         if let Err(error) = host::send_reconcile(Some(document.revision), specs) {
             publish_clock_ready(false);
@@ -161,18 +167,22 @@ static CLASSIC_ADOPTION_WORKER: CoalescedWorker = CoalescedWorker::new(
 );
 
 pub(crate) fn schedule_classic_layout_adoption() {
-    if crate::aevora_tray::is_aevora_desktop_active() && host_enabled() {
-        if let Err(error) = CLASSIC_ADOPTION_WORKER.request() {
-            log::error!("Failed to schedule classic layout adoption: {error}");
-        }
+    if crate::aevora_tray::is_aevora_desktop_active()
+        && host_enabled()
+        && let Err(error) = CLASSIC_ADOPTION_WORKER.request()
+    {
+        log::error!("Failed to schedule classic layout adoption: {error}");
     }
 }
 
 pub(crate) fn adopt_classic_layout_when_ready() {
     let legacy_clock = LEGACY_CLOCK_WIDGET.to_string();
-    let legacy_enabled = crate::state::FULL_STATE
-        .load()
-        .is_widget_enabled(&seelen_core::resource::WidgetId::from(legacy_clock.as_str()));
+    let legacy_enabled =
+        crate::state::FULL_STATE
+            .load()
+            .is_widget_enabled(&seelen_core::resource::WidgetId::from(
+                legacy_clock.as_str(),
+            ));
     if !legacy_enabled {
         // Fresh desktop without the legacy clock: create the Signature layout
         // once the desktop is active and free of game mode.
@@ -201,7 +211,9 @@ pub(crate) fn adopt_classic_layout_when_ready() {
         if !crate::aevora_tray::is_aevora_desktop_active() {
             return;
         }
-        if !crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) && legacy_clock_on_screen(&legacy_clock) {
+        if !crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire)
+            && legacy_clock_on_screen(&legacy_clock)
+        {
             ready = true;
             break;
         }
@@ -216,13 +228,15 @@ pub(crate) fn adopt_classic_layout_when_ready() {
         // contains the complete layout, not only the clock and dock.
         std::thread::sleep(std::time::Duration::from_millis(900));
         if !crate::aevora_tray::is_aevora_desktop_active()
-            || crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+            || crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire)
+        {
             return Ok(());
         }
         let mut layout = crate::widgets::aevora_engine_service::capture_classic()?;
         add_native_clock_to_classic(&mut layout);
         if !crate::aevora_tray::is_aevora_desktop_active()
-            || crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire) {
+            || crate::widgets::manager::GAME_MODE_ACTIVE.load(Ordering::Acquire)
+        {
             return Ok(());
         }
         let document = AEVORA_LAYOUTS
@@ -251,10 +265,18 @@ pub(crate) fn add_native_clock_to_classic(layout: &mut crate::widgets::aevora_en
         else {
             continue;
         };
-        if zone.items.iter().any(|item| item.component == NATIVE_CLOCK_COMPONENT && item.enabled) {
+        if zone
+            .items
+            .iter()
+            .any(|item| item.component == NATIVE_CLOCK_COMPONENT && item.enabled)
+        {
             continue;
         }
-        while zone.items.iter().any(|item| item.instance_id == format!("native-clock-{next_id}")) {
+        while zone
+            .items
+            .iter()
+            .any(|item| item.instance_id == format!("native-clock-{next_id}"))
+        {
             next_id += 1;
         }
         zone.items.push(LayoutInstance {
@@ -332,18 +354,6 @@ pub fn shutdown() {
     host::shutdown();
 }
 
-#[cfg(test)]
-pub fn host_thread_running() -> bool {
-    #[cfg(windows)]
-    {
-        host::host_running()
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
-}
-
 /// Whether the host has acknowledged all requested native clocks as rendered.
 pub fn native_clock_active() -> bool {
     NATIVE_CLOCK_ACTIVE.load(Ordering::Acquire)
@@ -416,7 +426,10 @@ mod tests {
         assert!(!native_clock_active());
         NATIVE_CLOCK_ACTIVE.store(stored_active, Ordering::Release);
         let default_layout = layout_store_path();
-        assert!(!default_layout.exists(), "host must never create aevora-layouts.json by itself");
+        assert!(
+            !default_layout.exists(),
+            "host must never create aevora-layouts.json by itself"
+        );
     }
 
     #[test]
@@ -458,17 +471,27 @@ mod tests {
         pods.set_enabled("clock-1", true);
         let generation = pods.get("clock-1").expect("pod").generation();
         let actions = pods.drain_actions();
-        assert!(actions.iter().any(|a| matches!(a, HostAction::CreateWindow { generation: g, .. } if *g == generation)));
-        assert!(!actions.iter().any(|a| matches!(a, HostAction::ShowWindow { .. })));
+        assert!(actions.iter().any(
+            |a| matches!(a, HostAction::CreateWindow { generation: g, .. } if *g == generation)
+        ));
+        assert!(
+            !actions
+                .iter()
+                .any(|a| matches!(a, HostAction::ShowWindow { .. }))
+        );
 
         // Ready only shows once ack of creation; then disable requests destroy,
         // and destroy only completes after acknowledgement.
         pods.ready("clock-1", generation);
         let actions = pods.drain_actions();
-        assert!(actions.iter().any(|a| matches!(a, HostAction::ShowWindow { generation: g, .. } if *g == generation)));
+        assert!(actions.iter().any(
+            |a| matches!(a, HostAction::ShowWindow { generation: g, .. } if *g == generation)
+        ));
         pods.set_enabled("clock-1", false);
         let actions = pods.drain_actions();
-        assert!(actions.iter().any(|a| matches!(a, HostAction::DestroyWindow { generation: g, .. } if *g == generation)));
+        assert!(actions.iter().any(
+            |a| matches!(a, HostAction::DestroyWindow { generation: g, .. } if *g == generation)
+        ));
         assert_ne!(pods.get("clock-1").unwrap().state(), RuntimeState::Disabled);
         pods.ack_destroyed("clock-1", generation);
         assert_eq!(pods.get("clock-1").unwrap().state(), RuntimeState::Disabled);
