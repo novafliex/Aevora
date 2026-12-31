@@ -4,71 +4,101 @@ import { Settings } from "../settings/mod.ts";
 import { ThemeList } from "./mod.ts";
 import { registerPerformanceStyles } from "../widget/performance.ts";
 
-/**
- * This will apply the active themes for this widget, and automatically update
- * when the themes or settings change. Also will add the systehm ui colors to the document.
- */
+// Subscribe first: a change during the initial IPC read supersedes its snapshot.
+async function watch<T>(
+  source: { getAsync(): Promise<T>; onChange(cb: (value: T) => void): Promise<() => void> },
+  signal: AbortSignal,
+  update: (value: T) => void,
+): Promise<void> {
+  let received = false;
+  const stop = await source.onChange((value) => {
+    if (signal.aborted) return;
+    received = true;
+    update(value);
+  });
+  if (signal.aborted) return stop();
+  signal.addEventListener("abort", stop, { once: true });
+  if (received) return;
+  const snapshot = await source.getAsync();
+  if (!received && !signal.aborted) update(snapshot);
+}
+
+/** Keep the widget's active themes and system colors in sync. */
 export async function startThemingTool(): Promise<void> {
-  let settings = await Settings.getAsync();
-  let themes = await ThemeList.getAsync();
+  const startup = new AbortController();
+  let themes: ThemeList;
+  let selection: Pick<Settings, "activeThemes" | "byTheme">;
+  let selectionKey: string | undefined;
+  let ready = false;
 
-  await ThemeList.onChange((newThemes) => {
-    themes = newThemes;
-    themes.applyToDocument(settings.activeThemes, settings.byTheme);
-  });
+  function apply(): void {
+    themes.applyToDocument(selection.activeThemes, selection.byTheme);
+  }
 
-  await Settings.onChange((newSettings) => {
-    settings = newSettings;
-    themes.applyToDocument(settings.activeThemes, settings.byTheme);
-  });
-
-  registerPerformanceStyles();
-  startDateCssVariables();
-
-  (await UIColors.getAsync()).setAsCssVariables();
-  await UIColors.onChange((colors) => colors.setAsCssVariables());
-
-  themes.applyToDocument(settings.activeThemes, settings.byTheme);
+  try {
+    registerPerformanceStyles();
+    const dateSheet = new RuntimeStyleSheet("@runtime/date-variables");
+    await Promise.all([
+      watch(Settings, startup.signal, ({ activeThemes, byTheme }) => {
+        // Keep cascade order without retaining the full settings or rebuilding
+        // styles for edits to unrelated widgets and inactive themes.
+        const entries = activeThemes.map((id) => [id, byTheme[id]] as const);
+        const key = JSON.stringify(entries);
+        if (key === selectionKey) return;
+        selection = { activeThemes, byTheme: Object.fromEntries(entries) };
+        selectionKey = key;
+        if (ready) apply();
+      }),
+      watch(ThemeList, startup.signal, (list) => {
+        themes = list;
+        if (ready) apply();
+      }),
+      watch(UIColors, startup.signal, (colors) => colors.setAsCssVariables()),
+    ]);
+    // Apply only once at startup, after system colors, regardless of IPC order.
+    apply();
+    ready = true;
+    startDateCssVariables(dateSheet);
+  } catch (error) {
+    startup.abort();
+    throw error;
+  }
 }
 
-function startDateCssVariables(): void {
-  // Set initial values immediately
-  updateDateCssVariables();
-  // Update every minute (60000ms) to avoid overhead from seconds
-  setInterval(updateDateCssVariables, 60000);
-}
+function startDateCssVariables(sheet: RuntimeStyleSheet): void {
+  let timer: number | undefined;
+  let lastDate: string | undefined;
+  let dayName: string;
+  let monthName: string;
 
-function updateDateCssVariables(): void {
-  const now = new Date();
-  const locale = navigator.language;
+  function refresh(): void {
+    const now = new Date();
+    const locale = navigator.language;
+    const date = `${locale}:${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+    if (date !== lastDate) {
+      dayName = new Intl.DateTimeFormat(locale, { weekday: "long" }).format(now);
+      monthName = new Intl.DateTimeFormat(locale, { month: "long" }).format(now);
+      lastDate = date;
+    }
 
-  // Time values
-  const hour = now.getHours(); // 0-23
-  const minute = now.getMinutes(); // 0-59
+    sheet.clear();
+    sheet.addVariable("--date-hour", String(now.getHours()));
+    sheet.addVariable("--date-minute", String(now.getMinutes()));
+    sheet.addVariable("--date-day-name", dayName);
+    sheet.addVariable("--date-month-name", monthName);
+    sheet.addVariable("--date-day", String(now.getDate()));
+    sheet.addVariable("--date-month", String(now.getMonth() + 1));
+    sheet.addVariable("--date-year", String(now.getFullYear()));
+    sheet.applyToDocument();
 
-  // Date name values using Intl API
-  const dayName = new Intl.DateTimeFormat(locale, { weekday: "long" }).format(now);
-  const monthName = new Intl.DateTimeFormat(locale, { month: "long" }).format(now);
+    if (!document.hidden) {
+      timer = window.setTimeout(refresh, 60_000 - (now.getTime() % 60_000));
+    }
+  }
 
-  // Date numeric values
-  const dayOfMonth = now.getDate(); // 1-31
-  const monthNumber = now.getMonth() + 1; // 1-12
-  const year = now.getFullYear(); // 2025, etc.
-
-  const styleSheet = new RuntimeStyleSheet("@runtime/date-variables");
-
-  // Time variables
-  styleSheet.addVariable("--date-hour", String(hour));
-  styleSheet.addVariable("--date-minute", String(minute));
-
-  // Date name variables (localized)
-  styleSheet.addVariable("--date-day-name", dayName);
-  styleSheet.addVariable("--date-month-name", monthName);
-
-  // Date numeric variables
-  styleSheet.addVariable("--date-day", String(dayOfMonth));
-  styleSheet.addVariable("--date-month", String(monthNumber));
-  styleSheet.addVariable("--date-year", String(year));
-
-  styleSheet.applyToDocument();
+  refresh();
+  document.addEventListener("visibilitychange", () => {
+    window.clearTimeout(timer);
+    if (!document.hidden) refresh();
+  });
 }

@@ -28,7 +28,10 @@ export class RuntimeStyleSheet {
 
   applyToDocument(): void {
     const vars = this.#variables.map(([key, value]) => `${key}: ${value};`).join("\n");
-    this.#element.textContent = `:root {\n${vars}\n}\n\n`;
-    this.#element.textContent += this.#styles.join("\n\n/* -=-=-=-=-=-=-=-=- */\n\n");
+    const styles = this.#styles.join("\n\n/* -=-=-=-=-=-=-=-=- */\n\n");
+    const css = `:root {\n${vars}\n}\n\n${styles}`;
+    if (this.#element.textContent !== css) {
+      this.#element.textContent = css;
+    }
   }
 }
