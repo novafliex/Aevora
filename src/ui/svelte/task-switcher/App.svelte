@@ -37,7 +37,7 @@
   }}
   onkeypress={() => {}}
 >
-  {#if box}
+  {#if globalState.presented && box}
     <div
       class="task-switcher-monitor"
       style:position="fixed"
