@@ -46,11 +46,6 @@ impl crate::tauri_handlers::Handlers {
 
     /// Applications that hide to the system tray (WeChat, QQ Music...) keep their main window
     /// alive but hidden, and most of them ignore a second start. This shows the windows the
-    /// application is hiding, so the dock can bring them back. Only user application windows
-    /// (same rules the dock uses for visible windows) with a title and a real size count, so
-    /// internal helper windows of the application are never shown.
-    /// Applications that hide to the system tray (WeChat, QQ Music...) keep their main window
-    /// alive but hidden, and most of them ignore a second start. This shows the windows the
     /// application is hiding, so the dock can bring them back.
     ///
     /// Only windows the user has already seen as application windows are shown. Applications
@@ -59,24 +54,37 @@ impl crate::tauri_handlers::Handlers {
     pub fn weg_reveal_hidden_windows(webview: tauri::WebviewWindow, exe: PathBuf) -> Result<usize> {
         request_widget_permission(&webview, WidgetPerm::ManageAppWindows)?;
         let wanted = exe.to_string_lossy().to_lowercase().replace('\\', "/");
+        // Index the cached identities by handle so enumerating top-level windows only
+        // inspects hidden windows the user has already seen. Checking every window's
+        // executable path, title and rect on each dock click is O(all windows) and
+        // opens a process handle for each one, which stalls the dock on busy desktops.
         let seen = crate::system_modules::apps::SEEN_APP_WINDOWS
             .lock()
-            .map(|seen| seen.clone())
+            .map(|seen| {
+                seen.iter()
+                    .map(|identity| (identity.handle, *identity))
+                    .collect::<std::collections::HashMap<_, _>>()
+            })
             .unwrap_or_default();
+        if seen.is_empty() {
+            return Ok(0);
+        }
 
         let mut candidates = Vec::new();
         for window in Window::enumerate()? {
-            if window.is_visible()
-                || window.is_desktop()
-                || window.is_uac_prompt()
-                || !window.is_user_app_window()
-            {
+            let Some(expected) = seen.get(&window.handle()) else {
+                continue;
+            };
+            if window.is_visible() || window.is_desktop() || window.is_uac_prompt() {
+                continue;
+            }
+            // Validate the full identity before touching the hidden window.
+            if window.id() != *expected || !window.is_user_app_window() {
                 continue;
             }
             let Ok(path) = window.exe_path() else {
                 continue;
             };
-            // the dock sends the path with forward slashes
             if path.to_string_lossy().to_lowercase().replace('\\', "/") != wanted {
                 continue;
             }
@@ -92,11 +100,11 @@ impl crate::tauri_handlers::Handlers {
             candidates.push(window);
         }
 
-        let to_show = candidates.into_iter().filter(|w| seen.contains(&w.id()));
-
         let mut shown = 0;
-        for window in to_show {
-            if let Err(error) = window.set_state(WindowState::Shown) {
+        for window in candidates {
+            // ShowWindowAsync never waits on the target app's UI thread; a busy
+            // app must not stall the dock's IPC handler while being revealed.
+            if let Err(error) = window.set_state_async(WindowState::Shown) {
                 log::warn!(
                     "Failed to show a hidden window of {}: {error}",
                     exe.display()

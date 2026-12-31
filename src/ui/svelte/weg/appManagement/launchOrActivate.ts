@@ -17,8 +17,16 @@ import { executableOfItem, isChromeExecutable } from "./appIdentity.ts";
 
 /** Slow applications can take a while to show their first window. */
 export const LAUNCH_LOCK_MS = 15_000;
+/**
+ * Time granted to a tray activation to produce a window. If the app is still
+ * windowless afterwards, the next click falls back to a native launch instead
+ * of being swallowed by a 15-second launch lock.
+ */
+export const TRAY_SETTLE_MS = 400;
 
 const pendingLaunches = new Map<string, number>();
+const trayAttempts = new Map<string, number>();
+const trayActivations = new Map<string, Promise<void>>();
 
 export function isLaunchPending(item: AppOrFileWegItem, now = Date.now()): boolean {
   const expires = pendingLaunches.get(item.id);
@@ -65,6 +73,72 @@ export function openAevoraMenu(item: AppOrFileWegItem, icons: readonly SysTrayIc
   return true;
 }
 
+/** Pick one tray owner only when icon metadata clearly identifies it. */
+function selectTrayIcon(item: AppOrFileWegItem, trayIcons: readonly SysTrayIcon[]): SysTrayIcon | undefined {
+  const visible = trayIcons.filter((icon) => icon.isVisible !== false);
+  const pool = visible.length ? visible : trayIcons;
+  if (pool.length === 1) return pool[0];
+
+  const executable = executableOfItem(item);
+  const exact = executable
+    ? pool.filter((icon) => (icon.executablePath ?? "").trim().toLowerCase().replaceAll("\\", "/") === executable)
+    : pool;
+  const candidates = exact.length ? exact : pool;
+  const label = item.displayName.trim().toLowerCase();
+  const scored = candidates.map((icon) => ({
+    icon,
+    score: (icon.isPromoted ? 2 : 0) + (label && icon.tooltip?.trim().toLowerCase() === label ? 1 : 0),
+  }));
+  scored.sort((a, b) => b.score - a.score);
+  if (scored.length > 1 && scored[0]!.score === scored[1]!.score) return undefined;
+  return scored[0]?.icon;
+}
+
+/** Coalesce concurrent tray activations of the same app so rapid clicks stay ordered. */
+async function activateThroughTray(
+  item: AppOrFileWegItem,
+  trayIcons: readonly SysTrayIcon[],
+): Promise<void> {
+  const inFlight = trayActivations.get(item.id);
+  if (inFlight) {
+    await inFlight;
+    return;
+  }
+
+  const attempt = (async () => {
+    const trayExecutables = new Set(
+      trayIcons
+        .map((icon) => (icon.executablePath ?? "").trim().toLowerCase().replaceAll("\\", "/"))
+        .filter(Boolean),
+    );
+    // A launcher can have a different executable than the resident tray app.
+    // Use the actual owner if all matching icons point to one executable.
+    const executable = trayExecutables.size === 1 ? [...trayExecutables][0]! : executableOfItem(item);
+    const revealed = executable
+      ? await invoke(SeelenCommand.WegRevealHiddenWindows, { exe: executable })
+      : 0;
+    if (revealed > 0) return;
+
+    // A tray icon is the application's own activation endpoint, including on a cold shell start.
+    // Only send a left click when icon metadata identifies a single unambiguous owner.
+    const icon = selectTrayIcon(item, trayIcons);
+    if (icon) {
+      await invoke(SeelenCommand.SendSystemTrayIconAction, {
+        id: icon.sessionId,
+        action: SystrayIconAction.LeftClick,
+      });
+    }
+  })();
+
+  trayActivations.set(item.id, attempt);
+  try {
+    await attempt;
+  } finally {
+    trayActivations.delete(item.id);
+    trayAttempts.set(item.id, Date.now());
+  }
+}
+
 export async function launchOrActivate(
   item: AppOrFileWegItem,
   windows: readonly UserAppWindow[],
@@ -79,50 +153,34 @@ export async function launchOrActivate(
   const window = mostRecentWindow(windows);
   if (window) {
     pendingLaunches.delete(item.id);
+    trayAttempts.delete(item.id);
     await activateWindow(window);
     return;
   }
 
   if (isLaunchPending(item, now)) return;
-  pendingLaunches.set(item.id, now + LAUNCH_LOCK_MS);
 
-  // Alive in the system tray (WeChat, QQ Music...): ask the application to show the window it
-  // is hiding instead of starting it again, most apps ignore a second start.
-  if (trayIcons.length && !isChromeExecutable(executableOfItem(item)) &&
-    !trayIcons.some(icon => isChromeExecutable(icon.executablePath ?? ""))) {
+  const lastTrayAttempt = trayAttempts.get(item.id);
+  if (
+    trayIcons.length
+    && (lastTrayAttempt === undefined || now - lastTrayAttempt < TRAY_SETTLE_MS)
+    && !isChromeExecutable(executableOfItem(item))
+    && !trayIcons.some((icon) => isChromeExecutable(icon.executablePath ?? ""))
+  ) {
     try {
-      const trayExecutables = new Set(trayIcons.map((icon) =>
-        (icon.executablePath ?? "").trim().toLowerCase().replaceAll("\\", "/")
-      ).filter(Boolean));
-      // A launcher can have a different executable than the resident tray app.
-      // Use the actual owner if all matching icons point to one executable.
-      const executable = trayExecutables.size === 1 ? [...trayExecutables][0]! : executableOfItem(item);
-      const revealed = executable
-        ? await invoke(SeelenCommand.WegRevealHiddenWindows, { exe: executable })
-        : 0;
-      if (revealed > 0) return;
-      // A tray icon is the application's own activation endpoint, including on a cold shell start.
-      // Only send a left click when a single matching icon identifies the target unambiguously.
-      if (trayIcons.length === 1) {
-        await invoke(SeelenCommand.SendSystemTrayIconAction, {
-          id: trayIcons[0]!.sessionId,
-          action: SystrayIconAction.LeftClick,
-        });
-        return;
-      }
-      // No window was revealed and the tray target was ambiguous: no launch
-      // happened. Let the next click use the newly updated tray snapshot.
-      pendingLaunches.delete(item.id);
-      return;
+      await activateThroughTray(item, trayIcons);
     } catch (error) {
       console.error("Failed to reveal the hidden windows of " + item.displayName, error);
-      pendingLaunches.delete(item.id);
-      return;
     }
+    return;
   }
 
+  // Only an actual launch holds the long coalescing lock; tray activations
+  // never block a later native launch when the app failed to show a window.
+  pendingLaunches.set(item.id, Date.now() + LAUNCH_LOCK_MS);
   try {
     await launchItem(item, false);
+    trayAttempts.delete(item.id);
   } catch (error) {
     pendingLaunches.delete(item.id);
     throw error;

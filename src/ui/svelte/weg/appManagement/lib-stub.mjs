@@ -2,6 +2,7 @@
 export const calls = [];
 const listeners = new Map();
 let startMenuResponse = null;
+let invokeOverride = null;
 export const SeelenEvent = { StartMenuItemsChanged: "start-menu::items-changed" };
 export function setStartMenuResponse(promise) {
   startMenuResponse = promise;
@@ -24,9 +25,15 @@ export const SeelenCommand = {
   WegRevealHiddenWindows: "reveal",
   SendSystemTrayIconAction: "tray_action",
 };
-export function invoke(command, args) {
-  calls.push({ command, args });
+export function setInvokeOverride(fn) {
+  invokeOverride = fn;
+}
+export function defaultInvoke(command) {
   if (command === "reveal") return Promise.resolve(0);
   if (command === "start_menu" && startMenuResponse) return startMenuResponse;
   return Promise.resolve([]);
+}
+export function invoke(command, args) {
+  calls.push({ command, args });
+  return invokeOverride ? invokeOverride(command, args) : defaultInvoke(command, args);
 }
