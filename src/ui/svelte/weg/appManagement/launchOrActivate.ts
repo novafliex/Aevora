@@ -3,7 +3,7 @@ import type { SysTrayIcon, UserAppWindow } from "@seelen-ui/lib/types";
 import { SystrayIconAction } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 import { launchItem } from "./launch.ts";
-import { executableOfItem } from "./appIdentity.ts";
+import { executableOfItem, isChromeExecutable } from "./appIdentity.ts";
 
 /**
  * LaunchOrActivate: the single entry used by every dock item.
@@ -70,7 +70,8 @@ export async function launchOrActivate(
 
   // Alive in the system tray (WeChat, QQ Music...): ask the application to show the window it
   // is hiding instead of starting it again, most apps ignore a second start.
-  if (trayIcons.length) {
+  if (trayIcons.length && !isChromeExecutable(executableOfItem(item)) &&
+    !trayIcons.some(icon => isChromeExecutable(icon.executablePath ?? ""))) {
     try {
       const trayExecutables = new Set(trayIcons.map((icon) =>
         (icon.executablePath ?? "").trim().toLowerCase().replaceAll("\\", "/")

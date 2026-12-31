@@ -196,3 +196,17 @@ test("the shared Start Menu cache uses fresh events instead of a stale startup r
   assert.deepEqual(second, [fresh, later]);
   stopFirst(); stopSecond();
 });
+
+test("Chrome launches its pinned target instead of invoking the background tray assistant", async () => {
+  const command = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+  const args = "--source-shortcut-location=taskbar";
+  const chrome = item({ id: "browser", umid: "Chrome", path: "Google Chrome.lnk",
+    relaunch: { command, args, workingDir: null, icon: null } });
+  const tray = trays({ sessionId: "assistant", executablePath: command });
+  reset();
+  await launchOrActivate(chrome, [], tray);
+  assert.deepEqual(calls, [{ command: "run", args: { program: command, args, workingDir: null, elevated: false } }]);
+  reset();
+  await launchOrActivate(chrome, [win({ umid: "Chrome" }), win({ id: "2_0_0", umid: "Chrome", isIconic: true, lastForegroundAt: 5 })], tray);
+  assert.deepEqual(calls, [{ command: "toggle", args: { id: "2_0_0", wasFocused: false } }]);
+});
