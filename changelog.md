@@ -26,10 +26,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   picked up without discarding local edits.
 - Dock preview geometry, contrast-aware accent text and workspace layout styles for high-DPI displays.
 
-## [Unreleased]
+## [1.0.1] - 2027-01-01
+
+### Changed
+
+- Theme application now ignores unrelated settings and inactive theme resources, updates date variables on minute
+  boundaries with a per-day formatter cache and pauses while hidden, and writes runtime CSS atomically only when
+  content changes. Rebuilt the bundled optional widget scripts against the updated library.
+- Dock activation now reconciles visible windows, cached hidden windows, tray icons and resident session processes
+  before cold-launching; ambiguous or failed probes fail closed, repeated clicks coalesce, pending launches clear
+  when the matching window appears, and Dock hitbox actions run serially.
+- Workspace entry dialog accepts `host:port`, URLs with paths and local paths, and scopes the retry label to the
+  failed operation.
 
 ### Fixed
 
+- Chrome, Edge and Explorer entries launch through the shell instead of activating a background tray icon.
+- Hidden window reveal keeps its best-effort foreground request, and seen app windows are tracked by handle so a
+  recycled handle cannot carry an old identity.
 - Restored frontend type checks after the Svelte/TypeScript updates (`invoke` return type inference and icon typing).
 - Fixed optional widget build scripts to write directly to `src/static/widgets/aevora-*`, matching bundled resources.
 - Added regression tests for Aevora appearance clamping, desktop snapping and bundled optional widgets.

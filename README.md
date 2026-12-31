@@ -8,7 +8,7 @@
 English | <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
-  <a href="https://github.com/novafliex/Aevora/releases/latest"><strong>Download Aevora 1.0.0 for Windows</strong></a><br />
+  <a href="https://github.com/novafliex/Aevora/releases/latest"><strong>Download Aevora 1.0.1 for Windows</strong></a><br />
   Windows 10/11 x64 · AGPL-3.0-or-later · Local-first
 </p>
 
@@ -17,7 +17,7 @@ English | <a href="README.zh-CN.md">简体中文</a></p>
 >
 > Aevora is not affiliated with or endorsed by the original Seelen UI project.
 
-Aevora is a quiet, local-first Windows desktop workspace. Version **1.0.0** brings the **Quiet Minimalism** settings
+Aevora is a quiet, local-first Windows desktop workspace. Version **1.0.1** brings the **Quiet Minimalism** settings
 center, a default **Signature** desktop template with a native clock and two workspace groups, visual desktop editing,
 an optional Dock and widget set, and a local-only build that avoids upstream telemetry, cloud sync, account login and
 official auto-updates.
@@ -41,7 +41,17 @@ official auto-updates.
   </tr>
 </table>
 
-## What's new in 1.0.0
+## What's new in 1.0.1
+
+- **Lighter theme updates** — only active theme settings, theme resources and system colors rebuild styles; date
+  variables update at minute boundaries, cache calendar names per day and pause while hidden.
+- **More reliable Dock activation** — native window and tray reconciliation before launching pinned apps, fail-closed
+  probes, coalesced repeated clicks and refreshed pending-launch tracking.
+- **Workspace entry fixes** — accepts `host:port` and URL/path forms, with retry feedback scoped to the failed action.
+- **Refreshed optional widgets** — Notes, Calendar, Todo, Performance Monitor and Focus Timer bundles rebuilt with the
+  updated library.
+
+## Aevora 1.0.0 highlights
 
 - **Quiet Minimalism settings center** — six focused pages (Desktop, Components, Dock, Appearance, Interaction, System),
   aligned sidebar branding, light / dark / system themes and auto-save.
@@ -52,7 +62,7 @@ official auto-updates.
   component enable/disable that keeps instances, a searchable component library, workspace manager and settings
   archive / import / export / reset.
 - **Refreshed identity** — the split-arch-and-dot logo across the settings center, tray, installer, executable and startup
-  resources, with product version `1.0.0`.
+  resources, with product version `1.0.1`.
 
 ## Features
 
@@ -103,7 +113,7 @@ copyright notices and third-party attributions.
 
 ## Install
 
-- **Installer:** [Aevora 1.0.0 for Windows x64](https://github.com/novafliex/Aevora/releases/latest) (unsigned build).
+- **Installer:** [Aevora 1.0.1 for Windows x64](https://github.com/novafliex/Aevora/releases/latest) (unsigned build).
 - **Requirements:** Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime.
 - Installs to `Fliex\Aevora Desktop`; the supervisor uses `\Aevora\Aevora Service`; settings open through `aevora://settings`.
 - Exit legacy Aevora and Seelen UI before launching. Windows remains the default desktop; switch with the tray menu,

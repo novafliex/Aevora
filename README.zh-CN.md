@@ -8,7 +8,7 @@
 <a href="README.md">English</a> | 简体中文</p>
 
 <p align="center">
-  <a href="https://github.com/novafliex/Aevora/releases/latest"><strong>下载 Aevora 1.0.0（Windows）</strong></a><br />
+  <a href="https://github.com/novafliex/Aevora/releases/latest"><strong>下载 Aevora 1.0.1（Windows）</strong></a><br />
   Windows 10/11 x64 · AGPL-3.0-or-later · 本地优先
 </p>
 
@@ -16,7 +16,7 @@
 >
 > Aevora 与 Seelen UI 原项目无从属关系，也未获得其官方背书。
 
-Aevora 是一个安静、本地优先的 Windows 桌面工作空间。**1.0.0** 版本带来 **Quiet Minimalism** 设置中心、默认的 **Signature** 桌面模板（原生时钟 + 两组工作区）、可视化桌面编辑、可选 Dock 与桌面组件，以及关闭上游遥测、云同步、账号登录和官方自动更新的本地构建模式。
+Aevora 是一个安静、本地优先的 Windows 桌面工作空间。**1.0.1** 版本带来 **Quiet Minimalism** 设置中心、默认的 **Signature** 桌面模板（原生时钟 + 两组工作区）、可视化桌面编辑、可选 Dock 与桌面组件，以及关闭上游遥测、云同步、账号登录和官方自动更新的本地构建模式。
 
 ![Aevora 设置中心 — 外观](docs/assets/settings-appearance.png)
 
@@ -37,12 +37,19 @@ Aevora 是一个安静、本地优先的 Windows 桌面工作空间。**1.0.0** 
   </tr>
 </table>
 
+## 1.0.1 版本更新
+
+- **更轻量的主题更新**：只有启用的主题设置、主题资源与系统颜色变化时才重建样式；日期变量按分钟边界更新，按天缓存日期名称，隐藏时暂停。
+- **更可靠的 Dock 激活**：冷启动前先核对原生窗口、托盘图标与会话内常驻进程；探测失败时保守处理，重复点击合并，并更新待启动跟踪。
+- **工作区添加入口修复**：支持 `host:port` 及 URL/路径形式，重试提示只关联失败的操作。
+- **可选桌面组件刷新**：便签、日历、待办、性能监视与专注计时组件使用更新后的库重新构建。
+
 ## 1.0.0 版本亮点
 
 - **Quiet Minimalism 设置中心**：桌面、组件、Dock、外观、交互、系统六个聚焦页面；侧边栏品牌区与导航对齐；浅色 / 深色 / 跟随系统主题；自动保存。
 - **Signature 默认桌面**：左上角原生时钟具备大号时间、红色强调条和完整英文日期（例如 `Sunday, 20 December 2026`），搭配上下两组工作区（上 3 下 4），按分辨率与 DPI 相对缩放。升级时保留已有壁纸、布局、工作区与 Dock 配置。
 - **真实状态联动**：按所选显示器预览壁纸；Dock 预览与真实 Dock 保持一致；组件启用/停用保留实例；可搜索组件库、工作区管理，以及配置归档 / 导入 / 导出 / 重置。
-- **全新品牌标识**：拆分拱形与圆点标志统一用于设置中心、托盘、安装包、可执行文件与启动资源，产品版本统一为 `1.0.0`。
+- **全新品牌标识**：拆分拱形与圆点标志统一用于设置中心、托盘、安装包、可执行文件与启动资源，产品版本统一为 `1.0.1`。
 
 ## 功能概览
 
@@ -89,7 +96,7 @@ Aevora 是**独立衍生项目**，不是 Seelen UI 官方发行版。项目保�
 
 ## 安装
 
-- **安装包：** [Aevora 1.0.0（Windows x64）](https://github.com/novafliex/Aevora/releases/latest)（未签名构建）。
+- **安装包：** [Aevora 1.0.1（Windows x64）](https://github.com/novafliex/Aevora/releases/latest)（未签名构建）。
 - **系统要求：** Windows 10/11 x64 与 Microsoft Edge WebView2 Runtime。
 - 默认安装到 `Fliex\Aevora Desktop`；服务使用 `\Aevora\Aevora Service`；设置入口 `aevora://settings`。
 - 启动前请退出旧版 Aevora 与 Seelen UI。默认保持 Windows 桌面；可用托盘菜单、`aevora-cli desktop aevora` 或 `aevora-cli desktop windows` 切换，用 `aevora-cli settings` 打开设置。
