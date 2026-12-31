@@ -33,9 +33,14 @@
   });
 
   onMount(() => {
+    let mounted = true;
     Widget.self.ready({ show: false }).then(() => {
-      settingsState.isReady = true;
+      if (mounted) settingsState.isReady = true;
     });
+    return () => {
+      mounted = false;
+      setWidgetVisibility.cancel();
+    };
   });
 </script>
 

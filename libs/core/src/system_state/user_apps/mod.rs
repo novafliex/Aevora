@@ -89,6 +89,28 @@ pub struct UserAppWindow {
     pub badge_value: Option<BadgeValue>,
 }
 
+/// Only `Absent` authorizes a native launch. A failed probe is not absence.
+#[derive(Debug, Serialize)]
+#[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WegActivation {
+    Visible {
+        id: WindowIdentity,
+    },
+    Revealed {
+        id: WindowIdentity,
+    },
+    Tray {
+        icons: Vec<super::SysTrayIcon>,
+    },
+    Resident {
+        pid: u32,
+        id: Option<WindowIdentity>,
+    },
+    Unknown,
+    Absent,
+}
+
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), derive(ts_rs::TS))]
 #[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), ts(repr(enum = name)))]

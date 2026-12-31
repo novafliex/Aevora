@@ -664,6 +664,10 @@ slu_commands_declaration! {
         @webview()
         @fallible()
         weg_reveal_hidden_windows(exe: std::path::PathBuf) -> usize,
+    WegResolveActivation =
+        @webview()
+        @fallible()
+        weg_resolve_activation(item: WegItemData, tray: Vec<SysTrayIcon>, owners: Vec<(String, Option<WindowIdentity>)>) -> WegActivation,
     WegPinItem =
         @webview()
         @fallible()

@@ -1,9 +1,7 @@
 import assert from "node:assert";
 import { test } from "node:test";
 import "./test-loader.mjs";
-const { isLaunchPending, launchOrActivate, TRAY_RETRY_MS } = await import("./launchOrActivate.ts");
-/** Longer than the old 400 ms unconditional fallback window. */
-const RETRY_WAIT_MS = Math.max(TRAY_RETRY_MS ?? 0, 450);
+const { isLaunchPending, launchOrActivate, observeDockWindows, TRAY_SETTLE_MS } = await import("./launchOrActivate.ts");
 import type { SysTrayIcon, UserAppWindow } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
@@ -15,6 +13,7 @@ const { calls, reset, defaultInvoke, setInvokeOverride } = (await import("@seele
 };
 
 const EXE = "C:\\Program Files\\Tencent\\Weixin\\Weixin.exe";
+const OWNER = "1a2b_4d2_1da223e15f1f34e";
 
 function item(id: string, partial: Partial<AppOrFileWegItem> = {}): AppOrFileWegItem {
   return {
@@ -34,6 +33,7 @@ function icon(partial: Partial<SysTrayIcon> = {}): SysTrayIcon {
   return {
     sessionId: "weixin",
     executablePath: EXE,
+    windowHandle: OWNER,
     isVisible: true,
     isPromoted: false,
     tooltip: "Weixin",
@@ -55,36 +55,232 @@ function window(partial: Partial<UserAppWindow> = {}): UserAppWindow {
   } as UserAppWindow;
 }
 
-test("a tray-resident app retries tray activation instead of a native cold launch", async () => {
-  reset();
-  const app = item("ineffective-tray");
-  const tray = [icon()];
-  await launchOrActivate(app, [], tray);
-  assert.equal(isLaunchPending(app), false);
-  assert.equal(calls.some((c) => c.command === "tray_action"), true);
+function activateWith(
+  resolve: (args?: Record<string, unknown>) => Promise<unknown>,
+): void {
+  setInvokeOverride((command, args) => {
+    if (command === "resolve_activation") return resolve(args);
+    return defaultInvoke(command, args);
+  });
+}
 
+function captureInfo(): { entries: Array<Record<string, unknown>>; restore: () => void } {
+  const original = console.info;
+  const entries: Array<Record<string, unknown>> = [];
+  console.info = (message?: unknown) => {
+    if (typeof message === "string" && message.startsWith("[dock.activation] ")) {
+      entries.push(JSON.parse(message.slice("[dock.activation] ".length)));
+    }
+  };
+  return { entries, restore: () => { console.info = original; } };
+}
+
+test("a tray resident with a hidden window is revealed through the native resolver and never cold launched", async () => {
   reset();
-  await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
-  await launchOrActivate(app, [], tray);
-  assert.equal(
-    calls.filter((c) => c.command === "run").length,
-    0,
-    "a tray-resident app must never be cold-launched while its tray icon is alive",
-  );
-  assert.equal(
-    calls.filter((c) => c.command === "tray_action").length,
-    3,
-    "one initial tray click plus two bounded short-interval retries",
-  );
+  const app = item("hidden-window");
+  const tray = [icon()];
+  activateWith(() => Promise.resolve({ kind: "revealed", id: OWNER }));
+  try {
+    await launchOrActivate(app, [], tray);
+  } finally {
+    setInvokeOverride(null);
+  }
+  const resolve = calls.find((call) => call.command === "resolve_activation");
+  assert.ok(resolve, "the native resolver must reconcile the hidden window");
+  assert.equal((resolve.args?.tray as SysTrayIcon[])[0]?.windowHandle, OWNER);
+  assert.equal(calls.filter((call) => call.command === "run").length, 0);
+  assert.equal(isLaunchPending(app), false);
 });
 
-test("a native cold launch happens only after the tray icon is gone", async () => {
+test("a windowless tray-only app activates through its tray owner instead of launching a new process", async () => {
   reset();
-  const app = item("exited-app");
-  await launchOrActivate(app, [], [icon()]);
+  const app = item("tray-only");
+  const tray = [icon()];
+  activateWith(() => Promise.resolve({ kind: "tray", icons: tray }));
+  try {
+    await launchOrActivate(app, [], tray);
+  } finally {
+    setInvokeOverride(null);
+  }
+  assert.equal(calls.filter((call) => call.command === "run").length, 0);
+  assert.deepEqual(calls.find((call) => call.command === "tray_action")?.args, {
+    id: "weixin",
+    action: "LeftClick",
+  });
+});
+
+test("repeated clicks inside the 400ms settle window are debounced without duplicate activation or fallback", async () => {
   reset();
-  await launchOrActivate(app, [], []);
-  assert.equal(calls.filter((c) => c.command === "run").length, 1);
+  const app = item("debounced");
+  const tray = [icon()];
+  let now = 1_000;
+  const clock = () => now;
+  activateWith(() => Promise.resolve({ kind: "tray", icons: tray }));
+  const info = captureInfo();
+  try {
+    await launchOrActivate(app, [], tray, clock);
+    assert.equal(calls.filter((call) => call.command === "tray_action").length, 1);
+
+    now = 1_000 + TRAY_SETTLE_MS - 100;
+    await launchOrActivate(app, [], tray, clock);
+    await launchOrActivate(app, [], tray, clock);
+    assert.equal(calls.filter((call) => call.command === "resolve_activation").length, 1);
+    assert.equal(calls.filter((call) => call.command === "reveal").length, 1);
+    assert.equal(calls.filter((call) => call.command === "tray_action").length, 1);
+    assert.equal(calls.filter((call) => call.command === "run").length, 0);
+    assert.equal(
+      info.entries.filter((entry) => entry.branch === "settling").length,
+      2,
+      "each ignored click still records its own decision",
+    );
+
+    now = 1_000 + TRAY_SETTLE_MS + 1;
+    await launchOrActivate(app, [], tray, clock);
+    assert.equal(calls.filter((call) => call.command === "resolve_activation").length, 2);
+    assert.equal(calls.filter((call) => call.command === "tray_action").length, 2);
+    assert.equal(calls.filter((call) => call.command === "run").length, 0);
+  } finally {
+    info.restore();
+    setInvokeOverride(null);
+  }
+});
+
+test("a tray app whose activation is unresponsive still blocks native launch after the settle window", async () => {
+  reset();
+  const app = item("unresponsive-tray");
+  const tray = [icon()];
+  let now = 2_000;
+  const clock = () => now;
+  activateWith(() => Promise.resolve({ kind: "tray", icons: tray }));
+  try {
+    await launchOrActivate(app, [], tray, clock);
+    // The app ignored the posted click and has not shown a window yet.
+    now += TRAY_SETTLE_MS + 1;
+    await launchOrActivate(app, [], tray, clock);
+    now += TRAY_SETTLE_MS + 1;
+    await launchOrActivate(app, [], tray, clock);
+  } finally {
+    setInvokeOverride(null);
+  }
+  assert.equal(calls.filter((call) => call.command === "tray_action").length, 3);
+  assert.equal(
+    calls.filter((call) => call.command === "run").length,
+    0,
+    "an unresponsive resident app must not start a second instance or login flow",
+  );
+  assert.equal(isLaunchPending(app), false);
+});
+
+test("a failed tray IPC is fail-closed until the backend explicitly verifies absence", async () => {
+  reset();
+  const app = item("failed-tray");
+  const tray = [icon()];
+  let now = 3_000;
+  const clock = () => now;
+  setInvokeOverride((command, args) => {
+    if (command === "tray_action") return Promise.reject(new Error("tray owner busy"));
+    return defaultInvoke(command, args);
+  });
+  try {
+    await launchOrActivate(app, [], tray, clock);
+    assert.equal(isLaunchPending(app), false);
+    assert.equal(calls.filter((call) => call.command === "run").length, 0);
+
+    now += TRAY_SETTLE_MS + 1;
+    activateWith(() => Promise.resolve({ kind: "absent" }));
+    await launchOrActivate(app, [], tray, clock);
+  } finally {
+    setInvokeOverride(null);
+  }
+  assert.equal(calls.filter((call) => call.command === "run").length, 1);
+});
+
+test("the native backend alone can authorize cold launch once tray owner and process are both gone", async () => {
+  reset();
+  const app = item("verified-absent");
+  const tray = [icon()];
+  activateWith(() => Promise.resolve({ kind: "absent" }));
+  const info = captureInfo();
+  try {
+    await launchOrActivate(app, [], tray);
+  } finally {
+    info.restore();
+    setInvokeOverride(null);
+  }
+  const resolve = calls.find((call) => call.command === "resolve_activation");
+  assert.ok(resolve, "absence must come from an explicit native verification");
+  assert.equal((resolve.args?.owners as unknown[]).length, 1);
+  assert.equal(calls.filter((call) => call.command === "run").length, 1);
+  assert.equal(isLaunchPending(app), true);
+  const decision = info.entries.at(-1);
+  assert.equal(decision?.branch, "cold-launch");
+  assert.equal(decision?.fallbackBlocked, false);
+  assert.equal(decision?.nativeLaunch, true);
+});
+
+test("resolver errors and unknown residency never authorize a native launch", async () => {
+  for (const [id, response] of [
+    ["resolver-error", () => Promise.reject(new Error("backend timeout"))],
+    ["resolver-unknown", () => Promise.resolve({ kind: "unknown" })],
+  ] as const) {
+    reset();
+    const app = item(id);
+    activateWith(response);
+    const info = captureInfo();
+    try {
+      await launchOrActivate(app, [], [icon()]);
+    } finally {
+      info.restore();
+      setInvokeOverride(null);
+    }
+    assert.equal(calls.filter((call) => call.command === "run").length, 0, id);
+    assert.equal(isLaunchPending(app), false, id);
+    assert.equal(info.entries.length, 1, id);
+    assert.equal(info.entries[0]?.fallbackBlocked, true, id);
+    assert.equal(info.entries[0]?.nativeLaunch, false, id);
+  }
+});
+
+test("every Dock decision logs identity, branch, matched owner, interception and elapsed time", async () => {
+  reset();
+  const app = item("logged-decision", { umid: "Tencent.Weixin" });
+  activateWith(() => Promise.resolve({ kind: "revealed", id: OWNER }));
+  const info = captureInfo();
+  try {
+    await launchOrActivate(app, [], [icon()]);
+  } finally {
+    info.restore();
+    setInvokeOverride(null);
+  }
+  assert.equal(info.entries.length, 1);
+  const decision = info.entries[0]!;
+  assert.equal(decision.appId, "Tencent.Weixin");
+  assert.equal(decision.exe, "weixin.exe");
+  assert.equal(decision.branch, "reveal-hidden");
+  assert.equal(decision.pid, 1234);
+  assert.equal(decision.hwnd, "0x1a2b");
+  assert.equal(decision.fallbackBlocked, true);
+  assert.equal(decision.nativeLaunch, false);
+  assert.equal(typeof decision.elapsedMs, "number");
+  assert.ok((decision.elapsedMs as number) >= 0);
+});
+
+test("a window event clears a pending launch so reopening after a quick close launches again", async () => {
+  reset();
+  const app = item("quick-close");
+  activateWith(() => Promise.resolve({ kind: "absent" }));
+  try {
+    await launchOrActivate(app, [], []);
+    assert.equal(isLaunchPending(app), true);
+    observeDockWindows([window({ process: { id: 2, path: "C:\\Other\\other.exe" } })]);
+    assert.equal(isLaunchPending(app), true, "unrelated windows keep the launch lock");
+    observeDockWindows([window()]);
+    assert.equal(isLaunchPending(app), false);
+    await launchOrActivate(app, [], []);
+  } finally {
+    setInvokeOverride(null);
+  }
+  assert.equal(calls.filter((call) => call.command === "run").length, 2);
 });
 
 test("rapid clicks during an in-flight tray activation coalesce into one reveal", async () => {
@@ -93,14 +289,20 @@ test("rapid clicks during an in-flight tray activation coalesce into one reveal"
   const tray = [icon()];
   const pending: Array<() => void> = [];
   // Hold the reveal IPC open to simulate a slow enumeration on a busy desktop.
-  setInvokeOverride((command, args) => {
+  activateWith(() => Promise.resolve({ kind: "tray", icons: tray }));
+  const baseOverride = (command: string, args?: Record<string, unknown>) => {
     if (command === "reveal") {
       return new Promise((resolve) =>
         pending.push(() => defaultInvoke(command, args).then(resolve)),
       );
     }
     return defaultInvoke(command, args);
-  });
+  };
+  setInvokeOverride((command, args) =>
+    command === "resolve_activation"
+      ? Promise.resolve({ kind: "tray", icons: tray })
+      : baseOverride(command, args),
+  );
   try {
     const clicks = [
       launchOrActivate(app, [], tray),
@@ -108,32 +310,13 @@ test("rapid clicks during an in-flight tray activation coalesce into one reveal"
       launchOrActivate(app, [], tray),
     ];
     await new Promise((r) => setImmediate(r));
+    assert.equal(calls.filter((c) => c.command === "resolve_activation").length, 1);
     assert.equal(calls.filter((c) => c.command === "reveal").length, 1);
     pending.forEach((release) => release());
     await Promise.all(clicks);
   } finally {
     setInvokeOverride(null);
   }
-});
-
-test("a failed reveal/tray IPC never falls back to a native cold launch while the tray is alive", async () => {
-  reset();
-  const app = item("failed-tray");
-  setInvokeOverride((command, args) => {
-    if (command === "tray_action") return Promise.reject(new Error("tray owner busy"));
-    return defaultInvoke(command, args);
-  });
-  try {
-    await launchOrActivate(app, [], [icon()]);
-  } finally {
-    setInvokeOverride(null);
-  }
-  assert.equal(isLaunchPending(app), false);
-  reset();
-  await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
-  await launchOrActivate(app, [], [icon()]);
-  assert.equal(calls.filter((c) => c.command === "run").length, 0);
-  assert.equal(calls.filter((c) => c.command === "tray_action").length, 3);
 });
 
 test("multiple tray icons of one app select the visible promoted owner instead of doing nothing", async () => {
@@ -148,22 +331,6 @@ test("multiple tray icons of one app select the visible promoted owner instead o
     id: "main",
     action: "LeftClick",
   });
-});
-
-test("a background process without a valid tray icon or hidden window is launched natively", async () => {
-  reset();
-  const chromeExe = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-  const app = item("background-only", {
-    displayName: "Chrome",
-    path: "Google Chrome.lnk",
-    umid: "Chrome",
-    relaunch: { command: chromeExe, args: null, workingDir: null, icon: null },
-  });
-  // A live tray owner / hidden window is required; a process alone never
-  // short-circuits native launch (Chrome keeps background processes running).
-  await launchOrActivate(app, []);
-  assert.equal(calls.filter((c) => c.command === "run").length, 1);
-  assert.equal(calls.filter((c) => c.command === "reveal").length, 0);
 });
 
 test("an active window is always activated instead of relaunching the application", async () => {

@@ -1,6 +1,12 @@
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
-use seelen_core::{handlers::SeelenEvent, state::WegItemData, system_state::WindowIdentity};
+use seelen_core::{
+    handlers::SeelenEvent,
+    state::WegItemData,
+    system_state::{SysTrayIcon, WegActivation, WindowIdentity},
+};
+
+use super::cli::{get_windows_for_item, item_executables};
 
 use crate::{
     app::emit_to_webviews,
@@ -10,9 +16,82 @@ use crate::{
         window::{Window, WindowState},
     },
     state::WEG_ITEMS_MANAGER,
-    system_modules::start::StartMenuManager,
+    system_modules::{
+        apps::{SEEN_APP_WINDOWS, UserAppsManager},
+        start::StartMenuManager,
+        system_tray::SystemTrayManager,
+    },
     widgets::permissions::{WidgetPerm, request_widget_permission},
+    windows_api::{WindowsApi, msix::MsixAppsManager},
 };
+
+fn normalized(path: &str) -> String {
+    path.trim().to_lowercase().replace('\\', "/")
+}
+
+fn large_enough(left: i32, top: i32, right: i32, bottom: i32) -> bool {
+    i64::from(right) - i64::from(left) >= 400 && i64::from(bottom) - i64::from(top) >= 300
+}
+
+#[derive(Default)]
+struct HiddenWindows {
+    matched: Option<WindowIdentity>,
+    shown: Vec<WindowIdentity>,
+}
+
+/// A window can be evidence of residency even if it is not safe to show it.
+fn reveal_hidden_windows(paths: &HashSet<String>) -> Result<HiddenWindows> {
+    let seen = SEEN_APP_WINDOWS
+        .lock()
+        .map_err(|_| "Window cache unavailable")?
+        .clone();
+    let mut result = HiddenWindows::default();
+    if seen.is_empty() || paths.is_empty() {
+        return Ok(result);
+    }
+    for window in Window::enumerate()? {
+        let Some(&id) = seen.get(&window.handle()) else {
+            continue;
+        };
+        if window.is_visible() || window.id() != id || id.pid == 0 {
+            continue;
+        }
+        let Ok(path) = window.exe_path() else {
+            continue;
+        };
+        if !paths.contains(&normalized(&path.to_string_lossy())) {
+            continue;
+        }
+        result.matched = Some(id);
+        if window.is_desktop()
+            || window.is_uac_prompt()
+            || !window.is_user_app_window()
+            || window.title().trim().is_empty()
+        {
+            continue;
+        }
+        let Ok(rect) = window.inner_rect() else {
+            continue;
+        };
+        if !large_enough(rect.left, rect.top, rect.right, rect.bottom)
+            || window.is_visible()
+            || window.id() != id
+        {
+            continue;
+        }
+        // ShowWindowAsync posts to the target; success does not imply a visible window yet.
+        match window.set_state_async(WindowState::Shown) {
+            Ok(()) => {
+                // Best-effort foreground request after the async show; Windows may
+                // deny focus when another app owns it, which must not fail reveal.
+                let _ = window.focus();
+                result.shown.push(id);
+            }
+            Err(error) => log::warn!("Failed to show hidden window {id}: {error}"),
+        }
+    }
+    Ok(result)
+}
 
 impl crate::tauri_handlers::Handlers {
     pub fn weg_close_app(webview: tauri::WebviewWindow, id: WindowIdentity) -> Result<()> {
@@ -53,71 +132,106 @@ impl crate::tauri_handlers::Handlers {
     /// like main windows to the OS and must never be shown.
     pub fn weg_reveal_hidden_windows(webview: tauri::WebviewWindow, exe: PathBuf) -> Result<usize> {
         request_widget_permission(&webview, WidgetPerm::ManageAppWindows)?;
-        let wanted = exe.to_string_lossy().to_lowercase().replace('\\', "/");
-        // Index the cached identities by handle so enumerating top-level windows only
-        // inspects hidden windows the user has already seen. Checking every window's
-        // executable path, title and rect on each dock click is O(all windows) and
-        // opens a process handle for each one, which stalls the dock on busy desktops.
-        let seen = crate::system_modules::apps::SEEN_APP_WINDOWS
-            .lock()
-            .map(|seen| {
-                seen.iter()
-                    .map(|identity| (identity.handle, *identity))
-                    .collect::<std::collections::HashMap<_, _>>()
-            })
-            .unwrap_or_default();
-        if seen.is_empty() {
-            return Ok(0);
-        }
+        let paths = HashSet::from([normalized(&exe.to_string_lossy())]);
+        Ok(reveal_hidden_windows(&paths)?.shown.len())
+    }
 
-        let mut candidates = Vec::new();
-        for window in Window::enumerate()? {
-            let Some(expected) = seen.get(&window.handle()) else {
-                continue;
-            };
-            if window.is_visible() || window.is_desktop() || window.is_uac_prompt() {
-                continue;
+    /// A missing renderer icon, a timeout and a failed IPC are not proof of exit.
+    /// Reconcile against the native snapshot, including owners the renderer last saw.
+    pub fn weg_resolve_activation(
+        webview: tauri::WebviewWindow,
+        item: WegItemData,
+        tray: Vec<SysTrayIcon>,
+        owners: Vec<(String, Option<WindowIdentity>)>,
+    ) -> Result<WegActivation> {
+        request_widget_permission(&webview, WidgetPerm::ManageAppWindows)?;
+        let mut paths = item_executables(&item);
+        paths.extend(
+            tray.iter()
+                .map(|icon| normalized(&icon.executable_path.to_string_lossy())),
+        );
+        paths.extend(owners.iter().map(|(path, _)| normalized(path)));
+        paths.retain(|path| path.ends_with(".exe"));
+        if paths.is_empty() {
+            if let Some(umid) = item.umid.as_ref().filter(|id| id.contains('!')) {
+                if let Some(path) = MsixAppsManager::instance().get_app_path(umid)? {
+                    paths.insert(normalized(&path.to_string_lossy()));
+                }
+            } else if item
+                .path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+            {
+                let (target, ..) = WindowsApi::resolve_lnk_target(&item.path)?;
+                paths.insert(normalized(&target.to_string_lossy()));
             }
-            // Validate the full identity before touching the hidden window.
-            if window.id() != *expected || !window.is_user_app_window() {
-                continue;
-            }
-            let Ok(path) = window.exe_path() else {
-                continue;
-            };
-            if path.to_string_lossy().to_lowercase().replace('\\', "/") != wanted {
-                continue;
-            }
-            if window.title().trim().is_empty() {
-                continue;
-            }
-            let Ok(rect) = window.inner_rect() else {
-                continue;
-            };
-            if rect.right - rect.left < 400 || rect.bottom - rect.top < 300 {
-                continue;
-            }
-            candidates.push(window);
         }
-
-        let mut shown = 0;
-        for window in candidates {
-            // ShowWindowAsync never waits on the target app's UI thread; a busy
-            // app must not stall the dock's IPC handler while being revealed.
-            if let Err(error) = window.set_state_async(WindowState::Shown) {
-                log::warn!(
-                    "Failed to show a hidden window of {}: {error}",
-                    exe.display()
-                );
-                continue;
-            }
-            // Best-effort foreground request after the async show; Windows may
-            // deny focus when another app owns it, which must not fail reveal.
-            let _ = window.focus();
-            shown += 1;
+        // Browser background endpoints and the Windows shell are not activation endpoints.
+        paths.retain(|path| {
+            path.ends_with(".exe")
+                && !matches!(
+                    path.rsplit('/').next(),
+                    Some("chrome.exe" | "msedge.exe" | "explorer.exe")
+                )
+        });
+        let windows = UserAppsManager::instance().interactable_windows.to_vec();
+        if let Some(window) = get_windows_for_item(&item, &paths, &windows)
+            .into_iter()
+            .filter(|w| Window::try_from(&w.id).is_ok_and(|window| window.is_visible()))
+            .max_by_key(|w| w.last_foreground_at)
+        {
+            return Ok(WegActivation::Visible { id: window.id });
         }
-
-        Ok(shown)
+        let hidden = reveal_hidden_windows(&paths)?;
+        if let Some(&id) = hidden.shown.first() {
+            return Ok(WegActivation::Revealed { id });
+        }
+        let icons: Vec<_> = SystemTrayManager::instance()
+            .icons()
+            .into_iter()
+            .filter(|icon| paths.contains(&normalized(&icon.executable_path.to_string_lossy())))
+            .collect();
+        if !icons.is_empty() {
+            return Ok(WegActivation::Tray { icons });
+        }
+        if let Some(id) = hidden.matched {
+            return Ok(WegActivation::Resident {
+                pid: id.pid,
+                id: Some(id),
+            });
+        }
+        for icon in &tray {
+            let Some(id) = icon.window_handle else {
+                return Ok(WegActivation::Unknown);
+            };
+            if id.pid == 0 {
+                return Ok(WegActivation::Unknown);
+            }
+            if Window::try_from(&id).is_ok() {
+                return Ok(WegActivation::Resident {
+                    pid: id.pid,
+                    id: Some(id),
+                });
+            }
+        }
+        if paths.is_empty() {
+            return Ok(if tray.is_empty() {
+                WegActivation::Absent
+            } else {
+                WegActivation::Unknown
+            });
+        }
+        let mut seen_owners: Vec<WindowIdentity> = tray
+            .iter()
+            .filter_map(|icon| icon.window_handle)
+            .chain(owners.iter().filter_map(|(_, owner)| *owner))
+            .collect();
+        seen_owners.sort_by_key(|id| (id.pid, id.handle, id.process_created_at));
+        seen_owners.dedup();
+        match super::imp::resident_process(&paths, &seen_owners)? {
+            Some(pid) => Ok(WegActivation::Resident { pid, id: None }),
+            None => Ok(WegActivation::Absent),
+        }
     }
 
     pub fn weg_pin_item(

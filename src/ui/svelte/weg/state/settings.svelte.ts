@@ -226,21 +226,21 @@ $effect.root(() => {
     sheet.applyToDocument();
   });
 
+  // Serialize setup and teardown: late cleanup resets ignoreCursorEvents and
+  // must not undo the next registration when the primary pointer changes twice.
+  let hitboxCleanup = Promise.resolve();
   $effect(() => {
     if (isTouchPrimary.value) return;
 
-    let unlisten: (() => void) | null = null;
-    declareDocumentAsLayeredHitbox({
+    const listener = hitboxCleanup.then(() => declareDocumentAsLayeredHitbox({
       getPhysicalRect: () => {
         const r = widgetRect.webviewRect;
         return { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
       },
-    }).then((unlistenFn) => {
-      unlisten = unlistenFn;
-    });
+    })).catch(console.error);
 
     return () => {
-      unlisten?.();
+      hitboxCleanup = listener.then((unlisten) => unlisten?.());
     };
   });
 });

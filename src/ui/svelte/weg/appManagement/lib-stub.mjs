@@ -24,12 +24,18 @@ export const SeelenCommand = {
   GetStartMenuItems: "start_menu",
   WegRevealHiddenWindows: "reveal",
   SendSystemTrayIconAction: "tray_action",
+  WegResolveActivation: "resolve_activation",
 };
 export function setInvokeOverride(fn) {
   invokeOverride = fn;
 }
-export function defaultInvoke(command) {
+export function defaultInvoke(command, args) {
   if (command === "reveal") return Promise.resolve(0);
+  if (command === "resolve_activation") {
+    const tray = args?.tray;
+    if (Array.isArray(tray) && tray.length) return Promise.resolve({ kind: "tray", icons: tray });
+    return Promise.resolve({ kind: "absent" });
+  }
   if (command === "start_menu" && startMenuResponse) return startMenuResponse;
   return Promise.resolve([]);
 }

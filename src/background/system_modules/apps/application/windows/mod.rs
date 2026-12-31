@@ -221,7 +221,16 @@ impl KnownWindows {
                 }
             }
             WindowEvent::Destroyed => {
-                WindowBadges::instance().remove(window.handle());
+                // A tray window already left `known` when hidden. Its destroy event
+                // must still retire the cached identity, even if nothing else closes.
+                let hwnd = window.handle();
+                if let Ok(mut seen) = super::SEEN_APP_WINDOWS.lock()
+                    && let Some(id) = seen.get(&hwnd)
+                    && (!window.is_window() || window.process_id() != id.pid)
+                {
+                    seen.remove(&hwnd);
+                }
+                WindowBadges::instance().remove(hwnd);
                 if is_interactable {
                     self.drop_window(&window, on_event);
                 }

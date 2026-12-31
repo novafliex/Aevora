@@ -3,6 +3,7 @@ import type { UserAppWindowColors } from "@seelen-ui/lib/types";
 import { lazyRune } from "libs/ui/svelte/utils";
 import { plugins } from "libs/ui/svelte/utils/widgetPlugins.svelte.ts";
 import { indexStartMenu } from "../appManagement/appIdentity.ts";
+import { observeDockWindows } from "../appManagement/launchOrActivate.ts";
 import { watchStartMenuItems } from "../appManagement/startMenu.ts";
 
 // Resolve shortcuts off the startup path. All Dock consumers use the same snapshot.
@@ -48,7 +49,10 @@ Settings.onChange((s) => (settings.value = s));
 export const selfWinId = lazyRune(() => invoke(SeelenCommand.GetSelfWindowId));
 
 export const interactables = lazyRune(() => invoke(SeelenCommand.GetUserAppWindows));
-subscribe(SeelenEvent.UserAppWindowsChanged, interactables.setByPayload);
+subscribe(SeelenEvent.UserAppWindowsChanged, (event) => {
+  interactables.setByPayload(event);
+  observeDockWindows(event.payload, startMenu.value);
+});
 
 export const windowsColors = lazyRune<Record<string, UserAppWindowColors>>(
   () => invoke(SeelenCommand.GetUserAppWindowsColors),

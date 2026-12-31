@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { test } from "node:test";
 import { isSameAppItem, isWindowOfItem } from "./appIdentity.ts";
 import "./test-loader.mjs";
-const { LAUNCH_LOCK_MS, launchOrActivate, openAevoraMenu, isLaunchPending, mostRecentWindow } = await import("./launchOrActivate.ts");
+const { LAUNCH_LOCK_MS, TRAY_SETTLE_MS, launchOrActivate, openAevoraMenu, isLaunchPending, mostRecentWindow } = await import("./launchOrActivate.ts");
 import type { SysTrayIcon, UserAppWindow } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
@@ -162,8 +162,11 @@ test("a tray-only app can retry once an ambiguous icon resolves to a single icon
   reset();
   const app = item({ id: "tray-resolves", path: EXE });
   const first = { sessionId: "one", executablePath: EXE };
-  await launchOrActivate(app, [], trays(first, { sessionId: "two", executablePath: EXE }));
-  await launchOrActivate(app, [], trays(first));
+  let now = 1_000;
+  const clock = () => now;
+  await launchOrActivate(app, [], trays(first, { sessionId: "two", executablePath: EXE }), clock);
+  now += TRAY_SETTLE_MS + 1;
+  await launchOrActivate(app, [], trays(first), clock);
   assert.equal(calls.filter((call) => call.command === "run").length, 0);
   assert.deepEqual(calls.find((call) => call.command === "tray_action")?.args, { id: "one", action: "LeftClick" });
 });
@@ -210,6 +213,20 @@ test("the shared Start Menu cache uses fresh events instead of a stale startup r
   assert.deepEqual(first, [fresh, later]);
   assert.deepEqual(second, [fresh, later]);
   stopFirst(); stopSecond();
+});
+
+test("an Edge profile shortcut launches instead of invoking a background Edge tray icon", async () => {
+  const command = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+  const args = "--profile-directory=Work";
+  const edge = item({ id: "edge-browser", umid: "MSEdge", path: "Microsoft Edge.lnk",
+    relaunch: { command, args, workingDir: null, icon: null } });
+  const tray = trays({ sessionId: "edge-assistant", executablePath: command });
+  reset();
+  await launchOrActivate(edge, [], tray);
+  assert.deepEqual(calls, [{ command: "run", args: { program: command, args, workingDir: null, elevated: false } }]);
+  reset();
+  await launchOrActivate(edge, [win({ umid: "MSEdge", process: { id: 7, path: command } })], tray);
+  assert.deepEqual(calls, [{ command: "toggle", args: { id: "1_0_0", wasFocused: false } }]);
 });
 
 test("Chrome launches its pinned target instead of invoking the background tray assistant", async () => {

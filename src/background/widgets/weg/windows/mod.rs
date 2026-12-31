@@ -4,6 +4,8 @@ use crate::windows_api::event_window::{TASKBAR_CREATED, subscribe_to_background_
 
 mod native_taskbar;
 mod raw_events;
+mod resident;
+pub(super) use resident::resident_process;
 mod taskbar_guard;
 
 pub use native_taskbar::get_windows_taskbar_pinned_apps as native_pinned_apps;

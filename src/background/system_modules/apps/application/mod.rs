@@ -2,7 +2,8 @@
 mod windows;
 
 use std::{
-    sync::LazyLock,
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -25,8 +26,8 @@ type Platform = windows::WindowsApps;
 /// Windows the user has seen as application windows during this session. Applications that
 /// hide their main window (system tray apps) keep it alive, so it can be told apart from the
 /// internal helper windows they also keep around when it has to be shown again.
-pub static SEEN_APP_WINDOWS: LazyLock<std::sync::Mutex<std::collections::HashSet<WindowIdentity>>> =
-    LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+pub static SEEN_APP_WINDOWS: LazyLock<Mutex<HashMap<WindowHandle, WindowIdentity>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub struct UserAppsManager {
     platform: Platform,
@@ -110,13 +111,16 @@ impl UserAppsManager {
             // per cached identity), and remember windows that the app only hid to tray.
             // A destroyed window has no hidden HWND to reveal and its identity is now
             // handle-only, so it must never be inserted as a reveal candidate.
+            let hidden =
+                id.pid != 0 && native.is_window() && !native.is_visible() && native.id() == id;
             if let Ok(mut seen) = SEEN_APP_WINDOWS.lock() {
                 retain_live_seen(&mut seen, |handle| {
                     let candidate = Window::from(handle);
                     candidate.is_window().then(|| candidate.process_id())
                 });
-                if native.is_window() && !native.is_visible() && native.process_id() == id.pid {
-                    seen.insert(id);
+                if hidden {
+                    // A new process may have reused both the HWND and the PID.
+                    seen.insert(hwnd, id);
                 }
             }
             Self::send(UserAppWinEvent::Removed(hwnd));
@@ -238,12 +242,12 @@ impl UserAppsManager {
 /// Drops identities whose handle no longer belongs to the same process. Unlike
 /// `Window::id()`, this only reads `GetWindowThreadProcessId` and never opens a
 /// process handle, so pruning on every window removal stays cheap.
-pub(crate) fn retain_live_seen<F>(seen: &mut std::collections::HashSet<WindowIdentity>, live_pid: F)
+pub(crate) fn retain_live_seen<F>(seen: &mut HashMap<WindowHandle, WindowIdentity>, live_pid: F)
 where
     F: Fn(WindowHandle) -> Option<u32>,
 {
-    seen.retain(|identity| {
-        live_pid(identity.handle).is_some_and(|pid| pid != 0 && pid == identity.pid)
+    seen.retain(|&handle, identity| {
+        live_pid(handle).is_some_and(|pid| pid != 0 && pid == identity.pid)
     });
 }
 
@@ -268,24 +272,41 @@ mod tests {
 
     #[test]
     fn stale_seen_identities_are_pruned_when_handles_are_destroyed_or_reused() {
-        let mut seen = std::collections::HashSet::from([
-            identity(1, 10), // still owned by the same process
-            identity(2, 20), // destroyed
-            identity(3, 30), // handle reused by a different process
-            identity(4, 40), // hidden window of a tray app, still alive
+        let mut seen = HashMap::from([
+            (1, identity(1, 10)), // still owned by the same process
+            (2, identity(2, 20)), // destroyed
+            (3, identity(3, 30)), // handle reused by a different process
+            (4, identity(4, 40)), // hidden window of a tray app, still alive
         ]);
         let live = [(1, 10), (3, 99), (4, 40)];
         retain_live_seen(&mut seen, |handle| {
             live.iter().find(|(h, _)| *h == handle).map(|(_, pid)| *pid)
         });
         assert_eq!(seen.len(), 2);
-        assert!(seen.contains(&identity(1, 10)));
-        assert!(seen.contains(&identity(4, 40)));
+        assert_eq!(seen.get(&1), Some(&identity(1, 10)));
+        assert_eq!(seen.get(&4), Some(&identity(4, 40)));
+    }
+
+    #[test]
+    fn repeated_hwnd_and_pid_reuse_keeps_only_the_latest_process_identity() {
+        let mut seen = HashMap::new();
+        for process_created_at in 1..=1000 {
+            let id = WindowIdentity {
+                process_created_at,
+                ..identity(7, 77)
+            };
+            seen.insert(id.handle, id);
+            retain_live_seen(&mut seen, |_| Some(77));
+            assert_eq!(seen.len(), 1);
+            assert_eq!(seen.get(&7), Some(&id));
+        }
+        retain_live_seen(&mut seen, |_| Some(0));
+        assert!(seen.is_empty());
     }
 
     #[test]
     fn a_destroyed_window_identity_is_never_treated_as_live() {
-        let mut seen = std::collections::HashSet::from([identity(7, 77)]);
+        let mut seen = HashMap::from([(7, identity(7, 77))]);
         retain_live_seen(&mut seen, |_| None);
         assert!(seen.is_empty());
     }

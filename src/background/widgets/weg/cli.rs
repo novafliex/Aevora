@@ -26,7 +26,7 @@ fn normalized_path(path: &str) -> String {
     path.trim().to_lowercase().replace('\\', "/")
 }
 
-fn item_executables(item: &WegItemData) -> HashSet<String> {
+pub(super) fn item_executables(item: &WegItemData) -> HashSet<String> {
     let mut paths = HashSet::new();
     let item_path = normalized_path(&item.path.to_string_lossy());
     if item_path.ends_with(".exe") {
@@ -50,7 +50,7 @@ fn item_executables(item: &WegItemData) -> HashSet<String> {
     paths
 }
 
-fn get_windows_for_item<'a>(
+pub(super) fn get_windows_for_item<'a>(
     item: &WegItemData,
     executables: &HashSet<String>,
     interactables: &'a [UserAppWindow],
@@ -130,9 +130,9 @@ pub fn process(cmd: WegCli) -> Result<()> {
                 .into_iter()
                 .filter(|icon| {
                     let path = normalized_path(&icon.executable_path.to_string_lossy());
-                    // Chrome's tray icon can open its assistant instead of the pinned shortcut.
+                    // Browser tray icons can open an assistant or another profile.
                     path != "c:/windows/explorer.exe"
-                        && path.rsplit('/').next() != Some("chrome.exe")
+                        && !matches!(path.rsplit('/').next(), Some("chrome.exe" | "msedge.exe"))
                         && executables.contains(&path)
                 })
                 .collect();

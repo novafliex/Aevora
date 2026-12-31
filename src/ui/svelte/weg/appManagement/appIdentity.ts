@@ -38,13 +38,14 @@ const WINDOW_EXECUTABLE_ALIASES = new Map<string, readonly string[]>([
 
 const fileName = (path: string) => normalized(path).split("/").at(-1) || "";
 
-// Chrome's tray endpoint can open an assistant. It does not identify a
-// browser window, profile or installed web app sharing the executable.
-export function isChromeExecutable(path: string): boolean {
-  return fileName(path) === "chrome.exe";
+// A shared browser tray endpoint can open an assistant or another profile;
+// Explorer's shell also outlives its user windows. These cannot identify a
+// window, profile or pinned launch arguments.
+export function usesShellLaunch(path: string): boolean {
+  return /^(chrome|msedge|explorer)\.exe$/.test(fileName(path));
 }
 
-type StartMenuIndex = ReadonlyMap<string, ReadonlySet<string>>;
+export type StartMenuIndex = ReadonlyMap<string, ReadonlySet<string>>;
 type StartMenuSource = StartMenuIndex | readonly StartMenuItem[];
 
 /** Preserve every direct shortcut match, including multiple targets for one app id. */
