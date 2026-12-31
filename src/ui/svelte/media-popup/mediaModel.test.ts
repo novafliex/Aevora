@@ -6,10 +6,11 @@ import {
   formatMediaTime,
   mediaTimelineInfo,
   pickActiveSession,
+  sessionStillPresent,
   uniqueMediaSessions,
 } from "./mediaModel.ts";
 
-function session(umid: string, playing = false): MediaPlayer {
+function session(umid: string, playing = false, instanceId?: string): MediaPlayer {
   return {
     umid,
     title: umid,
@@ -24,6 +25,7 @@ function session(umid: string, playing = false): MediaPlayer {
       previous: true, next: true, channelUp: false, channelDown: false, togglePlayPause: true,
       shuffle: false, repeat: false, playbackRate: false, seek: true,
     },
+    ...(instanceId ? { instanceId } : {}),
   };
 }
 
@@ -32,10 +34,33 @@ test("duplicate sessions are collapsed and the playing copy wins", () => {
   assert.deepEqual(result.map((item) => [item.umid, item.playing]), [["qq", true], ["spotify", true]]);
 });
 
+test("two sessions of the same app with different instance ids are both kept", () => {
+  const result = uniqueMediaSessions([
+    session("chrome.exe", true, "chrome.exe#1:a"),
+    session("chrome.exe", false, "chrome.exe#2:b"),
+  ]);
+  assert.equal(result.length, 2);
+  assert.deepEqual(result.map((s) => s.instanceId), ["chrome.exe#1:a", "chrome.exe#2:b"]);
+});
+
 test("explicit session selection wins, otherwise source policy is used", () => {
   const sessions = [session("chrome.exe", true), session("QQMusic.exe", false)];
   assert.equal(pickActiveSession(sessions, defaults, "chrome.exe")?.umid, "chrome.exe");
   assert.equal(pickActiveSession(sessions, defaults)?.umid, "QQMusic.exe");
+});
+
+test("an explicit switcher selection is tied to the exact session identity", () => {
+  const replacement = session("chrome.exe", false, "chrome.exe#2:b");
+  const qq = session("QQMusic.exe", false);
+  // The selection key is the full identity; the replacement must not inherit it.
+  assert.equal(pickActiveSession([replacement, qq], defaults, "chrome.exe#1:a")?.umid, "QQMusic.exe");
+  assert.equal(pickActiveSession([replacement, qq], defaults, "chrome.exe#2:b")?.umid, "chrome.exe");
+});
+
+test("session presence checks never match a same-app replacement", () => {
+  const old = session("QQMusic.exe", true, "QQMusic.exe#1:a");
+  assert.equal(sessionStillPresent([session("QQMusic.exe", true, "QQMusic.exe#2:b")], old), false);
+  assert.equal(sessionStillPresent([old], old), true);
 });
 
 test("unknown or live timelines are invalid and never show negative times", () => {

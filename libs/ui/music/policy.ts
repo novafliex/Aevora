@@ -32,6 +32,44 @@ const browser = /^(chrome(\.exe)?|msedge(\.exe)?|firefox(\.exe)?|brave(\.exe)?|o
 export function sourceClass(id: string) {
   return music.test(basename(id)) ? "music" : browser.test(basename(id)) ? "browser" : "other";
 }
+
+/**
+ * Stable per-session identity used by every UI surface and control request.
+ * Windows only tells us the app id (umid); the native backend adds `instanceId`
+ * so a replacement session of the same app is distinguishable from the old one.
+ * Missing `instanceId` (older backend payloads) falls back to the app id only.
+ */
+export function sessionIdentity(session: Pick<MediaPlayer, "umid" | "instanceId">): string {
+  return session.instanceId || normalized(session.umid);
+}
+
+/** Whether `a` and `b` denote the very same session instance. */
+export function sameSession(
+  a: Pick<MediaPlayer, "umid" | "instanceId"> | null | undefined,
+  b: Pick<MediaPlayer, "umid" | "instanceId"> | null | undefined,
+): boolean {
+  if (!a || !b) return false;
+  if (a.instanceId || b.instanceId) return sessionIdentity(a) === sessionIdentity(b);
+  return sameSource(a.umid, b.umid);
+}
+
+/**
+ * Finds the session precisely addressed by an earlier UI snapshot. A stale identity
+ * (same app, different instance) or a vanished app returns `undefined`: callers must
+ * not fall back to another source.
+ */
+export function findSession<T extends Pick<MediaPlayer, "umid" | "instanceId">>(
+  sessions: T[],
+  target: Pick<MediaPlayer, "umid" | "instanceId"> | null | undefined,
+): T | undefined {
+  if (!target) return undefined;
+  if (target.instanceId || sessions.some((s) => s.instanceId)) {
+    const id = sessionIdentity(target);
+    return sessions.find((s) => sessionIdentity(s) === id);
+  }
+  return sessions.find((s) => sameSource(s.umid, target.umid));
+}
+
 export function chooseSource(sessions: MediaPlayer[], prefs: MusicPrefs, previous?: MediaPlayer | null) {
   const find = (id?: string | null) => sessions.find(s => sameSource(s.umid, id));
   return find(prefs.lockedId) ?? find(prefs.manualId) ?? find(prefs.defaultId) ??
@@ -41,6 +79,7 @@ export function chooseSource(sessions: MediaPlayer[], prefs: MusicPrefs, previou
     sessions.find(s => sourceClass(s.umid) === "other" && s.playing) ??
     sessions.find(s => s.playing) ?? find(previous?.umid) ?? sessions[0] ?? null;
 }
+
 export function trackKey(session: MediaPlayer) {
   return JSON.stringify([normalized(session.umid), session.title, session.author, Math.round(Number(session.timeline.end) / 1e9)]);
 }
@@ -73,6 +112,51 @@ export function storeLyrics(session: MediaPlayer, text: string) {
   localStorage.setItem(lyricPrefix+trackKey(session),JSON.stringify(lines));
   return lines;
 }
+
+/**
+ * Normalized capability view. Prefers the backend's normalized `capabilities`; when an
+ * older payload lacks them, derives them from the raw OS controls with the same rules:
+ * unknown kind/timeline degrades to "not offered" instead of guessing.
+ */
+export interface SessionCapabilities {
+  togglePlayPause: boolean;
+  previous: boolean;
+  next: boolean;
+  seek: boolean;
+  canShowLyrics: boolean;
+  hasTimeline: boolean;
+}
+
+export function sessionCapabilities(session: MediaPlayer | null | undefined): SessionCapabilities {
+  if (!session) {
+    return { togglePlayPause: false, previous: false, next: false, seek: false, canShowLyrics: false, hasTimeline: false };
+  }
+  const raw = session.availableControls;
+  const caps = session.capabilities;
+  const explicitPlayPause = raw.play || raw.pause;
+  const togglePlayPause = caps?.togglePlayPause ?? (raw.togglePlayPause || (explicitPlayPause && raw.play && raw.pause));
+  const hasTimeline = Number.isFinite(Number(session.timeline?.end)) && Number(session.timeline?.end) > 0;
+  const kind = session.kind ?? "unknown";
+  const seek = caps?.seek ?? (raw.seek && hasTimeline && kind !== "image");
+  const canShowLyrics = caps?.lyrics
+    ? caps.lyrics !== "none"
+    : (isQqMusicId(session.umid) && kind === "music" && !!session.title && !!session.author && hasTimeline);
+  return {
+    togglePlayPause,
+    previous: caps?.previous ?? raw.previous,
+    next: caps?.next ?? raw.next,
+    seek,
+    canShowLyrics: canShowLyrics && hasTimeline,
+    hasTimeline,
+  };
+}
+
+/** App ids this UI is allowed to treat as QQ Music (lyrics source gating). */
+export function isQqMusicId(umid: string): boolean {
+  const id = basename(umid);
+  return id === "qqmusic.exe" || id === "qqmusic" || id === "tencent.qqmusic";
+}
+
 export function formatTime(milliseconds: number) {
   if(!Number.isFinite(milliseconds)||milliseconds<0)return "0:00";
   const seconds=Math.floor(milliseconds/1000);

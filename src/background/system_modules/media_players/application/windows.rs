@@ -1,18 +1,22 @@
 use std::{ffi::OsStr, sync::Arc, time::Duration};
 
 use seelen_core::system_state::{
-    MediaPlayer, MediaPlayerAvailableControls, MediaPlayerOwner, MediaPlayerTimeline,
+    MediaPlayer, MediaPlayerAvailableControls, MediaPlayerKind, MediaPlayerOwner,
+    MediaPlayerTimeline,
 };
 use windows::{
     Foundation::TypedEventHandler,
-    Media::Control::{
-        GlobalSystemMediaTransportControlsSession as GsmtcSession,
-        GlobalSystemMediaTransportControlsSessionManager as GsmtcManager,
-        GlobalSystemMediaTransportControlsSessionPlaybackControls,
-        GlobalSystemMediaTransportControlsSessionPlaybackStatus as GsmtcPlaybackStatus,
-        GlobalSystemMediaTransportControlsSessionTimelineProperties as GsmtcTimeline,
-        MediaPropertiesChangedEventArgs, PlaybackInfoChangedEventArgs, SessionsChangedEventArgs,
-        TimelinePropertiesChangedEventArgs,
+    Media::{
+        Control::{
+            GlobalSystemMediaTransportControlsSession as GsmtcSession,
+            GlobalSystemMediaTransportControlsSessionManager as GsmtcManager,
+            GlobalSystemMediaTransportControlsSessionPlaybackControls,
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus as GsmtcPlaybackStatus,
+            GlobalSystemMediaTransportControlsSessionTimelineProperties as GsmtcTimeline,
+            MediaPropertiesChangedEventArgs, PlaybackInfoChangedEventArgs,
+            SessionsChangedEventArgs, TimelinePropertiesChangedEventArgs,
+        },
+        MediaPlaybackType,
     },
 };
 
@@ -20,7 +24,10 @@ use crate::{
     error::{Result, ResultLogExt},
     resources::icon_extractor::request_icon_extraction_from_umid,
     system_modules::{
-        media_players::domain::{MediaPlayersSysEvent, MediaPlayersSystem, PlayerProperties},
+        media_players::{
+            domain::{MediaPlayersSysEvent, MediaPlayersSystem, PlayerProperties},
+            session::instance_key,
+        },
         start::StartMenuManager,
     },
     utils::lock_free::SyncHashMap,
@@ -38,8 +45,9 @@ pub struct WindowsMediaPlayers {
     manager: Option<GsmtcManager>,
     sessions_changed_token: Option<i64>,
     on_event: Option<EventCallback>,
-    /// Loaded players, by id (umid).
-    sessions: SyncHashMap<String, PlayerSession>,
+    /// Loaded sessions, by app id. The stored session object is the one the instance key
+    /// was derived from; a replaced session object yields a different key.
+    sessions: SyncHashMap<String, LoadedSession>,
 }
 
 // SAFETY: the GSMTC objects are agile WinRT objects; they are only stored to call their methods
@@ -112,10 +120,15 @@ impl MediaPlayersSystem for WindowsMediaPlayers {
         request_icon_extraction_from_umid(&umid);
 
         let playback_info = session.GetPlaybackInfo()?;
+        let kind = playback_kind_from_native(&session, &properties);
+        let title = properties.Title().unwrap_or_default().to_string_lossy();
+        let author = properties.Artist().unwrap_or_default().to_string_lossy();
+        let timeline = timeline_from_native(session.GetTimelineProperties()?)?;
+        let instance = instance_key(id);
         let player = MediaPlayer {
             umid: id.to_owned(),
-            title: properties.Title().unwrap_or_default().to_string_lossy(),
-            author: properties.Artist().unwrap_or_default().to_string_lossy(),
+            title,
+            author,
             owner: MediaPlayerOwner {
                 name: display_name(&umid)?,
             },
@@ -124,17 +137,29 @@ impl MediaPlayersSystem for WindowsMediaPlayers {
                 .ok()
                 .and_then(|stream| WindowsApi::extract_thumbnail_from_ref(stream).ok()),
             playing: playback_info.PlaybackStatus()? == GsmtcPlaybackStatus::Playing,
-            timeline: timeline_from_native(session.GetTimelineProperties()?)?,
+            timeline,
             default: false,
+            kind,
             available_controls: available_controls_from_native(playback_info.Controls()?)?,
+            instance_id: Some(instance.clone()),
+            capabilities: Default::default(),
         };
 
         let on_event = self
             .on_event
             .clone()
             .ok_or("Media players not initialized")?;
-        self.sessions
-            .upsert(id.to_owned(), PlayerSession::create(session, on_event)?);
+        let entry = PlayerSession::create(session.clone(), on_event)?;
+        // The instance key is fixed when the session object is bound; track changes refresh
+        // the player snapshot but never rekey the session a caller is addressing.
+        self.sessions.upsert(
+            id.to_owned(),
+            LoadedSession {
+                session,
+                instance_key: instance,
+                _entry: entry,
+            },
+        );
         Ok(player)
     }
 
@@ -181,46 +206,50 @@ impl MediaPlayersSystem for WindowsMediaPlayers {
         )?)
     }
 
-    fn skip_next(&self, id: &str) -> Result<()> {
+    fn skip_next(&self, id: &str, instance: Option<&str>) -> Result<()> {
         if !self.available_controls(id)?.next {
             return Err("This player does not support next track".into());
         }
-        self.control(id, "skip next", |s| s.TrySkipNextAsync()?.join())
+        self.control(id, instance, "skip next", |s| s.TrySkipNextAsync()?.join())
     }
 
-    fn skip_previous(&self, id: &str) -> Result<()> {
+    fn skip_previous(&self, id: &str, instance: Option<&str>) -> Result<()> {
         if !self.available_controls(id)?.previous {
             return Err("This player does not support previous track".into());
         }
-        self.control(id, "skip previous", |s| s.TrySkipPreviousAsync()?.join())
+        self.control(id, instance, "skip previous", |s| {
+            s.TrySkipPreviousAsync()?.join()
+        })
     }
 
-    fn toggle_play_pause(&self, id: &str) -> Result<()> {
+    fn toggle_play_pause(&self, id: &str, instance: Option<&str>) -> Result<()> {
         let controls = self.available_controls(id)?;
         if controls.toggle_play_pause {
-            return self.control(id, "toggle play", |s| s.TryTogglePlayPauseAsync()?.join());
+            return self.control(id, instance, "toggle play", |s| {
+                s.TryTogglePlayPauseAsync()?.join()
+            });
         }
         // some players only expose explicit play and pause commands
         if self.is_playing(id)? {
             if !controls.pause {
                 return Err("This player does not support pause".into());
             }
-            self.control(id, "pause", |s| s.TryPauseAsync()?.join())
+            self.control(id, instance, "pause", |s| s.TryPauseAsync()?.join())
         } else {
             if !controls.play {
                 return Err("This player does not support play".into());
             }
-            self.control(id, "play", |s| s.TryPlayAsync()?.join())
+            self.control(id, instance, "play", |s| s.TryPlayAsync()?.join())
         }
     }
 
-    fn seek(&self, id: &str, position: i64) -> Result<()> {
+    fn seek(&self, id: &str, instance: Option<&str>, position: i64) -> Result<()> {
         if !self.available_controls(id)?.seek {
             return Err("This player does not support seeking".into());
         }
         // Windows expects the position in 100ns ticks
         let ticks = position / 100;
-        self.control(id, "seek", |s| {
+        self.control(id, instance, "seek", |s| {
             s.TryChangePlaybackPositionAsync(ticks)?.join()
         })
     }
@@ -235,20 +264,28 @@ impl WindowsMediaPlayers {
     }
 
     fn session(&self, id: &str) -> Result<GsmtcSession> {
-        Ok(self
-            .sessions
-            .get(id, |s| s.session.clone())
-            .ok_or_else(|| format!("Media player {id} not loaded"))?)
+        let found = self.sessions.get(id, |loaded| loaded.session.clone());
+        found.ok_or_else(|| format!("Media player {id} not loaded").into())
     }
 
     /// Runs a media control; a vanished source is reported to the caller.
     fn control(
         &self,
         id: &str,
+        instance: Option<&str>,
         action: &str,
         f: impl FnOnce(&GsmtcSession) -> windows_core::Result<bool>,
     ) -> Result<()> {
-        let session = self.session(id)?;
+        // Validate and clone in one lookup. A later replacement cannot redirect this command.
+        let session = self
+            .sessions
+            .get(id, |loaded| {
+                instance
+                    .is_none_or(|key| key == loaded.instance_key)
+                    .then(|| loaded.session.clone())
+            })
+            .flatten()
+            .ok_or("The media session changed or closed")?;
         if !f(&session)? {
             return Err(format!("failed to {action}").into());
         }
@@ -263,6 +300,15 @@ impl Drop for WindowsMediaPlayers {
             manager.RemoveSessionsChanged(token).log_error();
         }
     }
+}
+
+/// A loaded GSMTC session and its event handlers (removed on drop).
+struct LoadedSession {
+    session: GsmtcSession,
+    /// Instance key bound when the session object was loaded; never changes for this object.
+    instance_key: String,
+    /// Kept alive so the event subscriptions live as long as the session entry.
+    _entry: PlayerSession,
 }
 
 /// A loaded GSMTC session: registers its event handlers on creation and removes them on drop.
@@ -394,4 +440,25 @@ fn available_controls_from_native(
         playback_rate: controls.IsPlaybackRateEnabled()?,
         seek: controls.IsPlaybackPositionEnabled()?,
     })
+}
+
+fn playback_kind_from_native(
+    session: &GsmtcSession,
+    properties: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties,
+) -> MediaPlayerKind {
+    let from_properties = properties
+        .PlaybackType()
+        .ok()
+        .and_then(|value| value.Value().ok());
+    let from_info = session
+        .GetPlaybackInfo()
+        .ok()
+        .and_then(|info| info.PlaybackType().ok())
+        .and_then(|value| value.Value().ok());
+    match from_properties.or(from_info) {
+        Some(MediaPlaybackType::Music) => MediaPlayerKind::Music,
+        Some(MediaPlaybackType::Video) => MediaPlayerKind::Video,
+        Some(MediaPlaybackType::Image) => MediaPlayerKind::Image,
+        _ => MediaPlayerKind::Unknown,
+    }
 }

@@ -14,7 +14,10 @@ use crate::{
     utils::lock_free::SyncHashMap,
 };
 
-use super::domain::{MediaPlayersEvent, MediaPlayersSysEvent, MediaPlayersSystem, seek_range};
+use super::{
+    domain::{MediaPlayersEvent, MediaPlayersSysEvent, MediaPlayersSystem, seek_range},
+    session::{TargetResolution, resolve_target},
+};
 
 #[cfg(windows)]
 type Platform = windows::WindowsMediaPlayers;
@@ -82,12 +85,16 @@ impl MediaPlayersManager {
                     if let Some(timeline) = timeline {
                         player.timeline = timeline;
                     }
+                    refresh_capabilities(player);
                 });
                 manager.update_recommended_player();
             }
             MediaPlayersSysEvent::TimelineChanged { id } => {
                 if let Some(timeline) = manager.platform.timeline(&id).ok_logged() {
-                    manager.update_player(&id, |player| player.timeline = timeline);
+                    manager.update_player(&id, |player| {
+                        player.timeline = timeline;
+                        refresh_capabilities(player);
+                    });
                 }
             }
         }
@@ -114,8 +121,8 @@ impl MediaPlayersManager {
         for id in &ids {
             let known = self
                 .players
-                .get(id, |entry| entry.removed_at = None)
-                .is_some();
+                .get(id, |entry| entry.removed_at.is_none())
+                .unwrap_or(false);
             if !known {
                 self.load_player(id).log_error();
             }
@@ -137,7 +144,8 @@ impl MediaPlayersManager {
     }
 
     fn load_player(&self, id: &str) -> Result<()> {
-        let player = self.platform.load_player(id)?;
+        let mut player = self.platform.load_player(id)?;
+        refresh_capabilities(&mut player);
         self.players.upsert(
             id.to_owned(),
             PlayerEntry {
@@ -189,6 +197,7 @@ impl MediaPlayersManager {
             player.title = properties.title;
             player.author = properties.author;
             player.thumbnail = properties.thumbnail;
+            refresh_capabilities(player);
         });
 
         // some players set the thumbnail a bit after the other properties
@@ -224,22 +233,56 @@ impl MediaPlayersManager {
         }
     }
 
-    pub fn skip_next(&self, id: &str) -> Result<()> {
-        self.platform.skip_next(id)
+    /// Resolves `id`/`instance` to the currently loaded session, rejecting stale or
+    /// departed targets instead of falling back to another source.
+    fn resolve(&self, id: &str, instance: Option<&str>) -> Result<PlayerEntry> {
+        let entry = self
+            .players
+            .get(id, |entry| entry.clone())
+            .filter(|entry| entry.removed_at.is_none());
+        let resolution = resolve_target(entry.as_ref().map(|e| &e.player), instance);
+        match resolution {
+            TargetResolution::Current => entry.ok_or_else(|| "Media player is not loaded".into()),
+            TargetResolution::Replaced => {
+                Err("The media session changed; the action was not sent".into())
+            }
+            TargetResolution::Gone => Err("The media session is no longer available".into()),
+        }
     }
 
-    pub fn skip_previous(&self, id: &str) -> Result<()> {
-        self.platform.skip_previous(id)
+    pub fn skip_next(&self, id: &str, instance: Option<&str>) -> Result<()> {
+        if !self.resolve(id, instance)?.player.capabilities.next {
+            return Err("This player does not support next track".into());
+        }
+        self.platform.skip_next(id, instance)
     }
 
-    pub fn toggle_play_pause(&self, id: &str) -> Result<()> {
-        self.platform.toggle_play_pause(id)
+    pub fn skip_previous(&self, id: &str, instance: Option<&str>) -> Result<()> {
+        if !self.resolve(id, instance)?.player.capabilities.previous {
+            return Err("This player does not support previous track".into());
+        }
+        self.platform.skip_previous(id, instance)
+    }
+
+    pub fn toggle_play_pause(&self, id: &str, instance: Option<&str>) -> Result<()> {
+        if !self
+            .resolve(id, instance)?
+            .player
+            .capabilities
+            .toggle_play_pause
+        {
+            return Err("This player does not support play/pause".into());
+        }
+        self.platform.toggle_play_pause(id, instance)
     }
 
     /// `position` in nanoseconds, clamped to the seekable range of the player.
-    pub fn seek(&self, id: &str, position: i64) -> Result<()> {
+    pub fn seek(&self, id: &str, position: i64, instance: Option<&str>) -> Result<()> {
+        if !self.resolve(id, instance)?.player.capabilities.seek {
+            return Err("This player does not support seeking".into());
+        }
         let (min, max) = seek_range(&self.platform.timeline(id)?);
-        self.platform.seek(id, position.clamp(min, max))
+        self.platform.seek(id, instance, position.clamp(min, max))
     }
 }
 
@@ -248,4 +291,25 @@ struct PlayerEntry {
     player: MediaPlayer,
     /// Set while the player is missing, it is released after [`REMOVAL_GRACE`].
     removed_at: Option<Instant>,
+}
+
+/// Recomputes the normalized capability snapshot. Unknown sources degrade to no controls.
+fn refresh_capabilities(player: &mut MediaPlayer) {
+    player.capabilities = super::session::detect_capabilities(
+        player.kind,
+        &player.available_controls,
+        &player.title,
+        &player.author,
+        player.timeline.end,
+        is_qq_music(&player.umid),
+    );
+}
+
+fn is_qq_music(umid: &str) -> bool {
+    let name = umid
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(umid)
+        .to_ascii_lowercase();
+    matches!(name.as_str(), "qqmusic.exe" | "qqmusic" | "tencent.qqmusic")
 }

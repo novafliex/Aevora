@@ -1,4 +1,4 @@
-﻿
+
 
 <script lang="ts">
   import { activity } from "libs/ui/music/activity.svelte";
@@ -11,8 +11,8 @@
   import { untrack, onMount } from "svelte";
   import { FileIcon, Icon } from "libs/ui/svelte/components/Icon/index.ts";
   import { activatePlayer } from "libs/ui/music/activation";
-  import { chooseSource, formatTime, linesAt, loadLyrics, loadPrefs, savePrefs, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sameSource, trackKey, storeLyrics, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
-  import { getQqLyrics, isQqMusic, supportsQqLocalLyrics } from "libs/ui/music/local-source";
+  import { chooseSource, findSession, formatTime, linesAt, loadLyrics, loadPrefs, savePrefs, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sameSource, sameSession, sessionCapabilities, sessionIdentity, trackKey, storeLyrics, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
+  import { getQqLyrics, supportsQqLocalLyrics } from "libs/ui/music/local-source";
   import { mediaPlaybackSample, playbackPositionMs, timelineChanged, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
   import { players } from "../../state/getters.svelte";
@@ -35,16 +35,27 @@
   let lyricRevision = $state(0);
   let grace: ReturnType<typeof setTimeout> | undefined;
   const callbackEvent = "fliex::music-menu::" + untrack(() => item.id);
+  // Identity of the session the open context menu was built for. Every action from that
+  // menu is validated against the session that is active now, so a menu opened before a
+  // track/instance switch can never touch the new session.
+  let menuTarget: { umid: string; instanceId?: string | null } | null = null;
+  const capabilities = $derived(sessionCapabilities(session));
+  const canLyrics = $derived(capabilities.canShowLyrics);
   function updatePrefs(changes: Partial<typeof prefs>) { prefs = { ...prefs, ...changes }; savePrefs(prefs); void emit(preferenceEvent, { ...prefs }); }
   // Only an explicit request for lyrics may open the player's own overlay.
   // A background song change or a restored preference must not open windows.
   async function selectMode(mode: DisplayMode) {
-    updatePrefs({ mode });
     const player = session;
-    if (mode !== "lyrics" || !player || stale || !isQqMusic(player) || lyrics.length) return;
+    // Capability gate: only sessions with a synchronized lyrics source allow lyrics mode.
+    if (mode !== "song" && !capabilities.canShowLyrics) return;
+    updatePrefs({ mode });
+    if (mode === "song" || !player || stale || loadLyrics(player).length) return;
+    if (!supportsQqLocalLyrics(player)) return;
     const key = trackKey(player);
+    const identity = sessionIdentity(player);
     const text = await getQqLyrics(player);
-    if (prefs.mode !== "lyrics" || stale || !session || trackKey(session) !== key || loadLyrics(session).length) return;
+    const current = session;
+    if (prefs.mode === "song" || stale || !current || sessionIdentity(current) !== identity || !sameSession(current, player) || trackKey(current) !== key || loadLyrics(current).length) return;
     if (text) {
       storeLyrics(player, text);
       lyricRevision++;
@@ -55,15 +66,19 @@
     // info mode; QQ desktop lyrics remain an explicit opt-in from media details.
   }
   function displayDetails() { triggerWidget("@seelen/media-popup" as WidgetId, item.id); }
-  async function openPlayer() {
-    if (!session) return;
-    try { await activatePlayer(session); error = ""; }
+  async function openPlayer(target: MediaPlayer | null = session) {
+    if (!target) return;
+    // The session may have been replaced while the menu was open; never open a different one.
+    if (!findSession(players.value, target)) { error = tr("媒体会话已切换", "Media session changed"); return; }
+    try { await activatePlayer(target); error = ""; }
     catch (e) { error = String(e); displayDetails(); }
   }
   $effect(() => {
     const available = players.value, previous = untrack(() => session);
     const next = chooseSource(available, prefs, previous);
-    const missing = previous && !available.some(s => sameSource(s.umid, previous.umid));
+    // A previous session is only considered "missing" when neither its app nor — for
+    // multi-session apps — its exact instance is still present.
+    const missing = !!previous && !findSession(available, previous);
     const protectedSource = previous && [prefs.lockedId, prefs.manualId, prefs.defaultId].some(id => sameSource(id, previous.umid));
     const explicit = prefs.lockedId || prefs.manualId;
     if (missing && protectedSource && (!explicit || sameSource(explicit, previous.umid))) {
@@ -82,7 +97,9 @@
   $effect(() => {
     const anchor = playbackAnchor;
     if (!anchor?.sample.playing || !screen.active || dockShouldBeHidden.value) return;
-    const lines = prefs.mode === "song" ? [] : lyrics;
+    // Lyrics mode is only meaningful when the current session advertises a lyrics source;
+    // a capability/kind change clears the old lines without touching the clock.
+    const lines = prefs.mode === "song" || !capabilities.canShowLyrics ? [] : lyrics;
     const offset = prefs.offset;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
@@ -99,25 +116,27 @@
   const duration = $derived(Math.max(0, Number(session?.timeline.end || 0) / 1e6));
   const position = $derived(seekPosition ?? playbackPositionMs(playbackAnchor, wallTime));
   const lyrics = $derived.by(() => { lyricRevision; return loadLyrics(session); });
-  const lyricRequestKey = $derived(session && prefs.mode !== "song" ? trackKey(session) : "");
+  const lyricRequestKey = $derived(session && prefs.mode !== "song" && capabilities.canShowLyrics ? trackKey(session) : "");
   $effect(() => {
     const key = lyricRequestKey, player = untrack(() => session);
     if (!key || !player || !supportsQqLocalLyrics(player) || loadLyrics(player).length) return;
     let canceled = false, timer: ReturnType<typeof setTimeout> | undefined;
+    const identity = sessionIdentity(player);
     async function request(retry: boolean) {
       const text = await getQqLyrics(player!);
-      if (canceled || !session || trackKey(session) !== key || loadLyrics(session).length) return;
+      const now = session;
+      if (canceled || !now || sessionIdentity(now) !== identity || !sameSession(now, player!) || trackKey(now) !== key || loadLyrics(now).length) return;
       if (text) { storeLyrics(player!, text); lyricRevision++; } else if (retry) timer = setTimeout(() => request(false), 4500);
     }
     void request(true); return () => { canceled = true; clearTimeout(timer); };
   });
   const lyricIndex = $derived(linesAt(lyrics, position + prefs.offset));
-  const showLyrics = $derived(prefs.mode !== "song" && lyrics.length > 0 && lyricIndex >= 0);
+  const showLyrics = $derived(prefs.mode !== "song" && capabilities.canShowLyrics && lyrics.length > 0 && lyricIndex >= 0);
   const title = $derived(showLyrics ? lyrics[lyricIndex]?.text || session?.title : session?.title);
   const subtitle = $derived(showLyrics ? session?.title : session?.author);
   const cover = $derived(session?.thumbnail ? convertFileSrc(session.thumbnail) : null);
   function beginSeek(e: Event) {
-    if (!session) return;
+    if (!session || stale || !capabilities.seek) return;
     const key = trackKey(session);
     seekingTrackKey ??= key;
     if (seekingTrackKey === key) seekPosition = Number((e.currentTarget as HTMLInputElement).value);
@@ -127,24 +146,38 @@
     const target = session;
     const key = seekingTrackKey;
     seekingTrackKey = null;
-    if (!target || stale || !target.availableControls.seek || (key && trackKey(target) !== key)) {
+    if (!target || stale || !capabilities.seek || !target.availableControls.seek || (key && trackKey(target) !== key)) {
       seekPosition = null;
       return;
     }
     const requested = Number((e.currentTarget as HTMLInputElement).value);
     seekPosition = requested;
-    try { await invoke(SeelenCommand.MediaSeek, { id: target.umid, position: Math.round(requested * 1e6) }); } catch (e) { error = String(e); seekPosition = null; }
+    const instanceId = sessionIdentity(target);
+    try {
+      await invoke(SeelenCommand.MediaSeek, { id: target.umid, instanceId, position: Math.round(requested * 1e6) });
+    } catch (e) { error = String(e); seekPosition = null; }
   }
   function menuItem(key: string, label: string, icon: string, checked?: boolean): ContextMenuItem { return { type: "Item", key, label, icon, checked, callbackEvent }; }
   function onContextMenu(e: MouseEvent) {
     e.preventDefault(); e.stopPropagation();
     dismissPreviewWidget();
+    menuTarget = session ? { umid: session.umid, instanceId: session.instanceId } : null;
+    const caps = capabilities;
     void invoke(SeelenCommand.TriggerContextMenu, { menu: {
       identifier: crypto.randomUUID(),
-      items: musicMenuItems(prefs, callbackEvent, navigator.language.startsWith("zh"), menuItem),
+      items: musicMenuItems(prefs, callbackEvent, navigator.language.startsWith("zh"), menuItem, {
+        canLyrics: caps.canShowLyrics,
+        status: sessionFullName(),
+      }),
       alignX: Alignment.Start, alignY: Alignment.End,
       meta: { popup: [] },
     }, forwardTo: null });
+  }
+  function sessionFullName() { return session?.owner.name || session?.umid || ""; }
+  /** True when the menu action still targets the session active right now. */
+  function menuStillValid() {
+    if (!session || !menuTarget) return false;
+    return sessionIdentity(session) === sessionIdentity(menuTarget);
   }
   onMount(() => {
     const onStorage = (e: StorageEvent) => { if (e.key === preferenceKey) prefs = loadPrefs(); if (e.key?.startsWith("fliex.music.lyrics.")) lyricRevision++; };
@@ -153,12 +186,14 @@
     const preferenceRequestListener = listen(preferenceRequestEvent, () => emit(preferenceEvent, { ...prefs }));
     const lyricListener = listen<{ key: string; text: string }>(lyricImportEvent, ({ payload }) => { if (session && trackKey(session) === payload.key) { storeLyrics(session, payload.text); lyricRevision++; } });
     const listener = Widget.self.webview.listen<ContextMenuCallbackPayload>(callbackEvent, ({ payload }) => {
+      // Menu selections are ignored if the session changed (or closed) after the menu opened.
+      if (payload.key !== "hide" && !menuStillValid()) return;
       if (["song", "lyrics", "auto"].includes(payload.key)) void selectMode(payload.key as DisplayMode);
       else if (payload.key === "source") updatePrefs({ manualId: String(payload.value), lockedId: null });
       else if (payload.key === "lock") updatePrefs({ lockedId: prefs.lockedId ? null : session?.umid || null });
       else if (payload.key === "default" && session) updatePrefs({ defaultId: session.umid, manualId: null });
       else if (payload.key === "automatic") updatePrefs({ manualId: null, lockedId: null });
-      else if (payload.key === "open") openPlayer(); else if (payload.key === "details") displayDetails(); else if (payload.key === "hide") dockStateActions.remove(item.id);
+      else if (payload.key === "open") void openPlayer(session); else if (payload.key === "details") displayDetails(); else if (payload.key === "hide") dockStateActions.remove(item.id);
     });
     return () => { window.removeEventListener("storage", onStorage); for (const p of [listener, preferenceListener, preferenceRequestListener, lyricListener]) void p.then(fn => fn()); clearTimeout(grace); };
   });
@@ -167,15 +202,15 @@
 <div id={item.id} class="weg-item music-capsule" class:music-empty={!session} role="group" oncontextmenu={onContextMenu}>
   {#if session}
     <div class="music-info">
-      <button class="album" title={error || tr("打开","Open ")+session.owner.name} onclick={openPlayer}>
+      <button class="album" title={error || tr("打开","Open ")+session.owner.name} onclick={() => openPlayer()}>
         {#if cover}<img class="music-cover" src={cover} alt="" />{:else}<FileIcon class="music-cover" umid={session.umid}/>{/if}
       </button>
-      <button class="music-copy" title={tr("切换歌曲信息与滚动歌词","Toggle lyrics")} onclick={()=>void selectMode(prefs.mode==="song"?"lyrics":"song")}>
+      <button class="music-copy" title={canLyrics ? tr("切换歌曲信息与滚动歌词","Toggle lyrics") : tr("歌曲信息","Song information")} disabled={!canLyrics} onclick={()=>void selectMode(prefs.mode==="song"?"lyrics":"song")}>
         <div class="music-title" title={title}>{title}</div>
         <div class="music-subline"><span class="music-artist">{subtitle || session.owner.name}</span><span class="music-time">{formatTime(position)} / {formatTime(duration)}</span></div>
       </button>
     </div>
-    <input class="music-progress" type="range" aria-label="Playback position" min="0" max={duration||1} step="100" value={position} disabled={stale||!session.availableControls.seek||!duration} style:--progress={duration?(position/duration)*100+"%":"0%"} oninput={beginSeek} onchange={endSeek} onpointercancel={cancelSeek}/>
+    <input class="music-progress" type="range" aria-label="Playback position" min="0" max={duration||1} step="100" value={position} disabled={stale||!capabilities.seek||!duration} style:--progress={duration?(position/duration)*100+"%":"0%"} oninput={beginSeek} onchange={endSeek} onpointercancel={cancelSeek}/>
     <div class="music-controls" class:stale>
       {#if stale}<button disabled>◀</button><button disabled>Ⅱ</button><button disabled>▶</button>{:else}<MediaTransport {session}/>{/if}
     </div>
@@ -188,6 +223,7 @@
   .music-empty {display:none!important}
   .music-info {display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left;color:inherit;background:none;border:0;padding:0;cursor:pointer}
   .album,.music-copy {display:block;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+  .music-copy:disabled {cursor:default}
   .music-cover {display:block;width:42px;height:42px;flex:none;object-fit:cover;border-radius:8px}
   .music-copy {flex:1;min-width:0;align-self:flex-start;padding:3px 0 7px}
   .music-title {font-size:15px;font-weight:700;line-height:20px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -205,4 +241,3 @@
   .music-controls :global(button:hover:not(:disabled)),.music-details:hover {background:#ffffff20}
   .music-details {flex:none;font-size:18px;cursor:pointer}
 </style>
-

@@ -2,43 +2,43 @@ import { IconPackManager, invoke, SeelenCommand } from "@seelen-ui/lib";
 import type { StartMenuItem } from "@seelen-ui/lib/types";
 import { useComputed } from "@preact/signals";
 import type { WidgetId } from "@seelen-ui/lib/types";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { dialog } from "@seelen-ui/lib/tauri";
 import { Button, Dropdown, Modal, Popconfirm, Select, Switch, message } from "antd";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  LuSettings, LuSearch, LuCheck,
+  LuSettings,
   LuCopy,
-  LuFile,
   LuFolderOpen,
-  LuGlobe,
   LuPlus,
   LuTrash2,
 } from "react-icons/lu";
 
-import { settings } from "../../state/mod.ts";
+import { hasChanges, saveFailed, saveSettings, settings } from "../../state/mod.ts";
 import {
   patchWidgetConfig,
   patchWidgetInstanceConfig,
   removeWidgetInstance,
 } from "../resources/Widget/application.ts";
+import { AddEntryDialog } from "./AddEntryDialog.tsx";
+import { WorkspaceEntryIcon } from "./WorkspaceEntryIcon.tsx";
+import {
+  WORKSPACE_ENTRY_LIMIT,
+  baseName,
+  commitWorkspaceDraft,
+  filterAvailableStartMenuApps,
+  workspaceEntryFromPath,
+  type WorkspaceEntry,
+  type WorkspaceEntryType,
+} from "./workspaceEntries.ts";
 import cs from "./aevora.module.css";
+
+export type { WorkspaceEntry, WorkspaceEntryType } from "./workspaceEntries.ts";
 
 export const WORKSPACE_WIDGET_ID = "@local/aevora-workspace" as WidgetId;
 
-export type WorkspaceEntryType = "app" | "folder" | "file" | "url";
 export type WorkspaceLayout = "grid" | "horizontal" | "vertical";
 export type WorkspaceMaterial = "glass" | "solid" | "none";
-
-export interface WorkspaceEntry {
-  id: string;
-  type: WorkspaceEntryType;
-  name: string;
-  target: string;
-  umid?: string;
-  iconPath?: string;
-}
 
 export interface WorkspaceInstanceConfig {
   title: string;
@@ -135,24 +135,6 @@ const TYPE_LABELS: Record<WorkspaceEntryType, [string, string]> = {
   url: ["网页", "Web"],
 };
 
-function baseName(path: string): string {
-  const clean = path.replace(/[\\/]+$/, "");
-  return clean.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || clean;
-}
-
-function defaultEntryName(type: WorkspaceEntryType) {
-  return type === "url" ? "新网页" : "新入口";
-}
-
-function defaultEntry(type: WorkspaceEntryType, target = ""): WorkspaceEntry {
-  return {
-    id: crypto.randomUUID(),
-    type,
-    name: target ? baseName(target) : defaultEntryName(type),
-    target,
-  };
-}
-
 // Settings readbacks must not replace the active composition or caret.
 function DraftInput({ value, commit, focusOnMount, ...props }: {
   value: string;
@@ -226,138 +208,6 @@ function readInstance(id: string) {
   return raw == null ? undefined : normalizeWorkspaceConfig(raw);
 }
 
-function EntryIcon({ entry, icons }: { entry: WorkspaceEntry; icons?: IconPackManager }) {
-  const icon = icons?.getIcon({path: entry.iconPath || entry.target, umid: entry.umid});
-  const src = entry.iconPath && /\.(ico|png|jpe?g)$/i.test(entry.iconPath)
-    ? convertFileSrc(entry.iconPath) : icon?.base || icon?.light || icon?.dark;
-  useEffect(() => {
-    if (icons && !src && entry.type === "app" && entry.target) {
-      void IconPackManager.requestIconExtraction({ path: entry.iconPath || entry.target, umid: entry.umid }).catch(() => undefined);
-    }
-  }, [icons, src, entry.type, entry.iconPath, entry.target, entry.umid]);
-  const [failed, setFailed] = useState<string>();
-  if (src && failed !== src) return <img alt="" src={src} width={24} height={24} draggable={false} onError={() => setFailed(src)} />;
-  if (entry.type === "url") return <LuGlobe size={22} />;
-  if (entry.type === "folder") return <LuFolderOpen size={22} />;
-  return entry.type === "file" ? <LuFile size={22} /> : <span>{entry.name.slice(0, 1)}</span>;
-}
-
-function searchKey(text: string) {
-  return text.normalize("NFKC").toLowerCase().replace(/[\s._-]+/g, "");
-}
-
-function appEntry(app: StartMenuItem): WorkspaceEntry {
-  const target = app.path || "shell:AppsFolder\\" + app.umid;
-  return {
-    id: target, type: "app", target, name: app.display_name,
-    iconPath: app.target || undefined, umid: app.umid || undefined,
-  };
-}
-
-function AppSearch({ apps, icons, zh, searching, selected, setSelected, remaining, add }: {
-  apps: StartMenuItem[];
-  icons?: IconPackManager;
-  zh: boolean;
-  searching: boolean;
-  selected: number[];
-  setSelected: (ids: number[]) => void;
-  remaining: number;
-  add: (items: WorkspaceEntry[]) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [cursor, setCursor] = useState(0);
-  const [limit, setLimit] = useState(16);
-  const list = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const timer = window.setTimeout(() => input.current?.focus(), 100);
-    return () => clearTimeout(timer);
-  }, []);
-  const index = useMemo(() => apps.map((app, id) => ({
-    id, name: searchKey(app.display_name),
-    alias: searchKey(baseName(app.target || app.path)),
-    initials: searchKey(app.display_name.split(/[\s._-]+/).map(word => word[0]).join("")),
-  })), [apps]);
-  const matches = useMemo(() => {
-    const q = searchKey(query);
-    if (!q) return index.map(item => item.id);
-    return index.map(({id,name,alias,initials}) => ({
-      id, rank: name === q ? 0 : name.startsWith(q) ? 1 : alias === q ? 2 :
-        name.includes(q) ? 3 : alias.startsWith(q) || initials === q ? 4 : alias.includes(q) ? 5 : 6,
-    })).filter(item => item.rank < 6).sort((a,b) => a.rank - b.rank).map(item => item.id);
-  }, [index,query]);
-  const current = matches[cursor];
-  const active = current === undefined ? undefined : apps[current];
-  function toggle(id: number) {
-    if (selected.includes(id)) setSelected(selected.filter(value => value !== id));
-    else if (selected.length < remaining) setSelected([...selected,id]);
-    else message.warning(zh ? "已达到工作区入口上限" : "Workspace is full");
-  }
-  function submit() {
-    const ids = selected.length ? selected : current === undefined ? [] : [current];
-    add(ids.flatMap(i => {
-      const app = apps[i];
-      return app ? [{ ...appEntry(app), id: crypto.randomUUID() }] : [];
-    }));
-  }
-  return <>
-    <label className={cs.appQuery}>
-      <LuSearch size={17} />
-      <input ref={input} type="search" autoFocus placeholder={zh ? "搜索本机应用" : "Search installed apps"}
-        value={query} onInput={event => {
-          setQuery(event.currentTarget.value);
-          setCursor(0);
-          setLimit(16);
-          if (list.current) list.current.scrollTop = 0;
-        }}
-        onKeyDown={event => {
-          if (event.isComposing || event.keyCode === 229) return;
-          if (event.key === "Enter") {
-            event.preventDefault();
-            if (event.ctrlKey && current !== undefined) toggle(current);
-            else if (active || selected.length) submit();
-          } else if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-            event.preventDefault();
-            const next = Math.max(0, Math.min(matches.length - 1, cursor + (event.key === "ArrowDown" ? 1 : -1)));
-            setCursor(next);
-            setLimit(Math.max(limit,next+1));
-            requestAnimationFrame(() => list.current?.querySelector('[data-current="true"]')?.scrollIntoView({block:"nearest"}));
-          }
-        }}/>
-    </label>
-    <div className={cs.appLookup}>
-      <div className={cs.appMatches} ref={list} onScroll={event => {
-        const el = event.currentTarget;
-        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48 && limit < matches.length) setLimit(limit+16);
-      }}>
-        <b>{searching ? (zh ? "正在查找应用…" : "Searching…") : !matches.length ?
-          (zh ? "未找到应用，可从下方浏览" : "No results. Browse below.") :
-          query ? (zh ? "最佳匹配" : "Best match") : (zh ? "本机应用" : "Installed apps")}</b>
-        {matches.slice(0,limit).map((id,pos) => {
-          const app = apps[id];
-          if (!app) return null;
-          return <div key={id}>
-            {pos === 1 && query && <b>{zh ? "其他应用" : "Other apps"}</b>}
-            <button type="button" data-current={cursor === pos} aria-pressed={selected.includes(id)}
-              onClick={() => { setCursor(pos); toggle(id); input.current?.focus(); }}>
-              <EntryIcon entry={appEntry(app)} icons={icons}/>
-              <span>{app.display_name}</span>
-              {selected.includes(id) && <LuCheck size={16}/>}
-            </button>
-          </div>;
-        })}
-      </div>
-      <div className={cs.appDetail}>
-        {active && <><span><EntryIcon entry={appEntry(active)} icons={icons}/></span><strong>{active.display_name}</strong></>}
-        <Button type="primary" disabled={!active && !selected.length} onClick={submit}>
-          {zh ? "添加到工作区" : "Add to workspace"}{selected.length ? " (" + selected.length + ")" : ""}
-        </Button>
-        <small>{zh ? "点击多选 · 回车添加" : "Click to select · Enter to add"}</small>
-      </div>
-    </div>
-  </>;
-}
-
 function WorkspaceInstanceEditor({
   instanceId,
   config,
@@ -367,6 +217,7 @@ function WorkspaceInstanceEditor({
   icons,
   apps,
   searching,
+  appsError,
   listApps,
 }: {
   instanceId: string;
@@ -377,7 +228,8 @@ function WorkspaceInstanceEditor({
   icons?: IconPackManager;
   apps: StartMenuItem[];
   searching: boolean;
-  listApps: () => Promise<void>;
+  appsError?: string;
+  listApps: (force?: boolean) => Promise<void>;
 }) {
   const label = (cn: string, en: string) => (zh ? cn : en);
   function update(patch: Partial<WorkspaceInstanceConfig>) {
@@ -389,9 +241,11 @@ function WorkspaceInstanceEditor({
   const [editing, setEditing] = useState<WorkspaceEntry>();
   const [removing,setRemoving] = useState<WorkspaceEntry>();
   const [adding, setAdding] = useState(false);
-  const [selected, setSelected] = useState<number[]>([]);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const commitInFlightRef = useRef(false);
 
   async function chooseIcon(index: number) {
     try {
@@ -438,14 +292,64 @@ function WorkspaceInstanceEditor({
 
   function append(items: WorkspaceEntry[]) {
     const entries = readInstance(instanceId)?.entries;
-    if (!entries || !items.length) return;
-    if (entries.length + items.length > 64) {
+    if (!entries || !items.length) return false;
+    if (entries.length + items.length > WORKSPACE_ENTRY_LIMIT) {
       message.warning(label("每个工作区最多 64 个入口", "Maximum 64 entries"));
-      return;
+      return false;
     }
     update({ entries: [...entries, ...items] });
+    return true;
+  }
+
+  function openAddDialog() {
+    restoreFocusRef.current = addButtonRef.current;
+    setAdding(true);
+    void listApps();
+  }
+
+  function closeAddDialog() {
     setAdding(false);
-    setSelected([]);
+    const target = restoreFocusRef.current ?? addButtonRef.current;
+    restoreFocusRef.current = null;
+    requestAnimationFrame(() => {
+      if (target?.isConnected) target.focus({ preventScroll: true });
+      else addButtonRef.current?.focus({ preventScroll: true });
+    });
+  }
+
+  async function commitAdditions(draft: WorkspaceEntry[]): Promise<string | null> {
+    if (commitInFlightRef.current) return label("正在保存，请稍候", "Saving, please wait");
+    commitInFlightRef.current = true;
+    try {
+      const rawInstance = settings.peek().byWidget[WORKSPACE_WIDGET_ID]?.$instances?.[instanceId];
+      const rawBefore = Array.isArray(rawInstance?.entries) ? structuredClone(rawInstance.entries) : undefined;
+      let writeCount = 0;
+      const result = await commitWorkspaceDraft(draft, WORKSPACE_ENTRY_LIMIT, {
+        readEntries: () => readInstance(instanceId)?.entries,
+        writeEntries: (entries) => {
+          writeCount += 1;
+          if (writeCount > 1 && rawBefore) update({ entries: rawBefore as WorkspaceEntry[] });
+          else update({ entries });
+        },
+        persist: () => saveSettings(),
+        hasUnsavedChanges: () => hasChanges.peek(),
+        clearSaveFailure: () => { saveFailed.value = false; },
+      });
+      if (result.ok) {
+        closeAddDialog();
+        return null;
+      }
+      if (result.code === "save-failed") {
+        return label("保存失败，所选入口已保留，请重试。", "Couldn't save. Your selection was kept. Try again.");
+      }
+      if (result.code === "missing") return label("工作区已不存在", "Workspace no longer exists");
+      if (result.code === "empty") return label("请先选择要添加的入口", "Select at least one entry");
+      if (result.code === "invalid") return label("所选入口包含无效目标", "One or more entries are invalid");
+      if (result.code === "limit") return label("每个工作区最多 64 个入口", "A workspace can hold up to 64 entries");
+      return label("所选入口均已添加", "All selected entries are already added");
+    } finally {
+      commitInFlightRef.current = false;
+    }
   }
 
   function saveEntry() {
@@ -467,33 +371,38 @@ function WorkspaceInstanceEditor({
     const item = { ...editing, target, name: (name || baseName(target)).slice(0,120) };
     const index = config.entries.findIndex(e => e.id === item.id);
     if (index >= 0) updateEntry(index,item);
-    else append([item]);
+    else if (!append([item])) return;
     setEditing(undefined);
+  }
+
+  async function pickPaths(type: WorkspaceEntryType, multiple: boolean): Promise<string[]> {
+    const title = type === "folder"
+      ? label("选择文件夹", "Choose folder")
+      : type === "app"
+      ? label("选择应用或快捷方式", "Choose application or shortcut")
+      : label("选择文件", "Choose file");
+    const selected = await dialog.open({
+      multiple,
+      directory: type === "folder",
+      title,
+      filters: type === "app"
+        ? [{ name: "Applications", extensions: ["exe", "lnk", "bat", "cmd"] }]
+        : undefined,
+    });
+    return Array.isArray(selected) ? selected : selected ? [selected] : [];
   }
 
   async function pickTarget(type: WorkspaceEntryType, draft?: WorkspaceEntry) {
     try {
-      const title = type === "folder"
-        ? label("选择文件夹", "Choose folder")
-        : type === "app"
-        ? label("选择应用或快捷方式", "Choose application or shortcut")
-        : label("选择文件", "Choose file");
-      const selected = await dialog.open({
-        multiple: !draft,
-        directory: type === "folder",
-        title,
-        filters: type === "app"
-          ? [{ name: "Applications", extensions: ["exe", "lnk", "bat", "cmd"] }]
-          : undefined,
-      });
-
-      const paths = Array.isArray(selected) ? selected : selected ? [selected] : [];
+      const paths = await pickPaths(type, false);
       const target = paths[0];
       if (!target) return;
       if (draft) {
         const auto = !draft.name || draft.name === baseName(draft.target);
         setEditing({ ...draft, target, name: auto ? baseName(target) : draft.name, umid: undefined, iconPath: undefined });
-      } else append(paths.map(path => defaultEntry(type,path)));
+      } else if (type !== "url") {
+        append(paths.map(path => workspaceEntryFromPath(type, path)));
+      }
     } catch (error) {
       message.error(String(error));
     }
@@ -541,13 +450,13 @@ function WorkspaceInstanceEditor({
                 setDropIndex(null);
               }}
               onLostPointerCapture={()=>setDropIndex(null)}>
-              <span><EntryIcon entry={entry} icons={icons}/></span>
+              <span><WorkspaceEntryIcon entry={entry} icons={icons}/></span>
               <small>{entry.name}</small>
             </button>
           </Dropdown>
         ))}
-        <button type="button" className={cs.addTile} disabled={config.entries.length>=64}
-          onClick={()=>{setAdding(true);void listApps();}}>
+        <button ref={addButtonRef} type="button" className={cs.addTile} disabled={config.entries.length>=WORKSPACE_ENTRY_LIMIT}
+          onClick={openAddDialog}>
           <span><LuPlus size={22}/></span><small>{label("添加入口","Add entry")}</small>
         </button>
       </div>
@@ -561,22 +470,18 @@ function WorkspaceInstanceEditor({
         }}>
         {label("仅从此工作区移除，保留原应用或文件。","The original app or file will be kept.")}
       </Modal>}
-      {adding && <Modal open width={620} title={label("添加入口","Add entry")} centered footer={null}
-        onCancel={()=>{setAdding(false);setSelected([]);}}>
-        <div className={cs.workspacePicker}>
-          <AppSearch apps={apps} icons={icons} zh={zh} searching={searching} selected={selected}
-            setSelected={setSelected} remaining={64-config.entries.length} add={append}/>
-          <div className={cs.workspaceSources}>
-            {(["app","folder","file","url"] as const).map(type=>
-              <Button key={type} type="text" disabled={!!selected.length}
-                icon={type==="app" ? <LuPlus /> : type==="folder" ? <LuFolderOpen /> : type==="file" ? <LuFile /> : <LuGlobe />}
-                onClick={()=>{
-                  if(type==="url"){setAdding(false);setEditing({...defaultEntry(type),name:""});}
-                  else void pickTarget(type);
-                }}>{type==="app"?label("浏览应用","Browse"):TYPE_LABELS[type][zh?0:1]}</Button>)}
-          </div>
-        </div>
-      </Modal>}
+      {adding && <AddEntryDialog
+        zh={zh}
+        apps={apps}
+        appsLoading={searching}
+        appsError={appsError}
+        icons={icons}
+        existingEntries={config.entries}
+        onRetryApps={() => { void listApps(true); }}
+        onCancel={closeAddDialog}
+        onPickPaths={pickPaths}
+        onConfirm={commitAdditions}
+      />}
       {editing && <Modal open centered width={440} title={label("入口信息","Entry details")}
         onCancel={()=>setEditing(undefined)} onOk={saveEntry} okButtonProps={{disabled:!editing.target.trim()}}
         cancelText={label("取消","Cancel")} okText={label("保存","Save")}>
@@ -737,18 +642,29 @@ export function WorkspaceManager() {
   const instances = Object.entries(root?.$instances || {}).sort((a,b) => (Number((a[1] as WorkspaceInstanceConfig)?.slot) || 0) - (Number((b[1] as WorkspaceInstanceConfig)?.slot) || 0));
   const [apps, setApps] = useState<StartMenuItem[]>([]);
   const [searching, setSearching] = useState(false);
-  async function listApps() {
-    if (searching) return;
+  const [appsError, setAppsError] = useState<string>();
+  const appsLoadedRef = useRef(false);
+  const appsRequestRef = useRef<Promise<void> | null>(null);
+  function listApps(force = false): Promise<void> {
+    if (!force && appsLoadedRef.current) return Promise.resolve();
+    if (appsRequestRef.current) return appsRequestRef.current;
     setSearching(true);
-    try {
-      const list = await invoke(SeelenCommand.GetStartMenuItems);
-      setApps(list.filter(item => (item.path || item.umid) && item.display_name && !/uninstall|卸载|remove software/i.test(item.display_name))
-        .sort((a,b) => a.display_name.localeCompare(b.display_name)));
-    } catch (error) {
-      message.error(String(error));
-    } finally {
-      setSearching(false);
-    }
+    setAppsError(undefined);
+    const request = (async () => {
+      try {
+        const list = await invoke(SeelenCommand.GetStartMenuItems);
+        setApps(filterAvailableStartMenuApps(list as StartMenuItem[]));
+        appsLoadedRef.current = true;
+      } catch (error) {
+        setAppsError(String(error));
+        message.error(String(error));
+      } finally {
+        setSearching(false);
+        appsRequestRef.current = null;
+      }
+    })();
+    appsRequestRef.current = request;
+    return request;
   }
 
 
@@ -800,6 +716,7 @@ export function WorkspaceManager() {
                   icons={icons}
                   apps={apps}
                   searching={searching}
+                  appsError={appsError}
                   listApps={listApps}
                   config={config}
                   zh={zh}

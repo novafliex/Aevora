@@ -4,6 +4,7 @@
   import { Icon } from "./Icon/index.ts";
   import { t } from "../utils/i18n.ts";
   import { MediaCommand } from "libs/ui/utils/MediaCommand.ts";
+  import { sessionCapabilities, sessionIdentity } from "libs/ui/music/policy";
 
   const commands = {
     previous: SeelenCommand.MediaPrev,
@@ -12,12 +13,13 @@
   } as const;
 
   let { session }: { session: MediaPlayer } = $props();
-  const controls = $derived(session.availableControls);
-  // players without a toggle command may still expose explicit play and pause
+  const capabilities = $derived(sessionCapabilities(session));
+  // players without a toggle command may still expose explicit play and pause; the
+  // normalized capability snapshot already folds those in.
   const enabled = $derived({
-    previous: controls.previous,
-    togglePlayPause: controls.togglePlayPause || (session.playing ? controls.pause : controls.play),
-    next: controls.next,
+    previous: capabilities.previous,
+    togglePlayPause: capabilities.togglePlayPause,
+    next: capabilities.next,
   });
   const zh = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("zh");
   // Some locale files do not ship the media keys yet; provide local labels instead of
@@ -39,12 +41,15 @@
   });
 
   $effect(() => {
-    command.setTarget(session.umid);
+    // Re-key on the full session identity, not just the app id: a replacement session of
+    // the same app must invalidate late replies from the previous one.
+    command.setTarget(sessionIdentity(session));
   });
 
   async function send(action: keyof typeof commands) {
     if (pending || !enabled[action]) return;
-    await command.run(() => invoke(commands[action], { id: session.umid }));
+    const target = { id: session.umid, instanceId: sessionIdentity(session) };
+    await command.run(() => invoke(commands[action], target));
   }
 </script>
 

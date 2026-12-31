@@ -4,7 +4,7 @@
   import { emit, listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { activity } from "libs/ui/music/activity.svelte";
-  import { loadPrefs, preferenceEvent, preferenceKey, preferenceRequestEvent, savePrefs, type MusicPrefs } from "libs/ui/music/policy";
+  import { loadPrefs, preferenceEvent, preferenceKey, preferenceRequestEvent, savePrefs, sessionIdentity, type MusicPrefs } from "libs/ui/music/policy";
   import { FileIcon, Icon } from "libs/ui/svelte/components/Icon";
   import EmptyState from "libs/ui/svelte/popover/EmptyState.svelte";
   import { globalState, setPlaybackClock } from "../state.svelte";
@@ -23,9 +23,18 @@
   });
 
   let prefs = $state<MusicPrefs>(loadPrefs());
-  let selectedUmid = $state<string | null>(null);
+  let selectedKey = $state<string | null>(null);
 
-  const activeSession = $derived(pickActiveSession(globalState.sessions, prefs, selectedUmid));
+  // The explicit switcher choice is cleared when that exact session disappears, so a
+  // same-app replacement does not silently inherit the old selection.
+  $effect(() => {
+    const sessions = globalState.sessions;
+    if (selectedKey && !sessions.some((s) => sessionIdentity(s) === selectedKey)) {
+      selectedKey = null;
+    }
+  });
+
+  const activeSession = $derived(pickActiveSession(globalState.sessions, prefs, selectedKey));
   const sessions = $derived(uniqueMediaSessions(globalState.sessions));
   const ticking = $derived(screen.active && !!activeSession?.playing);
 
@@ -76,15 +85,15 @@
   {#if activeSession}
     {#if sessions.length > 1}
       <div class="media-session-switcher" role="tablist" aria-label={L("媒体会话", "Media sessions")}>
-        {#each sessions as session (session.umid)}
+        {#each sessions as session (sessionIdentity(session))}
           <button
             type="button"
             role="tab"
             class="media-session-chip"
-            aria-selected={session.umid === activeSession.umid}
-            data-active={session.umid === activeSession.umid}
+            aria-selected={sessionIdentity(session) === sessionIdentity(activeSession)}
+            data-active={sessionIdentity(session) === sessionIdentity(activeSession)}
             title={`${session.owner.name} · ${session.title}`}
-            onclick={() => (selectedUmid = session.umid)}
+            onclick={() => (selectedKey = sessionIdentity(session))}
           >
             <FileIcon umid={session.umid} />
             <span class="aevora-truncate">{session.owner.name}</span>

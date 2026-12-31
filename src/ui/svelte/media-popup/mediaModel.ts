@@ -1,5 +1,11 @@
 import type { MediaPlayer, MediaPlayerTimeline } from "@seelen-ui/lib/types";
-import { chooseSource, type MusicPrefs } from "libs/ui/music/policy.ts";
+import {
+  chooseSource,
+  findSession,
+  sameSession,
+  sessionIdentity,
+  type MusicPrefs,
+} from "libs/ui/music/policy.ts";
 
 const NS_PER_MS = 1_000_000;
 
@@ -12,28 +18,41 @@ export interface MediaTimelineInfo {
 
 /** Deduplicate sessions reported more than once; a playing duplicate wins. */
 export function uniqueMediaSessions(sessions: MediaPlayer[]): MediaPlayer[] {
-  const byUmid = new Map<string, MediaPlayer>();
+  const byKey = new Map<string, MediaPlayer>();
   for (const session of sessions) {
-    const previous = byUmid.get(session.umid);
+    const key = sessionIdentity(session);
+    const previous = byKey.get(key);
     if (!previous || (!previous.playing && session.playing)) {
-      byUmid.set(session.umid, session);
+      byKey.set(key, session);
     }
   }
-  return [...byUmid.values()];
+  return [...byKey.values()];
 }
 
-/** Pick an explicit user choice first, then the shared source policy (locked/manual/default). */
+/**
+ * Pick an explicit user choice first, then the shared source policy (locked/manual/default).
+ * `selected` is the session identity the user clicked in the switcher; it only matches the
+ * exact active instance, never a same-app replacement.
+ */
 export function pickActiveSession(
   sessions: MediaPlayer[],
   prefs: MusicPrefs,
-  selectedUmid?: string | null,
+  selectedKey?: string | null,
 ): MediaPlayer | null {
   const unique = uniqueMediaSessions(sessions);
-  if (selectedUmid) {
-    const selected = unique.find((session) => session.umid === selectedUmid);
+  if (selectedKey) {
+    const selected = unique.find((session) => sessionIdentity(session) === selectedKey);
     if (selected) return selected;
   }
   return chooseSource(unique, prefs) ?? null;
+}
+
+/** Whether the session the UI still points at is present among current sessions. */
+export function sessionStillPresent(
+  sessions: MediaPlayer[],
+  target: Pick<MediaPlayer, "umid" | "instanceId"> | null | undefined,
+): boolean {
+  return !!findSession(sessions, target);
 }
 
 /** Unknown/live timelines never produce a usable duration or seek range. */
@@ -62,4 +81,11 @@ export function formatMediaTime(milliseconds: number): string {
   return hours > 0
     ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
     : `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+export function sameSessionSnapshot(
+  a: Pick<MediaPlayer, "umid" | "instanceId"> | null | undefined,
+  b: Pick<MediaPlayer, "umid" | "instanceId"> | null | undefined,
+): boolean {
+  return sameSession(a, b);
 }

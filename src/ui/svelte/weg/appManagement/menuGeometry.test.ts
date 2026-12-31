@@ -26,6 +26,17 @@ test("mode rows are radio groups with exact order and icons", () => {
   assert.deepEqual((rows[4] as unknown as { checked:boolean }).checked, false);
   assert.ok(rows.filter(x => x.type === "Item").every(x => x.icon?.match(/^Ri/) && "checked" in x));
 });
+test("lyrics row is only offered for sessions with a synchronized lyrics source", () => {
+  const make = (key: string, label: string, icon: string, checked?: boolean) => ({ type: "Item", key, label, icon, checked, callbackEvent: "test" });
+  const noLyrics = musicMenuItems({ mode: "song" }, "test", true, make as never, { canLyrics: false });
+  const keys = noLyrics.map(x => x.type === "Item" ? x.key : x.type === "Header" ? "Header" : "|");
+  assert.deepEqual(keys, ["open", "|", "Header", "song", "|", "details", "hide"]);
+  assert.equal(noLyrics.some(x => x.type === "Item" && x.key === "lyrics"), false);
+  const withLyrics = musicMenuItems({ mode: "song" }, "test", true, make as never, { canLyrics: true });
+  assert.ok(withLyrics.some(x => x.type === "Item" && x.key === "lyrics"));
+  // Unknown session info falls back to showing the lyrics row, matching existing callers.
+  assert.ok(musicMenuItems({ mode: "song" }, "test", true, make as never).some(x => x.type === "Item" && x.key === "lyrics"));
+});
 test("keyboard navigation skips disabled items and wraps", () => {
   const enabled = [0, 2, 4];
   assert.equal(nextMenuIndex(0, 1, enabled), 2);

@@ -37,6 +37,62 @@ pub struct MediaPlayer {
     pub playing: bool,
     pub default: bool,
     pub available_controls: MediaPlayerAvailableControls,
+    /// Per-session instance key, unique among same-app replacements (optional so old
+    /// producers and cached payloads remain compatible).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), ts(optional = nullable))]
+    pub instance_id: Option<String>,
+    /// Playback type reported by the OS (music, video, image or unknown).
+    #[serde(default)]
+    #[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), ts(optional = nullable))]
+    pub kind: MediaPlayerKind,
+    /// Normalized capabilities derived from the OS controls and playback metadata.
+    #[serde(default)]
+    #[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), ts(optional = nullable))]
+    pub capabilities: MediaPlayerCapabilities,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[cfg_attr(
+    all(feature = "gen-binds", not(feature = "salvo")),
+    derive(ts_rs::TS),
+    ts(export)
+)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), ts(repr(enum = name)))]
+pub enum MediaPlayerKind {
+    #[default]
+    Unknown,
+    Music,
+    Video,
+    Image,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), ts(repr(enum = name)))]
+pub enum MediaPlayerLyricsCapability {
+    #[default]
+    None,
+    QqLocalCache,
+}
+
+/// Controls the current UI may offer for this session. Each flag is independent: an app
+/// can be playable but not seekable, or seekable but without next/previous.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(all(feature = "gen-binds", not(feature = "salvo")), derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MediaPlayerCapabilities {
+    pub play: bool,
+    pub pause: bool,
+    pub toggle_play_pause: bool,
+    pub previous: bool,
+    pub next: bool,
+    pub seek: bool,
+    /// Synchronized-lyrics source currently available for this session.
+    #[serde(default)]
+    pub lyrics: MediaPlayerLyricsCapability,
 }
 
 #[derive(Debug, Default, Clone, Serialize)]
