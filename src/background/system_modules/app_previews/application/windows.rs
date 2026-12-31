@@ -45,9 +45,7 @@ impl AppPreviewsSystem for WindowsAppPreviews {
             }
             match event {
                 // A chat notification or unread-count title update must not request synchronous painting.
-                WindowEvent::RectChanged => {
-                    on_event(PreviewsSysEvent::WindowChanged { hwnd })
-                }
+                WindowEvent::RectChanged => on_event(PreviewsSysEvent::WindowChanged { hwnd }),
                 WindowEvent::Unminimized => on_event(PreviewsSysEvent::WindowRestored { hwnd }),
                 _ => {}
             }

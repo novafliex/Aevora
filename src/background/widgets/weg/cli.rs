@@ -9,12 +9,11 @@ use seelen_core::{
 
 use crate::{
     error::Result,
-    platform::{
-        shell,
-        window::Window,
-    },
+    platform::{shell, window::Window},
     state::WEG_ITEMS_MANAGER,
-    system_modules::{apps::UserAppsManager, start::StartMenuManager, system_tray::SystemTrayManager},
+    system_modules::{
+        apps::UserAppsManager, start::StartMenuManager, system_tray::SystemTrayManager,
+    },
 };
 
 /// Mirrors `getWindowsForItem` from the frontend (see `weg/appManagement/appIdentity.ts`).
@@ -30,15 +29,22 @@ fn normalized_path(path: &str) -> String {
 fn item_executables(item: &WegItemData) -> HashSet<String> {
     let mut paths = HashSet::new();
     let item_path = normalized_path(&item.path.to_string_lossy());
-    if item_path.ends_with(".exe") { paths.insert(item_path.clone()); }
+    if item_path.ends_with(".exe") {
+        paths.insert(item_path.clone());
+    }
     if let Some(relaunch) = &item.relaunch {
         paths.insert(normalized_path(&relaunch.command));
     }
     for entry in StartMenuManager::instance().get_all() {
-        if (item.umid.as_ref().zip(entry.umid.as_ref()).is_some_and(|(a,b)| a.eq_ignore_ascii_case(b))) || normalized_path(&entry.path.to_string_lossy()) == item_path {
-            if let Some(target) = &entry.target {
-                paths.insert(normalized_path(&target.to_string_lossy()));
-            }
+        if ((item
+            .umid
+            .as_ref()
+            .zip(entry.umid.as_ref())
+            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b)))
+            || normalized_path(&entry.path.to_string_lossy()) == item_path)
+            && let Some(target) = &entry.target
+        {
+            paths.insert(normalized_path(&target.to_string_lossy()));
         }
     }
     paths
@@ -53,9 +59,15 @@ fn get_windows_for_item<'a>(
         .iter()
         .filter(|w| {
             if item.umid.is_some() && w.umid.is_some() {
-                return item.umid.as_ref().zip(w.umid.as_ref()).is_some_and(|(a,b)| a.eq_ignore_ascii_case(b));
+                return item
+                    .umid
+                    .as_ref()
+                    .zip(w.umid.as_ref())
+                    .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
             }
-            if item.umid.is_none() && w.umid.is_some() && w.relaunch.is_some() { return false; }
+            if item.umid.is_none() && w.umid.is_some() && w.relaunch.is_some() {
+                return false;
+            }
 
             let win_path = w
                 .process
@@ -69,8 +81,12 @@ fn get_windows_for_item<'a>(
                 return false;
             }
 
-            executables.contains(&win_path) ||
-                (item.umid.as_ref().is_some_and(|id| id.eq_ignore_ascii_case("netease.uuyc")) && win_path.ends_with("/gameviewer.exe"))
+            executables.contains(&win_path)
+                || (item
+                    .umid
+                    .as_ref()
+                    .is_some_and(|id| id.eq_ignore_ascii_case("netease.uuyc"))
+                    && win_path.ends_with("/gameviewer.exe"))
         })
         .collect()
 }
@@ -109,14 +125,20 @@ pub fn process(cmd: WegCli) -> Result<()> {
 
         if windows.is_empty() {
             let tray = SystemTrayManager::instance();
-            let matching: Vec<_> = tray.icons().into_iter().filter(|icon| {
-                let path = normalized_path(&icon.executable_path.to_string_lossy());
-                path != "c:/windows/explorer.exe" && executables.contains(&path)
-            }).collect();
+            let matching: Vec<_> = tray
+                .icons()
+                .into_iter()
+                .filter(|icon| {
+                    let path = normalized_path(&icon.executable_path.to_string_lossy());
+                    path != "c:/windows/explorer.exe" && executables.contains(&path)
+                })
+                .collect();
             if matching.len() == 1 {
                 return tray.send_action(&matching[0].session_id, &SystrayIconAction::LeftClick);
             }
-            if !matching.is_empty() { return Ok(()); }
+            if !matching.is_empty() {
+                return Ok(());
+            }
             let command = inner_data
                 .relaunch
                 .as_ref()
@@ -135,9 +157,7 @@ pub fn process(cmd: WegCli) -> Result<()> {
         } else {
             // Launch or Activate: bring the most recently used window to the front. An
             // application that is already in the foreground is left as it is.
-            let recent = windows
-                .iter()
-                .max_by_key(|w| w.last_foreground_at);
+            let recent = windows.iter().max_by_key(|w| w.last_foreground_at);
             if let Some(w) = recent {
                 let window = Window::from(w.id.handle);
                 if window.is_window() {

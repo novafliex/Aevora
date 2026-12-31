@@ -14,7 +14,7 @@ import { dockStateActions } from "./state/items.svelte.ts";
 import { fullSettings } from "./state/settings.svelte.ts";
 import { jumpListsState } from "./state/jumpLists.ts";
 import { getAppTrayIcons, isRunningInTray } from "./state/tray.svelte.ts";
-import { activateWindow, launchOrActivate, mostRecentWindow, supportsNewWindow } from "./appManagement/launchOrActivate.ts";
+import { activateWindow, launchOrActivate, mostRecentWindow, openAevoraMenu, supportsNewWindow } from "./appManagement/launchOrActivate.ts";
 import { launchItem } from "./appManagement/launch.ts";
 import { iconPackManager } from "libs/ui/svelte/components/Icon/index.ts";
 import { prefersDarkColorScheme } from "libs/ui/svelte/runes/DarkMode.svelte.ts";
@@ -108,6 +108,7 @@ async function refreshOpenMenu(args: MenuArgs) {
 }
 
 export function openUserApplicationContextMenu(args: MenuArgs) {
+  if (openAevoraMenu(args.item, getAppTrayIcons(args.item))) return;
   current = args;
   invoke(SeelenCommand.TriggerContextMenu, {
     menu: buildUserApplicationContextMenu(args),

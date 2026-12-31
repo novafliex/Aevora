@@ -60,7 +60,7 @@ impl WegItemsManager {
                 *guard = items;
                 return Ok(result);
             }
-            if serde_yaml::from_slice::<WegItems >(&old).is_ok() {
+            if serde_yaml::from_slice::<WegItems>(&old).is_ok() {
                 atomic_write_file(&path.with_extension("yml.last-good"), &old)?;
             }
         }
@@ -112,7 +112,8 @@ impl WegItemsManager {
                     .center
                     .into_iter()
                     .find(|item| matches!(item, WegItem::AppOrFile(app) if app.path.is_file()));
-                items.center = fresh_dock_center(std::mem::take(&mut items.center), explorer_fallback);
+                items.center =
+                    fresh_dock_center(std::mem::take(&mut items.center), explorer_fallback);
             }
             items.sanitize();
             atomic_write_file(&path, serde_yaml::to_string(&items)?.as_bytes())?;
@@ -268,7 +269,10 @@ fn initial_items() -> WegItems {
         center: vec![WegItem::AppOrFile(WegItemData {
             id: Uuid::new_v4(),
             umid: None,
-            path: std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_default().join("explorer.exe"),
+            path: std::env::var_os("SystemRoot")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_default()
+                .join("explorer.exe"),
             display_name: t!("file_explorer").to_string(),
             pinned: true,
             prevent_pinning: false,
@@ -316,7 +320,9 @@ mod tests {
     #[test]
     fn adding_media_keeps_pins_and_respects_existing_placement() {
         let mut items = initial_items();
-        items.right.retain(|item| !matches!(item, WegItem::Media { .. }));
+        items
+            .right
+            .retain(|item| !matches!(item, WegItem::Media { .. }));
         let original = serde_json::to_value(&items).unwrap();
         ensure_media_item(&mut items);
         let media = items.right.pop().unwrap();
@@ -332,7 +338,15 @@ mod tests {
         ensure_media_item(&mut items);
         let repeated = serde_json::to_value(&items).unwrap();
         assert_eq!(repeated, placed);
-        assert_eq!(repeated["left"].as_array().unwrap().iter().filter(|item| item["type"] == "Media").count(), 1);
+        assert_eq!(
+            repeated["left"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|item| item["type"] == "Media")
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -500,7 +514,12 @@ mod tests {
         assert_eq!(items1.right.len(), items2.right.len());
     }
 
-    fn test_app(display_name: &str, umid: Option<&str>, path: &str, relaunch: Option<&str>) -> WegItem {
+    fn test_app(
+        display_name: &str,
+        umid: Option<&str>,
+        path: &str,
+        relaunch: Option<&str>,
+    ) -> WegItem {
         WegItem::AppOrFile(WegItemData {
             id: Uuid::new_v4(),
             display_name: display_name.to_string(),
@@ -542,15 +561,46 @@ mod tests {
                 &explorer_lnk,
                 Some(r"C:\Windows\explorer.exe"),
             ),
-            test_app("Chrome", None, &temp_lnk(&dir, "Chrome"), Some(r"C:\Chrome\chrome.exe")),
-            test_app("Edge", None, &temp_lnk(&dir, "Edge"), Some(r"C:\Edge\msedge.exe")),
-            test_app("Firefox", None, &temp_lnk(&dir, "Firefox"), Some(r"C:\Firefox\firefox.exe")),
-            test_app("VS Code", None, &temp_lnk(&dir, "Code"), Some(r"C:\Code\Code.exe")),
+            test_app(
+                "Chrome",
+                None,
+                &temp_lnk(&dir, "Chrome"),
+                Some(r"C:\Chrome\chrome.exe"),
+            ),
+            test_app(
+                "Edge",
+                None,
+                &temp_lnk(&dir, "Edge"),
+                Some(r"C:\Edge\msedge.exe"),
+            ),
+            test_app(
+                "Firefox",
+                None,
+                &temp_lnk(&dir, "Firefox"),
+                Some(r"C:\Firefox\firefox.exe"),
+            ),
+            test_app(
+                "VS Code",
+                None,
+                &temp_lnk(&dir, "Code"),
+                Some(r"C:\Code\Code.exe"),
+            ),
         ];
-        let fallback = test_app("File Explorer fallback", None, r"C:\Windows\explorer.exe", None);
+        let fallback = test_app(
+            "File Explorer fallback",
+            None,
+            r"C:\Windows\explorer.exe",
+            None,
+        );
         let center = fresh_dock_center(imported, Some(fallback));
         assert_eq!(center.len(), FRESH_DOCK_PIN_LIMIT);
-        assert_eq!(center.iter().filter(|item| is_explorer_item(app_data(item))).count(), 1);
+        assert_eq!(
+            center
+                .iter()
+                .filter(|item| is_explorer_item(app_data(item)))
+                .count(),
+            1
+        );
         assert_eq!(app_data(&center[0]).display_name, "File Explorer");
         assert_eq!(app_data(&center[1]).display_name, "Chrome");
         assert_eq!(app_data(&center[3]).display_name, "Firefox");

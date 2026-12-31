@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { test } from "node:test";
 import { isSameAppItem, isWindowOfItem } from "./appIdentity.ts";
 import "./test-loader.mjs";
-const { LAUNCH_LOCK_MS, launchOrActivate, isLaunchPending, mostRecentWindow } = await import("./launchOrActivate.ts");
+const { LAUNCH_LOCK_MS, launchOrActivate, openAevoraMenu, isLaunchPending, mostRecentWindow } = await import("./launchOrActivate.ts");
 import type { SysTrayIcon, UserAppWindow } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 
@@ -102,6 +102,21 @@ test("launch lock: a window that is already in front is activated, never minimiz
   const toggle = calls.find((c) => c.command === "toggle");
   assert.deepEqual(toggle?.args, { id: "1_0_0", wasFocused: false });
   assert.ok(LAUNCH_LOCK_MS > 0);
+});
+
+test("Aevora opens settings directly and routes only right-click to its tray menu", async () => {
+  reset();
+  const path = "D:/Software/Aevora Desktop/AEVORA.exe";
+  const app = item({ id: "aevora", path });
+  const icons = trays({ sessionId: "self", executablePath: path });
+  await launchOrActivate(app, [], icons);
+  await launchOrActivate(app, [win({ process: { id: 10, path } })]);
+  assert.equal(isLaunchPending(app), false);
+  assert.equal(openAevoraMenu(app, []), false);
+  assert.equal(openAevoraMenu(app, icons), true);
+  assert.deepEqual(calls.map(c => c.command), ["widget", "widget", "tray_action"]);
+  assert.deepEqual(calls[0]?.args, { payload: { id: "@seelen/settings" } });
+  assert.deepEqual(calls[2]?.args, { id: "self", action: "RightClick" });
 });
 
 test("expired pending launch entries cannot become active again after the clock changes", async () => {

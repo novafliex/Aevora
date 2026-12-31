@@ -170,6 +170,52 @@
 </div>
 
 <style>
+  /* Indicators belong to the slot, independent of the icon and counter flow. */
+  :global(.taskbar.horizontal) .weg-item-overlay > .weg-item-open-sign {
+    position: absolute;
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+    transform: none;
+    border-radius: 999px;
+    margin: 0;
+    pointer-events: none;
+  }
+  :global(.taskbar.horizontal.bottom) .weg-item-overlay > .weg-item-open-sign {
+    top: auto;
+    bottom: -2px;
+  }
+  :global(.taskbar.horizontal.top) .weg-item-overlay > .weg-item-open-sign {
+    top: -2px;
+    bottom: auto;
+  }
+  :global(.taskbar.horizontal) .weg-item-overlay > .weg-item-instance-counter-badge {
+    position: absolute;
+    inset: 0 0 auto auto;
+    translate: none;
+    min-width: 14px;
+    padding-inline: 3px;
+    border-radius: 8px;
+    background: #303034;
+    color: white;
+    font: 600 10px/14px "Segoe UI", sans-serif;
+    text-align: center;
+    pointer-events: none;
+  }
+  :global(.taskbar.horizontal) .weg-item-overlay > .weg-item-badge {
+    position: absolute;
+  }
+  :global(.taskbar.horizontal) .weg-item-overlay:has(.weg-item-badge) > .weg-item-instance-counter-badge {
+    inset: 0 auto auto 0;
+  }
+
+  :global(.taskbar.horizontal) .weg-item-overlay > .weg-item-badge:not(:has(img, svg, .weg-item-badge-color)) {
+    background: #303034;
+    color: white;
+    text-align: center;
+    box-shadow: 0 0 0 1px #ffffff38;
+  }
+
   .weg-item-badge-color {
     width: 100%;
     height: 100%;

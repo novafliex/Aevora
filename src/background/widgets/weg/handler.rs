@@ -66,10 +66,16 @@ impl crate::tauri_handlers::Handlers {
 
         let mut candidates = Vec::new();
         for window in Window::enumerate()? {
-            if window.is_visible() || window.is_desktop() || window.is_uac_prompt() || !window.is_user_app_window() {
+            if window.is_visible()
+                || window.is_desktop()
+                || window.is_uac_prompt()
+                || !window.is_user_app_window()
+            {
                 continue;
             }
-            let Ok(path) = window.exe_path() else { continue };
+            let Ok(path) = window.exe_path() else {
+                continue;
+            };
             // the dock sends the path with forward slashes
             if path.to_string_lossy().to_lowercase().replace('\\', "/") != wanted {
                 continue;
@@ -77,7 +83,9 @@ impl crate::tauri_handlers::Handlers {
             if window.title().trim().is_empty() {
                 continue;
             }
-            let Ok(rect) = window.inner_rect() else { continue };
+            let Ok(rect) = window.inner_rect() else {
+                continue;
+            };
             if rect.right - rect.left < 400 || rect.bottom - rect.top < 300 {
                 continue;
             }
@@ -89,7 +97,10 @@ impl crate::tauri_handlers::Handlers {
         let mut shown = 0;
         for window in to_show {
             if let Err(error) = window.set_state(WindowState::Shown) {
-                log::warn!("Failed to show a hidden window of {}: {error}", exe.display());
+                log::warn!(
+                    "Failed to show a hidden window of {}: {error}",
+                    exe.display()
+                );
                 continue;
             }
             shown += 1;

@@ -72,10 +72,9 @@ impl SeelenWeg {
     }
 
     pub(crate) fn restore_taskbar_if_desired() -> Result<()> {
-        TASKBAR_GATE.restore_if(
-            Self::should_hide_native_taskbar,
-            || ServicePipe::request_sync(SvcAction::RestoreNativeTaskbar),
-        )?;
+        TASKBAR_GATE.restore_if(Self::should_hide_native_taskbar, || {
+            ServicePipe::request_sync(SvcAction::RestoreNativeTaskbar)
+        })?;
         Ok(())
     }
 
@@ -95,7 +94,10 @@ impl SeelenWeg {
         }
         match (guard, restored) {
             (Ok(()), Ok(())) => Ok(()),
-            (Err(guard), Err(service)) => Err(format!("Taskbar guard detach failed: {guard}; service restore failed: {service}").into()),
+            (Err(guard), Err(service)) => Err(format!(
+                "Taskbar guard detach failed: {guard}; service restore failed: {service}"
+            )
+            .into()),
             (Err(error), _) | (_, Err(error)) => Err(error),
         }
     }
@@ -105,7 +107,8 @@ impl SeelenWeg {
     pub fn listen_for_taskbar_changes() {
         #[cfg(windows)]
         imp::on_native_taskbars_recreated(|| {
-            if FULL_STATE.load().is_weg_enabled() && crate::aevora_tray::is_aevora_desktop_active() {
+            if FULL_STATE.load().is_weg_enabled() && crate::aevora_tray::is_aevora_desktop_active()
+            {
                 Self::queue_native_taskbar_hide();
             }
         });

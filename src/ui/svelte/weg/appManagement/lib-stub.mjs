@@ -17,6 +17,7 @@ export function reset() {
   calls.length = 0;
 }
 export const SeelenCommand = {
+  TriggerWidget: "widget",
   Run: "run",
   WegToggleWindowState: "toggle",
   GetStartMenuItems: "start_menu",

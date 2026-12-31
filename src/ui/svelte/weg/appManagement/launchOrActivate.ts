@@ -1,5 +1,5 @@
 import { invoke, SeelenCommand } from "@seelen-ui/lib";
-import type { SysTrayIcon, UserAppWindow } from "@seelen-ui/lib/types";
+import type { SysTrayIcon, UserAppWindow, WidgetId } from "@seelen-ui/lib/types";
 import { SystrayIconAction } from "@seelen-ui/lib/types";
 import type { AppOrFileWegItem } from "../types.ts";
 import { launchItem } from "./launch.ts";
@@ -51,11 +51,29 @@ export function activateWindow(window: UserAppWindow): Promise<void> {
   return invoke(SeelenCommand.WegToggleWindowState, { id: window.id, wasFocused: false });
 }
 
+function isAevora(item: AppOrFileWegItem, icons: readonly SysTrayIcon[]) {
+  const executable = executableOfItem(item) || icons[0]?.executablePath?.toLowerCase().replaceAll("\\", "/");
+  return executable?.split("/").at(-1) === "aevora.exe";
+}
+
+export function openAevoraMenu(item: AppOrFileWegItem, icons: readonly SysTrayIcon[]) {
+  const icon = icons[0];
+  if (!icon || icons.length !== 1 || !isAevora(item, icons)) return false;
+  invoke(SeelenCommand.SendSystemTrayIconAction, {
+    id: icon.sessionId, action: SystrayIconAction.RightClick,
+  }).catch(console.error);
+  return true;
+}
+
 export async function launchOrActivate(
   item: AppOrFileWegItem,
   windows: readonly UserAppWindow[],
   trayIcons: readonly SysTrayIcon[] = [],
 ) {
+  if (isAevora(item, trayIcons)) {
+    await invoke(SeelenCommand.TriggerWidget, { payload: { id: "@seelen/settings" as WidgetId } });
+    return;
+  }
   const now = Date.now();
   pruneExpiredLaunches(now);
   const window = mostRecentWindow(windows);

@@ -6,7 +6,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use seelen_core::system_state::{FocusedApp, UserAppWindow, WindowAttention, WindowHandle, WindowIdentity};
+use seelen_core::system_state::{
+    FocusedApp, UserAppWindow, WindowAttention, WindowHandle, WindowIdentity,
+};
 
 use crate::{
     error::{Result, ResultLogExt},
@@ -97,16 +99,19 @@ impl UserAppsManager {
         let mut removed = None;
         self.interactable_windows.retain(|w| {
             let keep = w.id.handle != hwnd;
-            if !keep { removed = Some(w.id); }
+            if !keep {
+                removed = Some(w.id);
+            }
             keep
         });
         if let Some(id) = removed {
             let native = Window::from(hwnd);
-            if !native.is_visible() && native.id() == id {
-                if let Ok(mut seen) = SEEN_APP_WINDOWS.lock() {
-                    seen.retain(|previous| Window::from(previous.handle).id() == *previous);
-                    seen.insert(id);
-                }
+            if !native.is_visible()
+                && native.id() == id
+                && let Ok(mut seen) = SEEN_APP_WINDOWS.lock()
+            {
+                seen.retain(|previous| Window::from(previous.handle).id() == *previous);
+                seen.insert(id);
             }
             Self::send(UserAppWinEvent::Removed(hwnd));
         }

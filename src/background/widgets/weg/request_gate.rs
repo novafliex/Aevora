@@ -125,7 +125,7 @@ mod tests {
 
         let (tx, rx) = std::sync::mpsc::channel();
         report_guard_detach(tx, true, || panic!("caller handles recovery"));
-        assert_eq!(rx.recv().unwrap(), true);
+        assert!(rx.recv().unwrap());
 
         let (tx, rx) = std::sync::mpsc::channel();
         drop(rx);

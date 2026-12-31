@@ -323,10 +323,10 @@ impl AppPreviewsManager {
         let identities = interactable_identities();
         let mut map = HashMap::new();
         self.previews.for_each(|(k, v)| {
-            if let (Some(id), Some(preview)) = (identities.get(k), &v.preview) {
-                if *id == v.ticket.identity {
-                    map.insert(*id, preview.clone());
-                }
+            if let (Some(id), Some(preview)) = (identities.get(k), &v.preview)
+                && *id == v.ticket.identity
+            {
+                map.insert(*id, preview.clone());
             }
         });
         map
@@ -336,10 +336,10 @@ impl AppPreviewsManager {
         let identities = interactable_identities();
         let mut map = HashMap::new();
         self.previews.for_each(|(k, v)| {
-            if let (Some(id), Some(colors)) = (identities.get(k), &v.colors) {
-                if *id == v.ticket.identity {
-                    map.insert(*id, colors.clone());
-                }
+            if let (Some(id), Some(colors)) = (identities.get(k), &v.colors)
+                && *id == v.ticket.identity
+            {
+                map.insert(*id, colors.clone());
             }
         });
         map

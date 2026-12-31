@@ -281,6 +281,21 @@
     display:grid; place-items:center;
   }
   .capacity-arrow:hover { background:var(--slu-std-ui-hover-overlay, rgba(255,255,255,.09)); }
+  /* Give application and system icons the same center within each square slot. */
+  .dock-app-track :global(.weg-item-overlay:has(> .weg-item .weg-item-icon)),
+  .dock-app-track :global(.weg-item-overlay > .weg-item:has(.weg-item-icon)) {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+  }
+  .dock-app-track :global(.weg-item-overlay > .weg-item .weg-item-icon) {
+    display: block;
+    margin: 0;
+    object-fit: contain;
+  }
   :global(.dock-app-track .weg-item-overlay) {
     transition: transform var(--dock-animation-duration, 180ms) cubic-bezier(.2,.8,.2,1);
     transform-origin: center center;

@@ -30,9 +30,9 @@ use windows::{
 use windows_core::Owned;
 
 use crate::{
-    widgets::weg::SeelenWeg,
     error::{Result, ResultLogExt},
     utils::constants::SEELEN_COMMON,
+    widgets::weg::SeelenWeg,
     windows_api::WindowsApi,
 };
 
@@ -198,8 +198,12 @@ pub fn detach_taskbar_guard() -> Result<()> {
     match rx.recv_timeout(Duration::from_secs(6)) {
         Ok(true) => Ok(()),
         Ok(false) => Err("Timed out waiting for native taskbar guard to detach".into()),
-        Err(mpsc::RecvTimeoutError::Timeout) => Err("Timed out waiting for taskbar guard worker".into()),
-        Err(mpsc::RecvTimeoutError::Disconnected) => Err("Taskbar guard worker stopped before confirming detach".into()),
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            Err("Timed out waiting for taskbar guard worker".into())
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            Err("Taskbar guard worker stopped before confirming detach".into())
+        }
     }
 }
 

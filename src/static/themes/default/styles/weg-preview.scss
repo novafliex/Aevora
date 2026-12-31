@@ -98,7 +98,7 @@ $itemSize: 256px;
   display: flex;
   align-items: center;
   gap: 2px;
-  width: $itemSize + var(--spacing-xs) * 2;
+  width: calc(#{$itemSize} + var(--spacing-xs) * 2);
   padding: 4px 6px 4px 4px;
   border-radius: var(--radius-m);
   background-color: var(--slu-std-bg-light-color);
