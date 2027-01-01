@@ -69,7 +69,12 @@ $effect.root(() => {
   $effect(() => {
     Widget.self.window.setIgnoreCursorEvents(!showing);
     if (showing) {
+      // Keep the window natively hidden while idle so WebView2 does not compose or
+      // probe an invisible overlay; show it again for the HUD before raising it.
+      Widget.self.show().catch(console.error);
       invoke(SeelenCommand.SetSelfZOrder, { zOrder: ZOrder.Top });
+    } else {
+      Widget.self.hide().catch(console.error);
     }
   });
 });
