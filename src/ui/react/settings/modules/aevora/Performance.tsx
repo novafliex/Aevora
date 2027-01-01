@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 import {
   getHardwareAcceleration,
   getPollingInterval,
+  getSharedWidgetRenderer,
   getSuspendOnGameMode,
   setHardwareAcceleration,
   setPollingInterval,
+  setSharedWidgetRenderer,
   setSuspendOnGameMode,
 } from "../general/application.ts";
 import { PerformanceSettings } from "../general/infra/Performance.tsx";
-import { getUnstableOptimizations, setUnstableOptimizations } from "../developer/application.ts";
 
 import { SettingsGroup, SettingsOption } from "../../components/SettingsBox/index.tsx";
 
@@ -19,7 +20,7 @@ export function Performance() {
   const hardwareAcceleration = getHardwareAcceleration();
   const pollingInterval = getPollingInterval();
   const suspendOnGameMode = getSuspendOnGameMode();
-  const unstableOptimizations = getUnstableOptimizations();
+  const sharedWidgetRenderer = getSharedWidgetRenderer();
   const zh = navigator.language.startsWith("zh");
   const { t } = useTranslation();
 
@@ -33,7 +34,7 @@ export function Performance() {
               ? "合并桌面组件的渲染进程，显著降低内存；某个组件崩溃时会影响所有组件。修改后需重启。"
               : "Merge desktop component renderers to save memory; a component crash then affects all components. Restart required."
           }
-          action={<Switch value={unstableOptimizations} onChange={setUnstableOptimizations} />}
+          action={<Switch value={sharedWidgetRenderer} onChange={setSharedWidgetRenderer} />}
         />
 
         <SettingsOption

@@ -316,7 +316,7 @@ export function System() {
         <SettingsGroup>
           <SettingsSubGroup label={label("渲染与后台", "Rendering & background")}>
             <SettingsOption
-              label={label("共享 WebView 渲染进程（实验性）", "Shared WebView renderer (experimental)")}
+              label={label("共享 WebView 渲染进程", "Shared WebView renderer")}
               description={label(
                 "合并桌面组件渲染进程以降低内存；某个组件崩溃时会影响其他组件。修改后需重启。",
                 "Merge desktop component renderers to reduce memory; a component crash then affects other components. Restart required.",
@@ -324,9 +324,9 @@ export function System() {
               action={
                 <Switch
                   size="small"
-                  checked={current.value.unstableOptimizations}
-                  onChange={(unstableOptimizations) => {
-                    settings.value = { ...settings.value, unstableOptimizations };
+                  checked={current.value.sharedWidgetRenderer}
+                  onChange={(sharedWidgetRenderer) => {
+                    settings.value = { ...settings.value, sharedWidgetRenderer };
                   }}
                 />
               }

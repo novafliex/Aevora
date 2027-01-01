@@ -36,7 +36,7 @@ impl WidgetWebview {
 
         let args = WebviewArgs::create(
             state.settings.hardware_acceleration || widget.force_hardware_acceleration,
-            state.settings.unstable_optimizations,
+            state.settings.unstable_optimizations || state.settings.shared_widget_renderer,
         );
 
         let url = match widget.loader {
@@ -351,12 +351,13 @@ impl WebviewArgs {
 
     const UNSTABLE_OPTIMIZATIONS: &[&str] = &[
         // Aevora V2.0: share one Chromium renderer across all same-site widget webviews.
-        // Experimental: a widget crash then affects every shared widget, so this stays
-        // behind the unstable_optimizations switch and can be disabled per user.
+        // Now enabled by default through `shared_widget_renderer`; the legacy
+        // `unstable_optimizations` switch still enables it too. A widget crash then
+        // affects every shared widget and is recovered by the liveness reload loop.
         "--process-per-site",
     ];
 
-    pub fn create(with_gpu: bool, unstable_optimizations: bool) -> Self {
+    pub fn create(with_gpu: bool, shared_renderer: bool) -> Self {
         let mut args: Vec<String> = Self::BASE_ARGS.iter().map(|s| s.to_string()).collect();
 
         if with_gpu {
@@ -365,7 +366,7 @@ impl WebviewArgs {
             args.extend(Self::PERFORMANCE_ARGS.iter().map(|s| s.to_string()));
         };
 
-        if unstable_optimizations {
+        if shared_renderer {
             args.extend(Self::UNSTABLE_OPTIMIZATIONS.iter().map(|s| s.to_string()));
         }
 
@@ -412,11 +413,11 @@ mod tests {
     }
 
     #[test]
-    fn unstable_optimizations_share_renderer_only_when_enabled() {
+    fn shared_renderer_flag_is_added_only_when_enabled() {
         for with_gpu in [true, false] {
             let enabled = WebviewArgs::create(with_gpu, true).to_string();
             let disabled = WebviewArgs::create(with_gpu, false).to_string();
-            assert!(enabled.contains("--process-per-site"));
+            assert_eq!(enabled.matches("--process-per-site").count(), 1);
             assert!(!disabled.contains("--process-per-site"));
         }
     }

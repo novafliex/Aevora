@@ -95,6 +95,7 @@ export const hasChanges = computed(() => hasSettingsChanges.value || hasPermissi
 // either setting must remove its restart request.
 export const needRestart = computed(() =>
   settings.value.hardwareAcceleration !== initialRaw.hardwareAcceleration ||
+  settings.value.sharedWidgetRenderer !== initialRaw.sharedWidgetRenderer ||
   settings.value.unstableOptimizations !== initialRaw.unstableOptimizations
 );
 

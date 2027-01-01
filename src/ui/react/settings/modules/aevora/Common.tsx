@@ -130,9 +130,9 @@ export function Common() {
             action={
               <Switch
                 size="small"
-                checked={current.value.unstableOptimizations}
-                onChange={(unstableOptimizations) => {
-                  settings.value = { ...settings.value, unstableOptimizations };
+                checked={current.value.sharedWidgetRenderer}
+                onChange={(sharedWidgetRenderer) => {
+                  settings.value = { ...settings.value, sharedWidgetRenderer };
                 }}
               />
             }

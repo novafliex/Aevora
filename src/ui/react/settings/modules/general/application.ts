@@ -104,6 +104,23 @@ export function setHardwareAcceleration(hardwareAcceleration: boolean) {
 }
 
 /**
+ * Gets the shared WebView renderer setting
+ */
+export function getSharedWidgetRenderer(): boolean {
+  return settings.value.sharedWidgetRenderer;
+}
+
+/**
+ * Sets the shared WebView renderer setting (takes effect after restart)
+ */
+export function setSharedWidgetRenderer(sharedWidgetRenderer: boolean) {
+  settings.value = {
+    ...settings.value,
+    sharedWidgetRenderer,
+  };
+}
+
+/**
  * Gets the suspend on game mode setting
  */
 export function getSuspendOnGameMode(): boolean {

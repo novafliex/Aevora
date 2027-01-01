@@ -539,6 +539,11 @@ pub struct Settings {
     pub hardware_acceleration: bool,
     /// Enable unstable chromium optimizations (e.g. process-per-site). May improve RAM usage but can cause crashes.
     pub unstable_optimizations: bool,
+    /// Share one WebView2 renderer across same-site widget webviews (`--process-per-site`).
+    /// Enabled by default: it collapses the renderer process count to one per profile and
+    /// cuts total memory substantially. Disable it to isolate every widget in its own
+    /// renderer process at the cost of higher RAM usage. Requires an app restart.
+    pub shared_widget_renderer: bool,
     /// interval to poll for system resources like cpu, memory, network usage, etc, in seconds.
     pub polling_interval: u64,
     /// Streaming mode: replaces sensitive information (e.g. emails) with placeholders
@@ -574,6 +579,7 @@ impl Default for Settings {
             wallpaper_collections: Vec::new(),
             hardware_acceleration: true,
             unstable_optimizations: false,
+            shared_widget_renderer: true,
             polling_interval: 3,
             streaming_mode: false,
             backup_sync_enabled: true,
@@ -880,5 +886,25 @@ mod tests {
             SeelenWegSettings::default().temporal_items_visibility,
             WegTemporalItemsVisibility::All
         );
+    }
+
+    #[test]
+    fn shared_widget_renderer_defaults_to_enabled_for_legacy_configs() {
+        assert!(Settings::default().shared_widget_renderer);
+        // Existing profiles predate this field and usually store
+        // `unstableOptimizations: false`; they must still get the shared renderer.
+        let legacy: Settings = serde_json::from_str(
+            r#"{ "unstableOptimizations": false, "hardwareAcceleration": true }"#,
+        )
+        .unwrap();
+        assert!(legacy.shared_widget_renderer);
+        assert!(!legacy.unstable_optimizations);
+    }
+
+    #[test]
+    fn shared_widget_renderer_can_be_disabled_explicitly() {
+        let settings: Settings =
+            serde_json::from_str(r#"{ "sharedWidgetRenderer": false }"#).unwrap();
+        assert!(!settings.shared_widget_renderer);
     }
 }
