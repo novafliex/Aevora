@@ -72,6 +72,36 @@ jobs:
             }
             return $process.ExitCode
           }
+          # NSIS uninstallers copy themselves into the user temp directory, launch that
+          # copy, and let the original process exit with 0 first. Wait for the temporary
+          # uninstaller child to finish before inspecting the installed files.
+          function Invoke-Uninstaller {
+            param([string]$Directory, [int]$TimeoutSeconds = 300)
+            $uninstaller = Join-Path $Directory 'uninstall.exe'
+            if (!(Test-Path -LiteralPath $uninstaller)) { throw "Uninstaller not found: $uninstaller" }
+            $process = Start-Process -WindowStyle Hidden -FilePath $uninstaller -ArgumentList @('/S') -PassThru
+            if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+              try { $process.Kill() } catch {}
+              throw "Uninstaller launcher timed out: $uninstaller"
+            }
+            if ($process.ExitCode -ne 0) { throw "Uninstaller launcher exited $($process.ExitCode)" }
+            $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+            $seenChild = $false
+            while ((Get-Date) -lt $deadline) {
+              $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" -ErrorAction SilentlyContinue)
+              if ($children.Count -gt 0) {
+                $seenChild = $true
+              } elseif ($seenChild -or !(Test-Path -LiteralPath $uninstaller)) {
+                Start-Sleep -Milliseconds 250
+                $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" -ErrorAction SilentlyContinue)
+                if ($children.Count -eq 0) { return }
+              }
+              Start-Sleep -Milliseconds 150
+            }
+            $left = @(Get-ChildItem -LiteralPath $Directory -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+            $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" -ErrorAction SilentlyContinue)
+            throw "Uninstaller did not finish within $TimeoutSeconds seconds (children: $($children.Name -join ', '); files: $($left -join ', '))"
+          }
           function Assert-Success {
             param([string]$Label, [int]$Code)
             if ($Code -ne 0) { throw "$Label exited $Code" }
@@ -140,7 +170,7 @@ jobs:
           if (Test-Path -LiteralPath $freshDir) { Remove-Item -LiteralPath $freshDir -Recurse -Force }
           Assert-Success 'Fresh install' (Invoke-Installer $installer.FullName @('/S', "/D=$freshDir"))
           Assert-Installed $freshDir $expectedVersion 'Fresh install'
-          Assert-Success 'Fresh uninstall' (Invoke-Installer (Join-Path $freshDir 'uninstall.exe') @('/S'))
+          Invoke-Uninstaller $freshDir
           if (Test-Path -LiteralPath (Join-Path $freshDir 'aevora.exe')) { throw 'Fresh uninstall left the application' }
           Assert-NotRegistered 'Fresh uninstall'
           Assert-Profile
@@ -202,7 +232,7 @@ jobs:
           if ((Get-Content -Raw -LiteralPath $legacyTheme) -match 'legacy-theme-sentinel') { throw 'Legacy theme residue was not replaced' }
 
           # Uninstall this version, then reinstall v1.0.0 and upgrade with an intact registration.
-          Assert-Success 'Residue upgrade uninstall' (Invoke-Installer (Join-Path $installDir 'uninstall.exe') @('/S'))
+          Invoke-Uninstaller $installDir
           if (Test-Path -LiteralPath (Join-Path $installDir 'aevora.exe')) { throw 'Uninstall left the application installed' }
           Assert-NotRegistered 'Residue upgrade uninstall'
           Assert-Profile
@@ -269,8 +299,30 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP 'Aevora-smoke'
           $uninstaller = Join-Path $installDir 'uninstall.exe'
           if (Test-Path -LiteralPath $uninstaller) {
-            $process = Start-Process -WindowStyle Hidden -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
-            if ($process.ExitCode -ne 0) { throw "Uninstaller exited $($process.ExitCode)" }
+            $launcher = Start-Process -WindowStyle Hidden -FilePath $uninstaller -ArgumentList '/S' -PassThru
+            if (-not $launcher.WaitForExit(300 * 1000)) {
+              try { $launcher.Kill() } catch {}
+              throw 'Uninstaller launcher timed out'
+            }
+            if ($launcher.ExitCode -ne 0) { throw "Uninstaller exited $($launcher.ExitCode)" }
+            $deadline = (Get-Date).AddSeconds(300)
+            $seenChild = $false
+            $finished = $false
+            while ((Get-Date) -lt $deadline) {
+              $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($launcher.Id)" -ErrorAction SilentlyContinue)
+              if ($children.Count -gt 0) {
+                $seenChild = $true
+              } elseif ($seenChild -or !(Test-Path -LiteralPath $uninstaller)) {
+                Start-Sleep -Milliseconds 250
+                $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($launcher.Id)" -ErrorAction SilentlyContinue)
+                if ($children.Count -eq 0) { $finished = $true; break }
+              }
+              Start-Sleep -Milliseconds 150
+            }
+            if (-not $finished) {
+              $left = @(Get-ChildItem -LiteralPath $installDir -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+              throw "Uninstaller did not finish (files: $($left -join ', '))"
+            }
             if (Test-Path -LiteralPath (Join-Path $installDir 'aevora.exe')) { throw 'Application remains installed' }
             if (Get-ScheduledTask -TaskName 'Aevora Service' -TaskPath '\Aevora\' -ErrorAction SilentlyContinue) { throw 'Startup task remains registered' }
             if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.novafliex.aevora') { throw 'Registration remains' }
