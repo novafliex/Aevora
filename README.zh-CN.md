@@ -1,75 +1,50 @@
-<p align="center">
-  <img src="src/static/icons/app/icon.svg" width="88" alt="Aevora 标志" />
-</p>
+<h1 align="center"><img src="src/static/icons/app/icon.svg" width="36" align="absmiddle" alt="" /> Aevora</h1>
 
-<h1 align="center">Aevora</h1>
-
-<p align="center"><strong>重新定义你的桌面。</strong><br />
-<a href="README.md">English</a> | 简体中文</p>
+<p align="center">把应用、文件和网页按项目放在一起，随时切回熟悉的 Windows 桌面。</p>
 
 <p align="center">
-  <a href="https://github.com/novafliex/Aevora/releases/latest"><strong>下载 Aevora 1.0.1（Windows）</strong></a><br />
-  Windows 10/11 x64 · AGPL-3.0-or-later · 本地优先
+  <a href="https://github.com/novafliex/Aevora/releases"><strong>下载 Windows 版</strong></a>
+  &nbsp; · &nbsp; <a href="changelog.md">更新记录</a>
+  &nbsp; · &nbsp; <a href="README.md">English</a>
 </p>
 
-> Aevora 是由 [Fliex](https://github.com/novafliex) 发起并维护的独立衍生项目，基于 Seelen UI 2.8.13。
->
-> Aevora 与 Seelen UI 原项目无从属关系，也未获得其官方背书。
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png" />
+    <img src="docs/assets/studio-light.png" width="760" alt="Aevora 桌面空间，预览工作区、Dock 和当前曲目" />
+  </picture>
+</p>
 
-Aevora 是一个安静、本地优先的 Windows 桌面工作空间。**1.0.1** 版本带来 **Quiet Minimalism** 设置中心、默认的 **Signature** 桌面模板（原生时钟 + 两组工作区）、可视化桌面编辑、可选 Dock 与桌面组件，以及关闭上游遥测、云同步、账号登录和官方自动更新的本地构建模式。
+<details>
+<summary>对比浅色与深色 · 展开另一种主题</summary>
 
-![Aevora 设置中心 — 外观](docs/assets/settings-appearance.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-light.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-dark.png" />
+    <img src="docs/assets/studio-dark.png" width="760" alt="Aevora 桌面空间，预览工作区、Dock 和当前曲目" />
+  </picture>
+</p>
 
-## 界面截图
+</details>
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/screenshots/desktop-light.png" alt="桌面设置 — 浅色主题" /></td>
-    <td width="50%"><img src="docs/assets/screenshots/components-dark.png" alt="组件设置 — 深色主题" /></td>
-  </tr>
-  <tr>
-    <td><img src="docs/assets/screenshots/dock-dark.png" alt="Dock 设置与实时预览" /></td>
-    <td><img src="docs/assets/screenshots/appearance-dark.png" alt="外观设置" /></td>
-  </tr>
-  <tr>
-    <td><img src="docs/assets/screenshots/interaction-dark.png" alt="交互设置" /></td>
-    <td><img src="docs/assets/screenshots/system-dark.png" alt="系统设置" /></td>
-  </tr>
-</table>
+## 第一次使用
 
-## 1.0.1 版本更新
+1. **安装。** 在发布页选择 Windows 10 / 11 x64 安装包。请先退出旧版 Aevora 和 Seelen UI，并确认已安装 Microsoft Edge WebView2 Runtime。预发布安装包未签名。
+2. **切换桌面。** 从系统托盘的 Aevora 菜单进入 Aevora 桌面。想回到 Windows 时，在同一菜单切回即可。
+3. **整理工作区。** 打开 **设置 → 组件**，进入工作区管理。给工作区起个名字，再把编辑器、项目文件夹和文档网址放在一起，下次开工就能直接找到。
 
-- **更轻量的主题更新**：只有启用的主题设置、主题资源与系统颜色变化时才重建样式；日期变量按分钟边界更新，按天缓存日期名称，隐藏时暂停。
-- **更可靠的 Dock 激活**：冷启动前先核对原生窗口、托盘图标与会话内常驻进程；探测失败时保守处理，重复点击合并，并更新待启动跟踪。
-- **工作区添加入口修复**：支持 `host:port` 及 URL/路径形式，重试提示只关联失败的操作。
-- **可选桌面组件刷新**：便签、日历、待办、性能监视与专注计时组件使用更新后的库重新构建。
+## 按自己的习惯布置桌面
 
-## 1.0.0 版本亮点
+**先选屏幕，再排布局。** 在「桌面空间」切换显示器，查看对应的壁纸和组件位置。点「编辑桌面」拖动或缩放组件，靠近边缘时会自动吸附。点「预览运行效果」查看整体布局。
 
-- **Quiet Minimalism 设置中心**：桌面、组件、Dock、外观、交互、系统六个聚焦页面；侧边栏品牌区与导航对齐；浅色 / 深色 / 跟随系统主题；自动保存。
-- **Signature 默认桌面**：左上角原生时钟具备大号时间、红色强调条和完整英文日期（例如 `Sunday, 20 December 2026`），搭配上下两组工作区（上 3 下 4），按分辨率与 DPI 相对缩放。升级时保留已有壁纸、布局、工作区与 Dock 配置。
-- **真实状态联动**：按所选显示器预览壁纸；Dock 预览与真实 Dock 保持一致；组件启用/停用保留实例；可搜索组件库、工作区管理，以及配置归档 / 导入 / 导出 / 重置。
-- **全新品牌标识**：拆分拱形与圆点标志统一用于设置中心、托盘、安装包、可执行文件与启动资源，产品版本统一为 `1.0.1`。
+**从 Dock 找到要用的窗口。** 固定常用应用，从预览里选中要切换的窗口。听歌时可以在媒体区查看曲目、切换播放来源，或打开桌面歌词。
 
-## 功能概览
+**让外观跟随系统。** 也可以在「外观」里固定使用浅色或深色。单独调整 Aevora 的强调色和卡片透明度，Windows 的系统配色保持不变。
 
-| 模块                | 实际能力                                                                                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **设置中心**        | Quiet Minimalism 设置外壳，包含桌面、组件、Dock、外观、交互、系统六个页面；自动保存；浅色 / 深色 / 跟随系统；侧边栏品牌区与导航对齐。     |
-| **默认桌面**        | 首次启动启用 Signature 模板：英文完整日期原生时钟、两组工作区，适配不同分辨率与 DPI；已有用户可继续使用原有布局。                         |
-| **组件**            | 可搜索组件库、真实形态预览、启用/停用开关、实例数量、编辑位置入口与工作区管理器。                                                         |
-| **外观与壁纸**      | 主题与强调色、Aevora 卡片玻璃透明度实时调节（40–100%）、原生 Windows 壁纸选择与按显示器预览、填充模式、备份与恢复。                       |
-| **桌面布局编辑**    | 右键桌面打开 Aevora 菜单；可视化编辑模式支持拖动/缩放组件、8px 网格与边缘吸附、对齐参考线、撤销/重做、恢复默认、隐藏组件及持久化布局覆盖。 |
-| **可选组件**        | 安装包内置便签、待办清单、性能监视和专注计时；默认关闭，可在 **设置 → 组件** 启用。同名用户组件优先于内置组件加载。                        |
-| **Dock 与桌面外壳** | 兼容 Seelen UI 的 Dock、工具栏、媒体与窗口管理资源；包含 Aevora 的 Dock 动态容量/溢出、自动隐藏恢复与桌面组件层级修复。                    |
-| **本地独立运行**    | `fliex-local` 发布构建关闭上游遥测、云备份、账号登录、Discord RPC、官方更新检查与官方资源商店下载。                                        |
-| **资源系统**        | 组件、主题、插件、图标包与壁纸沿用 Seelen UI 资源模型（`@username/resource`），兼容已有资源与配置。                                        |
-
-### 插件管理
-
-在 **设置 → 插件管理** 中按名称、说明或 ID 搜索。工具栏和 Dock 插件可以放在左侧、中间、右侧，选择“不显示”即可移除入口并保留插件。窗口管理器每次只选一个默认布局，各工作区和显示器的单独设置仍然优先。组件关闭时可以提前配置，重新启用后生效。
-
-### 可选桌面组件
+<details>
+<summary>便签、月历、待办、性能监视与专注计时</summary>
 
 | 组件         | 说明                                               |
 | ------------ | -------------------------------------------------- |
@@ -81,28 +56,51 @@ Aevora 是一个安静、本地优先的 Windows 桌面工作空间。**1.0.1** 
 
 数据保存在本地。如出现“保存失败”，可直接点击重试。读取失败时会保留原文件并暂停编辑，修复文件后可点击重新读取。
 
-<p>
-  <img src="docs/assets/widget-performance.png" width="300" alt="性能监视组件" />
-  <img src="docs/assets/widget-focus.png" width="300" alt="专注计时组件" />
-</p>
+</details>
 
-## 与 Seelen UI 的关系
+<details>
+<summary>管理插件和布局</summary>
 
-Aevora 是**独立衍生项目**，不是 Seelen UI 官方发行版。项目保留上游 Git 历史、AGPL 许可证、版权声明和第三方署名。
+在 **设置 → 插件管理** 中按名称、说明或 ID 搜索。工具栏和 Dock 插件可以放在左侧、中间、右侧，选择“不显示”即可移除入口并保留插件。窗口管理器每次只选一个默认布局，各工作区和显示器的单独设置仍然优先。组件关闭时可以提前配置，重新启用后生效。
 
-- **上游基线：** Seelen UI 2.8.13（上游提交 `f3b80ed`）。
-- **Aevora 新增 / 修改：**
-  Quiet Minimalism 设置中心、Signature 默认桌面模板、玻璃透明度、原生桌面右键菜单与可视化编辑、壁纸备份/恢复、可选桌面组件、本地构建门控、Dock/媒体修复、拆分拱形与圆点品牌标识、文档与打包清理。
+</details>
 
-## 安装
+### 1.0.2 预发布版的播放控制
 
-- **安装包：** [Aevora 1.0.1（Windows x64）](https://github.com/novafliex/Aevora/releases/latest)（未签名构建）。
-- **系统要求：** Windows 10/11 x64 与 Microsoft Edge WebView2 Runtime。
-- 默认安装到 `Fliex\Aevora Desktop`；服务使用 `\Aevora\Aevora Service`；设置入口 `aevora://settings`。
-- 启动前请退出旧版 Aevora 与 Seelen UI。默认保持 Windows 桌面；可用托盘菜单、`aevora-cli desktop aevora` 或 `aevora-cli desktop windows` 切换，用 `aevora-cli settings` 打开设置。
-- 卸载会保留用户配置，已有配置不会自动迁移；详见[路线图](docs/roadmap.md)。
+浏览器同时打开两个播放标签页时，可以手动选定其中一个。即使暂停播放或标签页顺序改变，控制仍跟着选中的会话。关闭它后，迟到的歌词不会覆盖下一首歌。播放器没有提供有效时长时，进度条会禁用拖动。
 
-## 从源码构建
+## 本地数据与隐私
+
+设置、工作区和组件数据保存在本机，卸载时保留用户配置。默认的 `fliex-local` 构建关闭了上游遥测、账号登录、云同步和自动更新。请从发布页手动获取更新。
+
+<details>
+<summary>数据目录与命令行</summary>
+
+- **数据目录：**
+  `%APPDATA%\com.novafliex.aevora`（设置、主题、组件、壁纸与组件数据）、`%LOCALAPPDATA%\com.novafliex.aevora`（缓存、WebView2
+  配置、`logs\Aevora.log`）、`%TEMP%\com.novafliex.aevora`。
+- **可选路径覆盖：** `AEVORA_DATA_DIR`、`AEVORA_CACHE_DIR`、`AEVORA_TEMP_DIR`
+  接受与默认值不同的绝对路径；不会自动移动已有配置。
+- **Aevora 状态文件：** 应用数据目录下的
+  `aevora-appearance.json`、`aevora-desktop-edit.json`、`aevora-wallpaper.json`、`aevora-layouts.json`。
+- **本地构建行为：** `fliex-local` 构建不连接上游遥测、云同步、账号登录、Discord RPC、官方更新或官方资源商店下载；详见
+  [`docs/architecture.md`](docs/architecture.md)。
+- **安全报告：** 请按 [`SECURITY.md`](SECURITY.md) 私下报告，不要公开贴出凭据、个人路径或桌面截图。
+
+从托盘菜单或 `aevora://settings` 打开设置。也可以使用命令行。
+
+```powershell
+aevora-cli settings
+aevora-cli desktop aevora
+aevora-cli desktop windows
+```
+
+</details>
+
+## 开发与贡献
+
+<details>
+<summary>从源码构建与测试</summary>
 
 ### 前置要求
 
@@ -160,20 +158,10 @@ node fliex/desktop-widget-source/focus/build.mjs
 - **打包：** Cargo workspace、npm workspaces、Tauri NSIS 安装器与 NSIS hooks
 - **资源：** 兼容 Seelen UI 的组件/主题/插件 YAML 与 `aevora-cli` CLI
 
-## 数据、隐私与安全
+</details>
 
-- **数据目录：**
-  `%APPDATA%\com.novafliex.aevora`（设置、主题、组件、壁纸与组件数据）、`%LOCALAPPDATA%\com.novafliex.aevora`（缓存、WebView2
-  配置、`logs\Aevora.log`）、`%TEMP%\com.novafliex.aevora`。
-- **可选路径覆盖：** `AEVORA_DATA_DIR`、`AEVORA_CACHE_DIR`、`AEVORA_TEMP_DIR`
-  接受与默认值不同的绝对路径；不会自动移动已有配置。
-- **Aevora 状态文件：** 应用数据目录下的
-  `aevora-appearance.json`、`aevora-desktop-edit.json`、`aevora-wallpaper.json`、`aevora-layouts.json`。
-- **本地构建行为：** `fliex-local` 构建不连接上游遥测、云同步、账号登录、Discord RPC、官方更新或官方资源商店下载；详见
-  [`docs/architecture.md`](docs/architecture.md)。
-- **安全报告：** 请按 [`SECURITY.md`](SECURITY.md) 私下报告，不要公开贴出凭据、个人路径或桌面截图。
-
-## 文档
+<details>
+<summary>项目文档和贡献指南</summary>
 
 - [架构说明](docs/architecture.md)
 - [品牌、许可与兼容标识](docs/aevora-brand.md)
@@ -181,7 +169,7 @@ node fliex/desktop-widget-source/focus/build.mjs
 - [仓库审计报告与验证状态](docs/audit-report.md)
 - [第三方声明](THIRD_PARTY_NOTICES.md) · [NOTICE](NOTICE) · [许可证](LICENSE)
 - [开发者文档](documentation/)（资源、组件、主题、插件、设计系统）
-- [上游 Seelen UI 变更日志](docs/upstream-changelog.md) · [Aevora 变更日志](CHANGELOG.md)
+- [上游 Seelen UI 变更日志](docs/upstream-changelog.md) · [Aevora 变更日志](changelog.md)
 
 ## 参与贡献
 
@@ -189,7 +177,11 @@ node fliex/desktop-widget-source/focus/build.mjs
 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。请勿在 issue
 或提交中包含个人路径、私人桌面截图、凭据或用户配置目录。安全问题请通过 [`SECURITY.md`](SECURITY.md) 报告。
 
+</details>
+
 ## 许可证与上游致谢
+
+Aevora 由 [Fliex](https://github.com/novafliex) 独立维护，基于 Seelen UI 2.8.13（`f3b80ed`）。
 
 - **项目许可证：** [GNU Affero General Public License v3.0 or later](LICENSE)（AGPL-3.0-or-later）。
 - **上游项目：** [Seelen UI](https://github.com/eythaann/Seelen-UI)，感谢 eythaann、上游贡献者以及所有被 Aevora
