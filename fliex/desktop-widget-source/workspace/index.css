@@ -41,12 +41,20 @@ button { appearance: none; font: inherit; color: inherit; }
   box-shadow: none;
   backdrop-filter: none;
 }
-.workspace-card[data-material="solid"] {
+.workspace-card[data-background="true"] {
+  backdrop-filter: blur(18px) saturate(120%);
+}
+.workspace-card[data-material="solid"],
+.workspace-card[data-material="minimal"] {
   background: rgb(17 18 21 / 0.97);
   backdrop-filter: none;
 }
-.workspace-card[data-background="true"] {
-  backdrop-filter: blur(18px) saturate(120%);
+.workspace-card[data-material="bare"],
+.workspace-card[data-material="none"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 .workspace-head {

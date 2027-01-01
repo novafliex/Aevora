@@ -885,7 +885,8 @@ body {
   border: 1px solid var(--aevora-widget-border);
   border-radius: var(--aevora-widget-radius, 12px);
   backdrop-filter: blur(var(--aevora-widget-blur, 0px));
-  &[data-material="none"] { background: transparent; border-color: transparent; backdrop-filter: none; }
+  &[data-material="none"], &[data-material="bare"] { background: transparent; border-color: transparent; backdrop-filter: none; box-shadow: none; }
+  &[data-material="minimal"], &[data-material="solid"] { backdrop-filter: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%); }
   > div { display: flex; align-items: center; justify-content: space-between; }
 }
 .sampleBackdrop {
@@ -932,7 +933,11 @@ body {
       backdrop-filter: blur(4px);
       border: 1px solid #ffffff4d;
     }
-    &[data-material=none]::before {
+    &[data-material=minimal]::before, &[data-material=solid]::before {
+      background: color-mix(in srgb,var(--aevora-surface) 94%, transparent);
+      border: 1px solid #ffffff66;
+    }
+    &[data-material=bare]::before, &[data-material=none]::before {
       background: transparent;
       border: 1px dashed #ffffffaa;
     }
@@ -1973,7 +1978,8 @@ body {
 .canvas > .panel > h2 { margin-block-end: var(--spacing-m); }
 .studio .sampleToggle { padding: 2px; border-radius: var(--aevora-radius-pill); }
 .studio .desktopSurface { color: #fafafa; }
-.sampleStage[data-scene="light"] .desktopSurface[data-material="none"] { color: #1a1a1d; }
+.sampleStage[data-scene="light"] .desktopSurface[data-material="none"],
+.sampleStage[data-scene="light"] .desktopSurface[data-material="bare"] { color: #1a1a1d; }
 @container (min-width: 960px) {
   .canvas[data-page="system"] > .systemIdentity { justify-content: start; }
 }

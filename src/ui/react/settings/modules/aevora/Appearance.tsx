@@ -108,19 +108,19 @@ export function AppearancePage() {
       <SettingsGroup>
         <SettingsSubGroup label={label("默认材质与动效", "Default material & motion")}>
           <SettingsOption
-            label={label("默认玻璃材质", "Default glass material")}
+            label={label("材质预设", "Material preset")}
             description={label(
-              "玻璃使用当前主题与透明度；纯色不透视壁纸；无背景仅保留文字与图标。",
-              "Glass follows the theme and opacity; solid does not show the wallpaper; none keeps only text and icons.",
+              "玻璃：半透明并保留背景模糊；极简：接近纯色的平面，关闭模糊并减少层次；无底：透明背景，仅保留文字、图标与描边提示。全局材质同时作用于组件、面板和 Dock/媒体胶囊。",
+              "Glass keeps translucent depth and backdrop blur; Minimal flattens to a near-opaque surface without blur or extra layering; Bare removes the backing and keeps text, icons and focus cues. The global material applies to widgets, panels and the Dock/media capsule.",
             )}
             action={
-              <div className="materialSamples" role="group" aria-label={label("默认材质", "Default material")}>
-                {(["glass", "solid", "none"] as const).map((glassMaterial) => (
+              <div className="materialSamples" role="group" aria-label={label("材质预设", "Material preset")}>
+                {(["glass", "minimal", "bare"] as const).map((glassMaterial) => (
                   <button key={glassMaterial} type="button" aria-pressed={current.glassMaterial === glassMaterial}
                     onClick={() => void patchAppearance({ glassMaterial })}>
                     <span data-material={glassMaterial} aria-hidden="true" />
                     {glassMaterial === "glass" ? label("玻璃", "Glass") :
-                      glassMaterial === "solid" ? label("纯色", "Solid") : label("无背景", "None")}
+                      glassMaterial === "minimal" ? label("极简", "Minimal") : label("无底", "Bare")}
                   </button>
                 ))}
               </div>

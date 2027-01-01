@@ -2,12 +2,20 @@ import { solidAccent } from "../modules/aevora/contrast.ts";
 import { invoke } from "@seelen-ui/lib";
 import { message } from "antd";
 import { signal } from "@preact/signals";
+import {
+  MATERIAL_SPEC,
+  normalizeMaterial,
+  resolveComponentMaterial,
+  resolvePanelMaterial,
+  resolveWidgetMaterial,
+  type MaterialMode,
+  type PanelPreset,
+} from "./appearanceMaterial.ts";
 
+export type { MaterialMode, PanelPreset } from "./appearanceMaterial.ts";
 export type ThemeMode = "system" | "light" | "dark";
-export type MaterialMode = "glass" | "solid" | "none";
 export type AnimationMode = "full" | "reduced" | "off";
 export type IconStyle = "line" | "filled";
-export type PanelPreset = "glass-dark" | "glass-light" | "minimal-flat";
 export type DensityMode = "compact" | "standard";
 
 export interface ComponentAppearance {
@@ -69,7 +77,7 @@ const defaultComponent = (): ComponentAppearance => ({
 });
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  version: 3,
+  version: MATERIAL_SPEC.currentVersion,
   themeMode: (localStorage.getItem("aevora.settings.mode") as ThemeMode) || "system",
   accent: "#e05252",
   glassOpacity: 100,
@@ -138,9 +146,7 @@ export function applyLocalAppearance(settings: AppearanceSettings) {
   const dark = mode === "dark";
   const accent = /^#[0-9a-fA-F]{6}$/.test(settings.accent || "") ? settings.accent : "#e05252";
   const glassOpacity = Math.min(100, Math.max(40, Number(settings.glassOpacity) || 100));
-  const glassMaterial = ["glass", "solid", "none"].includes(settings.glassMaterial)
-    ? settings.glassMaterial
-    : "glass";
+  const glassMaterial = normalizeMaterial(settings.glassMaterial);
   const surface = dark ? "#111214" : "#f2f3f5";
   const borderColor = dark ? "rgba(255,255,255,0.16)" : "rgba(20,24,32,0.12)";
   const shadowColor = dark ? "0 10px 28px rgba(0,0,0,0.28)" : "0 10px 28px rgba(20,24,32,0.12)";
@@ -205,39 +211,27 @@ export function applyLocalAppearance(settings: AppearanceSettings) {
       : "",
   );
 
-  const panelDark = panelPreset === "glass-dark" ? true : panelPreset === "glass-light" ? false : dark;
-  const panelSurface = panelPreset === "glass-light"
-    ? "#f4f5f7"
-    : panelPreset === "minimal-flat"
-    ? (panelDark ? "#1a1b1e" : "#f5f6f8")
-    : "#141518";
-  const panelAlpha = panelPreset === "minimal-flat" ? 0.97 : 0.58 + 0.34 * (panelOpacity / 100);
-  const panelPct = Math.round(panelAlpha * 100);
-  const panelBlurPx = panelPreset === "minimal-flat" ? 0 : panelBlur;
+  const panel = resolvePanelMaterial({
+    material: glassMaterial,
+    panelPreset,
+    panelOpacity,
+    panelBlur,
+    dark,
+  });
+  const panelDark = panel.dark;
+  const panelSurface = panel.surface;
   const panelCompact = density === "compact";
-  root.style.setProperty("--aevora-panel-bg", `color-mix(in srgb, ${panelSurface} ${panelPct}%, transparent)`);
+  root.style.setProperty("--aevora-panel-bg", panel.background);
   root.style.setProperty("--aevora-panel-solid", panelSurface);
   root.style.setProperty("--aevora-panel-fg", panelDark ? "#f4f5f7" : "#17191e");
   root.style.setProperty("--aevora-panel-fg-secondary", panelDark ? "rgba(244,245,247,0.72)" : "rgba(23,25,30,0.68)");
   root.style.setProperty("--aevora-panel-fg-muted", panelDark ? "rgba(244,245,247,0.48)" : "rgba(23,25,30,0.46)");
   root.style.setProperty("--aevora-panel-surface", panelDark ? "rgba(255,255,255,0.065)" : "rgba(15,23,42,0.055)");
   root.style.setProperty("--aevora-panel-surface-hover", panelDark ? "rgba(255,255,255,0.10)" : "rgba(15,23,42,0.085)");
-  root.style.setProperty(
-    "--aevora-panel-border",
-    panelPreset === "minimal-flat"
-      ? (panelDark ? "rgba(255,255,255,0.16)" : "rgba(15,23,42,0.16)")
-      : (panelDark ? "rgba(255,255,255,0.11)" : "rgba(15,23,42,0.10)"),
-  );
-  root.style.setProperty(
-    "--aevora-panel-shadow",
-    panelPreset === "minimal-flat"
-      ? (panelDark ? "0 6px 18px rgba(0,0,0,0.22)" : "0 6px 18px rgba(15,23,42,0.10)")
-      : (panelDark
-        ? "0 16px 40px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.06)"
-        : "0 16px 40px rgba(15,23,42,0.14), inset 0 1px 0 rgba(255,255,255,0.55)"),
-  );
-  root.style.setProperty("--aevora-panel-blur", `${panelBlurPx}px`);
-  root.style.setProperty("--aevora-panel-backdrop", panelBlurPx <= 0 ? "none" : `blur(${panelBlurPx}px) saturate(1.18)`);
+  root.style.setProperty("--aevora-panel-border", panel.border);
+  root.style.setProperty("--aevora-panel-shadow", panel.shadow);
+  root.style.setProperty("--aevora-panel-blur", `${panel.blurPx}px`);
+  root.style.setProperty("--aevora-panel-backdrop", panel.backdrop);
   root.style.setProperty("--aevora-panel-radius", "18px");
   root.style.setProperty("--aevora-panel-control-radius", "11px");
   root.style.setProperty("--aevora-panel-padding", panelCompact ? "12px" : "14px");
@@ -255,54 +249,39 @@ export function applyLocalAppearance(settings: AppearanceSettings) {
   );
   root.style.setProperty("--aevora-panel-track", panelDark ? "rgba(255,255,255,0.16)" : "rgba(15,23,42,0.14)");
 
-  const widgetAlpha = (0.58 + 0.36 * (glassOpacity / 100)).toFixed(3);
-  root.style.setProperty(
-    "--aevora-widget-bg",
-    glassMaterial === "none"
-      ? "transparent"
-      : glassMaterial === "solid"
-      ? "rgb(17 18 21 / 0.97)"
-      : `rgb(17 18 21 / ${widgetAlpha})`,
-  );
-  root.style.setProperty("--aevora-widget-border", glassMaterial === "none" ? "transparent" : "rgb(255 255 255 / 17%)");
-  root.style.setProperty(
-    "--aevora-widget-shadow",
-    glassMaterial === "none" ? "none" : "inset 0 1px 0 #ffffff17, inset 0 -8px 22px #00000016",
-  );
+  const widget = resolveWidgetMaterial(glassMaterial, glassOpacity);
+  root.style.setProperty("--aevora-widget-bg", widget.background);
+  root.style.setProperty("--aevora-widget-border", widget.border);
+  root.style.setProperty("--aevora-widget-shadow", widget.shadow);
+  root.style.setProperty("--aevora-widget-blur", widget.blur);
 
   const applyComponent = (name: "dock" | "media", component: ComponentAppearance, fallbackWidth: number) => {
     const inherit = component.inherit === true;
-    const opacity = Math.round(
-      Math.min(100, Math.max(40, inherit ? glassOpacity : Number(component.opacity) || 86)),
-    );
-    const blur = Math.round(Math.min(40, Math.max(0, Number(component.blur) || 0)));
-    const radius = Math.round(Math.min(32, Math.max(0, Number(component.radius) || 0)));
-    const material = inherit ? glassMaterial : component.material;
-    const percentage = material === "solid" ? Math.max(opacity, 94) : opacity;
-    root.style.setProperty(
-      `--aevora-${name}-bg`,
-      material === "none"
-        ? "transparent"
-        : `color-mix(in srgb, var(--slu-std-bg-color, ${surface}) ${percentage}%, transparent)`,
-    );
-    root.style.setProperty(`--aevora-${name}-opacity`, `${opacity}%`);
-    root.style.setProperty(`--aevora-${name}-blur`, `${material === "none" ? 0 : blur}px`);
-    root.style.setProperty(`--aevora-${name}-radius`, `${radius}px`);
-    root.style.setProperty(
-      `--aevora-${name}-border`,
-      material === "none" || !component.border ? "0 solid transparent" : `1px solid ${borderColor}`,
-    );
-    root.style.setProperty(
-      `--aevora-${name}-shadow`,
-      material === "none" || !component.shadow
-        ? "none"
-        : `inset 0 1px 0 rgba(255,255,255,0.10), ${shadowColor}`,
-    );
-    root.dataset[`aevora${name[0]!.toUpperCase()}${name.slice(1)}Material`] = material;
+    const numberOr = (value: unknown, fallback: number) => {
+      const number = Number(value);
+      return Number.isFinite(number) ? number : fallback;
+    };
+    const opacity = Math.round(inherit ? glassOpacity : numberOr(component.opacity, 86));
+    const material = inherit ? glassMaterial : normalizeMaterial(component.material);
+    const tokens = resolveComponentMaterial({
+      material,
+      opacity,
+      blur: numberOr(component.blur, 16),
+      border: component.border !== false,
+      shadow: component.shadow !== false,
+      borderColor,
+      shadowColor,
+      surface,
+    });
+    root.style.setProperty(`--aevora-${name}-bg`, tokens.background);
+    root.style.setProperty(`--aevora-${name}-opacity`, tokens.opacity);
+    root.style.setProperty(`--aevora-${name}-blur`, tokens.blur);
+    root.style.setProperty(`--aevora-${name}-radius`, `${Math.round(Math.min(32, Math.max(0, numberOr(component.radius, 18))))}px`);
+    root.style.setProperty(`--aevora-${name}-border`, tokens.border);
+    root.style.setProperty(`--aevora-${name}-shadow`, tokens.shadow);
+    root.dataset[`aevora${name[0]!.toUpperCase()}${name.slice(1)}Material`] = tokens.material;
     if (fallbackWidth) {
-      const width = Math.round(
-        Math.min(426, Math.max(260, Number(component.width) || fallbackWidth)),
-      );
+      const width = Math.round(Math.min(426, Math.max(260, numberOr(component.width, fallbackWidth))));
       root.style.setProperty(`--aevora-${name}-width`, `${width}px`);
     }
   };
@@ -326,8 +305,18 @@ export async function loadAppearance(): Promise<void> {
     const next: AppearanceSettings = {
       ...DEFAULT_APPEARANCE,
       ...parsed,
-      dock: { ...DEFAULT_APPEARANCE.dock, ...(parsed.dock || {}) },
-      media: { ...DEFAULT_APPEARANCE.media, ...(parsed.media || {}) },
+      version: MATERIAL_SPEC.currentVersion,
+      glassMaterial: normalizeMaterial(parsed.glassMaterial ?? DEFAULT_APPEARANCE.glassMaterial),
+      dock: {
+        ...DEFAULT_APPEARANCE.dock,
+        ...(parsed.dock || {}),
+        material: normalizeMaterial(parsed.dock?.material ?? DEFAULT_APPEARANCE.dock.material),
+      },
+      media: {
+        ...DEFAULT_APPEARANCE.media,
+        ...(parsed.media || {}),
+        material: normalizeMaterial(parsed.media?.material ?? DEFAULT_APPEARANCE.media.material),
+      },
     };
     appearance.value = next;
     localStorage.setItem("aevora.settings.mode", next.themeMode);

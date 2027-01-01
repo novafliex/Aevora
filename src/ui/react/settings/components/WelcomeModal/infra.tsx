@@ -226,15 +226,15 @@ export const WelcomeModal = () => {
                 </div>
               </div>
               <div className={cs.fieldRow}>
-                <span>{label("玻璃质感", "Glass material")}</span>
+                <span>{label("材质预设", "Material preset")}</span>
                 <Select
                   size="small"
                   style={{ width: 140 }}
                   value={current.glassMaterial}
                   options={[
                     { value: "glass", label: label("玻璃", "Glass") },
-                    { value: "solid", label: label("纯色", "Solid") },
-                    { value: "none", label: label("无背景", "None") },
+                    { value: "minimal", label: label("极简", "Minimal") },
+                    { value: "bare", label: label("无底", "Bare") },
                   ]}
                   onChange={(glassMaterial) => void patchAppearance({ glassMaterial })}
                 />

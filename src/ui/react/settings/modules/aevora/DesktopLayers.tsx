@@ -142,8 +142,10 @@ function WorkspaceLayer({ raw, screen, box }: { raw: unknown; screen: ScreenImag
       className="stageWorkspace"
       style={{
         borderRadius: config.radius,
-        background: config.material === "none"
+        background: config.material === "bare"
           ? "transparent"
+          : config.material === "minimal"
+          ? "rgb(17 18 21 / 0.97)"
           : "color-mix(in srgb,var(--aevora-surface) " + config.opacity + "%,transparent)",
         "--stage-ws-icon": geometry.iconCqw + "cqw",
         "--stage-ws-title": geometry.titleCqw + "cqw",

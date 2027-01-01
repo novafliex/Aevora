@@ -30,10 +30,17 @@ export function GlassSection() {
       <SettingsSubGroup label={label("玻璃不透明度", "Glass opacity")}>
         <SettingsOption
           label={label("全局默认不透明度", "Default surface opacity")}
-          description={label(
-            "作为便签、待办、月历、性能监视与工作区等组件的默认值；Dock 与媒体胶囊可单独覆盖。",
-            "Default for notes, todo, calendar, performance, workspace and similar components. Dock and media can override it independently.",
-          )}
+          description={
+            current.glassMaterial === "bare"
+              ? label(
+                "无底材质不绘制背景；此滑块仍决定未覆盖材质的 Dock 与媒体胶囊底色。",
+                "Bare material draws no background; this slider still controls Dock and media surfaces that do not override it.",
+              )
+              : label(
+                "作为便签、待办、月历、性能监视与工作区等组件的默认值；Dock 与媒体胶囊可单独覆盖。",
+                "Default for notes, todo, calendar, performance, workspace and similar components. Dock and media can override it independently.",
+              )
+          }
           action={
             <div className="sliderField">
               <Slider

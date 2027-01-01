@@ -3,7 +3,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 
 type EntryType = "app" | "folder" | "file" | "url";
 type Layout = "grid" | "horizontal" | "vertical";
-type Material = "glass" | "solid" | "none";
+type Material = "glass" | "minimal" | "bare";
 
 interface WorkspaceEntry {
   id: string;
@@ -98,10 +98,13 @@ function normalizeConfig(value: Record<string, unknown>): WorkspaceConfig {
       umid: cleanText(raw.umid, 512) || undefined,
     });
   }
-  const material: Material = value.material === "solid" || value.material === "none"
-    ? value.material
+  const rawMaterial = value.material;
+  const material: Material = rawMaterial === "minimal" || rawMaterial === "solid"
+    ? "minimal"
+    : rawMaterial === "bare" || rawMaterial === "none"
+    ? "bare"
     : value.background === false
-    ? "none"
+    ? "bare"
     : "glass";
   return {
     title: cleanText(value.title, 60) || "工作区",
@@ -266,7 +269,7 @@ function render(config: WorkspaceConfig) {
   root.dataset.layout = config.layout;
   root.dataset.signature = config.signature ? String(config.slot) : "";
   root.dataset.material = config.material;
-  root.dataset.background = String(config.material !== "none");
+  root.dataset.background = String(config.material !== "bare");
   root.style.setProperty("--ws-opacity", String(config.opacity / 100));
   root.style.setProperty("--ws-radius", `${config.radius}px`);
   root.style.setProperty("--ws-gap", `${config.gap}px`);

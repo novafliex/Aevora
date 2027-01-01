@@ -54,8 +54,8 @@ function MaterialSelect({
       value={value}
       options={[
         { value: "glass", label: zh ? "玻璃" : "Glass" },
-        { value: "solid", label: zh ? "纯色" : "Solid" },
-        { value: "none", label: zh ? "无背景" : "None" },
+        { value: "minimal", label: zh ? "极简" : "Minimal" },
+        { value: "bare", label: zh ? "无底" : "Bare" },
       ]}
       onChange={onChange}
     />
@@ -141,7 +141,7 @@ function AppearanceControls({
               min={0}
               max={40}
               step={1}
-              disabled={(value.inherit ? appearance.value.glassMaterial : value.material) === "none"}
+              disabled={(value.inherit ? appearance.value.glassMaterial : value.material) !== "glass"}
               value={value.blur}
               {...slider("blur")}
               tooltip={{ formatter: (v) => `${v}px` }}

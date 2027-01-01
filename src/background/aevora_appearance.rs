@@ -1,12 +1,17 @@
 //! Aevora appearance preferences shared across settings and desktop widgets.
 //!
-//! Stored in `aevora-appearance.json`. The global theme, accent and glass settings
-//! provide defaults; Dock and the media capsule can either inherit them or use an
-//! independent appearance. Every webview receives the resolved CSS custom properties
-//! before its own scripts run, and open windows are updated live through the same
-//! `window.__aevoraApplyAppearance` hook.
+//! Stored in `aevora-appearance.json`. The global theme, accent and material
+//! settings provide defaults; Dock and the media capsule can either inherit them or
+//! use an independent appearance. Every webview receives the resolved CSS custom
+//! properties before its own scripts run, and open windows are updated live through
+//! the same `window.__aevoraApplyAppearance` hook.
+//!
+//! Materials are first-class `glass`, `minimal` and `bare`. The legacy names
+//! `solid` and `none` are migrated to `minimal` and `bare` when settings load.
+//! The canonical names, aliases and glass opacity coefficients come from
+//! `src/shared/aevora-materials.json`, which the settings UI reads too.
 
-use std::{path::PathBuf, sync::LazyLock};
+use std::{collections::HashMap, path::PathBuf, sync::LazyLock};
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -26,17 +31,71 @@ const MAX_PANEL_BLUR: u32 = 40;
 const MAX_RADIUS: u32 = 32;
 const MIN_MEDIA_WIDTH: u32 = 260;
 const MAX_MEDIA_WIDTH: u32 = 426;
-const CURRENT_VERSION: u32 = 3;
+const CURRENT_VERSION: u32 = 4;
+
+/// Shared with the settings frontend so Rust and TypeScript resolve the same material names.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MaterialSpec {
+    current_version: u32,
+    default: String,
+    materials: Vec<String>,
+    aliases: HashMap<String, String>,
+    glass: GlassSpec,
+    minimal: MinimalSpec,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GlassSpec {
+    widget_alpha_base: f64,
+    widget_alpha_range: f64,
+    panel_alpha_base: f64,
+    panel_alpha_range: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MinimalSpec {
+    min_alpha: u32,
+}
+
+static MATERIAL_SPEC: LazyLock<MaterialSpec> = LazyLock::new(|| {
+    let spec: MaterialSpec = serde_json::from_str(include_str!("../shared/aevora-materials.json"))
+        .expect("src/shared/aevora-materials.json must be valid material spec");
+    assert_eq!(
+        spec.current_version, CURRENT_VERSION,
+        "src/shared/aevora-materials.json version must match CURRENT_VERSION"
+    );
+    spec
+});
+
+/// Returns the canonical material name for a raw value. Legacy names (`solid`, `none`)
+/// are mapped through the shared alias table; unknown values fall back to the default.
+fn canonical_material(value: &str) -> String {
+    let spec = &*MATERIAL_SPEC;
+    let trimmed = value.trim().to_ascii_lowercase();
+    let candidate = spec
+        .aliases
+        .get(&trimmed)
+        .map(String::as_str)
+        .unwrap_or(trimmed.as_str());
+    if spec.materials.iter().any(|name| name == candidate) {
+        candidate.to_string()
+    } else {
+        spec.default.clone()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct ComponentAppearance {
     /// When true the component follows the global glass opacity/material.
     pub inherit: bool,
     pub opacity: u32,
     pub blur: u32,
     pub radius: u32,
-    /// `glass`, `solid` or `none`.
+    /// `glass`, `minimal` or `bare` (legacy `solid`/`none` are migrated).
     pub material: String,
     pub border: bool,
     pub shadow: bool,
@@ -64,7 +123,7 @@ impl ComponentAppearance {
         self.opacity = self.opacity.clamp(MIN_GLASS_OPACITY, MAX_GLASS_OPACITY);
         self.blur = self.blur.min(MAX_BLUR);
         self.radius = self.radius.min(MAX_RADIUS);
-        self.material = sanitize_material(&self.material);
+        self.material = canonical_material(&self.material);
         self.width = self.width.clamp(MIN_MEDIA_WIDTH, MAX_MEDIA_WIDTH);
     }
 }
@@ -78,7 +137,7 @@ pub struct AppearanceSettings {
     pub theme_mode: String,
     pub accent: String,
     pub glass_opacity: u32,
-    /// `glass`, `solid` or `none`.
+    /// `glass`, `minimal` or `bare` (legacy `solid`/`none` are migrated).
     pub glass_material: String,
     pub font_family: String,
     /// `line` or `filled`.
@@ -163,14 +222,6 @@ fn sanitize_density(value: &str) -> String {
     }
 }
 
-fn sanitize_material(value: &str) -> String {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "solid" => "solid".into(),
-        "none" => "none".into(),
-        _ => "glass".into(),
-    }
-}
-
 fn sanitize_theme_mode(value: &str) -> String {
     match value.trim().to_ascii_lowercase().as_str() {
         "light" => "light".into(),
@@ -223,7 +274,7 @@ impl AppearanceSettings {
         self.glass_opacity = self
             .glass_opacity
             .clamp(MIN_GLASS_OPACITY, MAX_GLASS_OPACITY);
-        self.glass_material = sanitize_material(&self.glass_material);
+        self.glass_material = canonical_material(&self.glass_material);
         self.font_family = sanitize_font_family(&self.font_family);
         self.icon_style = sanitize_icon_style(&self.icon_style);
         self.animation = sanitize_animation(&self.animation);
@@ -399,14 +450,35 @@ pub fn bootstrap_script() -> String {
 
 fn bootstrap_script_for(settings: &AppearanceSettings) -> String {
     let initial = serde_json::to_string(settings).unwrap_or_else(|_| "{}".into());
+    let spec = &*MATERIAL_SPEC;
+    let material_spec = serde_json::json!({
+        "default": spec.default.clone(),
+        "materials": spec.materials.clone(),
+        "aliases": spec.aliases.clone(),
+        "glass": {
+            "widgetAlphaBase": spec.glass.widget_alpha_base,
+            "widgetAlphaRange": spec.glass.widget_alpha_range,
+            "panelAlphaBase": spec.glass.panel_alpha_base,
+            "panelAlphaRange": spec.glass.panel_alpha_range,
+        },
+        "minimal": {
+            "minAlpha": spec.minimal.min_alpha,
+        },
+    })
+    .to_string();
     let template = r#"(() => {
   const initial = __AEVORA_INITIAL__;
+  const spec = __AEVORA_MATERIAL_SPEC__;
   const clamp = (value, min, max, fallback) => {
     const number = Number(value);
     return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
   };
   const hex = (value, fallback) => typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
-  const material = (value) => value === 'solid' || value === 'none' ? value : 'glass';
+  const material = (value) => {
+    const raw = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    const mapped = Object.prototype.hasOwnProperty.call(spec.aliases, raw) ? spec.aliases[raw] : raw;
+    return spec.materials.includes(mapped) ? mapped : spec.default;
+  };
   const animations = new Set(['full', 'reduced', 'off']);
   const darkGrays = { 25: '18%', 50: '21%', 75: '24%', 100: '27%', 200: '36%', 300: '45%', 400: '54%', 500: '63%', 600: '72%', 700: '79%', 800: '86%', 900: '92%' };
   const lightGrays = { 25: '99%', 50: '96%', 75: '93%', 100: '90%', 200: '81%', 300: '72%', 400: '63%', 500: '54%', 600: '45%', 700: '36%', 800: '27%', 900: '18%' };
@@ -500,46 +572,71 @@ fn bootstrap_script_for(settings: &AppearanceSettings) -> String {
     setStyle('aevora-interface-motion', motion);
 
     // Optional Aevora desktop widgets (notes, todo, calendar, performance, focus)
-    // consume these tokens instead of hardcoding a single glass treatment.
-    const widgetAlpha = 0.58 + 0.36 * (glassOpacity / 100);
-    const widgetBackground = glassMaterial === 'none'
+    // consume these tokens instead of hardcoding a single material treatment.
+    // Glass keeps translucent depth, Minimal flattens to a near-opaque surface and
+    // Bare drops the backing completely (text and icons only).
+    const widgetAlpha = spec.glass.widgetAlphaBase + spec.glass.widgetAlphaRange * (glassOpacity / 100);
+    const widgetBackground = glassMaterial === 'bare'
       ? 'transparent'
-      : glassMaterial === 'solid'
+      : glassMaterial === 'minimal'
       ? 'rgb(17 18 21 / 0.97)'
       : 'rgb(17 18 21 / ' + widgetAlpha.toFixed(3) + ')';
     root.style.setProperty('--aevora-widget-bg', widgetBackground);
-    root.style.setProperty('--aevora-widget-border', glassMaterial === 'none' ? 'transparent' : 'rgb(255 255 255 / 17%)');
-    root.style.setProperty('--aevora-widget-shadow', glassMaterial === 'none' ? 'none' : 'inset 0 1px 0 #ffffff17, inset 0 -8px 22px #00000016');
+    root.style.setProperty('--aevora-widget-border', glassMaterial === 'bare' ? 'transparent' : 'rgb(255 255 255 / 17%)');
+    root.style.setProperty('--aevora-widget-shadow', glassMaterial === 'bare'
+      ? 'none'
+      : glassMaterial === 'minimal'
+      ? 'inset 0 1px 0 rgba(255,255,255,0.08)'
+      : 'inset 0 1px 0 #ffffff17, inset 0 -8px 22px #00000016');
+    root.style.setProperty('--aevora-widget-blur', glassMaterial === 'glass' ? '16px' : '0px');
 
     // Shared top-bar popovers (quick settings, media, notifications, network, Bluetooth,
     // keyboard, tray, calendar) consume these variables. Presets share one component tree.
     const panelDark = panelPreset === 'glass-dark' ? true : panelPreset === 'glass-light' ? false : dark;
-    const panelSurface = panelPreset === 'glass-light'
+    let panelSurface = panelPreset === 'glass-light'
       ? '#f4f5f7'
       : panelPreset === 'minimal-flat'
       ? (panelDark ? '#1a1b1e' : '#f5f6f8')
       : '#141518';
-    const panelAlpha = panelPreset === 'minimal-flat'
-      ? 0.97
-      : 0.58 + 0.34 * (panelOpacity / 100);
+    let panelAlpha;
+    let panelBlurPx;
+    if (glassMaterial === 'bare') {
+      panelAlpha = 0;
+      panelBlurPx = 0;
+    } else if (glassMaterial === 'minimal') {
+      panelSurface = panelDark ? '#1a1b1e' : '#f5f6f8';
+      panelAlpha = 0.97;
+      panelBlurPx = 0;
+    } else if (panelPreset === 'minimal-flat') {
+      panelAlpha = 0.97;
+      panelBlurPx = 0;
+    } else {
+      panelAlpha = spec.glass.panelAlphaBase + spec.glass.panelAlphaRange * (panelOpacity / 100);
+      panelBlurPx = panelBlur;
+    }
     const panelPct = Math.round(panelAlpha * 100);
-    const panelBlurPx = panelPreset === 'minimal-flat' ? 0 : panelBlur;
     const panelCompact = density === 'compact';
-    root.style.setProperty('--aevora-panel-bg', 'color-mix(in srgb, ' + panelSurface + ' ' + panelPct + '%, transparent)');
+    root.style.setProperty('--aevora-panel-bg', glassMaterial === 'bare'
+      ? 'transparent'
+      : 'color-mix(in srgb, ' + panelSurface + ' ' + panelPct + '%, transparent)');
     root.style.setProperty('--aevora-panel-solid', panelSurface);
     root.style.setProperty('--aevora-panel-fg', panelDark ? '#f4f5f7' : '#17191e');
     root.style.setProperty('--aevora-panel-fg-secondary', panelDark ? 'rgba(244,245,247,0.72)' : 'rgba(23,25,30,0.68)');
     root.style.setProperty('--aevora-panel-fg-muted', panelDark ? 'rgba(244,245,247,0.48)' : 'rgba(23,25,30,0.46)');
     root.style.setProperty('--aevora-panel-surface', panelDark ? 'rgba(255,255,255,0.065)' : 'rgba(15,23,42,0.055)');
     root.style.setProperty('--aevora-panel-surface-hover', panelDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.085)');
-    root.style.setProperty('--aevora-panel-border', panelPreset === 'minimal-flat'
+    root.style.setProperty('--aevora-panel-border', glassMaterial === 'bare'
+      ? 'transparent'
+      : (glassMaterial === 'minimal' || panelPreset === 'minimal-flat')
       ? (panelDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.16)')
       : (panelDark ? 'rgba(255,255,255,0.11)' : 'rgba(15,23,42,0.10)'));
-    root.style.setProperty('--aevora-panel-shadow', panelPreset === 'minimal-flat'
+    root.style.setProperty('--aevora-panel-shadow', glassMaterial === 'bare'
+      ? 'none'
+      : (glassMaterial === 'minimal' || panelPreset === 'minimal-flat')
       ? (panelDark ? '0 6px 18px rgba(0,0,0,0.22)' : '0 6px 18px rgba(15,23,42,0.10)')
       : (panelDark
         ? '0 16px 40px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.06)'
-        : '0 16px 40px rgba(15,23,42,0.14), inset 0 1px 0 rgba(255,255,255,0.55)'));
+        : '0 16px 40px rgba(15,23,42,0.14), inset 0 1px 0 rgba(255,255,255,0.55)')));
     root.style.setProperty('--aevora-panel-blur', panelBlurPx + 'px');
     root.style.setProperty('--aevora-panel-backdrop', panelBlurPx <= 0 ? 'none' : 'blur(' + panelBlurPx + 'px) saturate(1.18)');
     root.style.setProperty('--aevora-panel-radius', '18px');
@@ -565,16 +662,20 @@ fn bootstrap_script_for(settings: &AppearanceSettings) -> String {
       const mat = inherit ? glassMaterial : material(valueObject.material);
       const border = valueObject.border !== false;
       const shadow = valueObject.shadow !== false;
-      const percentage = mat === 'solid' ? Math.max(opacity, 94) : opacity;
-      const background = mat === 'none'
+      const percentage = mat === 'minimal' ? Math.max(opacity, spec.minimal.minAlpha) : opacity;
+      const background = mat === 'bare'
         ? 'transparent'
         : 'color-mix(in srgb, var(--slu-std-bg-color, ' + surface + ') ' + percentage + '%, transparent)';
       root.style.setProperty('--aevora-' + name + '-bg', background);
       root.style.setProperty('--aevora-' + name + '-opacity', opacity + '%');
-      root.style.setProperty('--aevora-' + name + '-blur', (mat === 'none' ? 0 : blur) + 'px');
+      root.style.setProperty('--aevora-' + name + '-blur', (mat === 'glass' ? blur : 0) + 'px');
       root.style.setProperty('--aevora-' + name + '-radius', radius + 'px');
-      root.style.setProperty('--aevora-' + name + '-border', mat === 'none' || !border ? '0 solid transparent' : '1px solid ' + borderColor);
-      root.style.setProperty('--aevora-' + name + '-shadow', mat === 'none' || !shadow ? 'none' : 'inset 0 1px 0 rgba(255,255,255,0.10), ' + shadowColor);
+      root.style.setProperty('--aevora-' + name + '-border', mat === 'bare' || !border ? '0 solid transparent' : '1px solid ' + borderColor);
+      root.style.setProperty('--aevora-' + name + '-shadow', mat === 'bare' || !shadow
+        ? 'none'
+        : mat === 'minimal'
+        ? shadowColor
+        : 'inset 0 1px 0 rgba(255,255,255,0.10), ' + shadowColor);
       root.dataset['aevora' + name[0].toUpperCase() + name.slice(1) + 'Material'] = mat;
       if (fallbackWidth) {
         root.style.setProperty('--aevora-' + name + '-width', Math.round(clamp(valueObject.width, 260, 426, fallbackWidth)) + 'px');
@@ -607,7 +708,9 @@ fn bootstrap_script_for(settings: &AppearanceSettings) -> String {
     }
   }
 })();"#;
-    template.replace("__AEVORA_INITIAL__", &initial)
+    template
+        .replace("__AEVORA_INITIAL__", &initial)
+        .replace("__AEVORA_MATERIAL_SPEC__", &material_spec)
 }
 
 impl crate::tauri_handlers::Handlers {
@@ -726,7 +829,7 @@ mod tests {
         assert_eq!(settings.dock.opacity, 40);
         assert_eq!(settings.dock.blur, 40);
         assert_eq!(settings.dock.radius, 32);
-        assert_eq!(settings.dock.material, "solid");
+        assert_eq!(settings.dock.material, "minimal");
         assert_eq!(settings.dock.width, 260);
         assert_eq!(settings.media.width, 426);
         assert!(settings.media.inherit);
@@ -755,7 +858,66 @@ mod tests {
         assert!(script.contains("aevoraDensity"));
         assert!(script.contains("minimal-flat"));
         assert!(script.contains("aevora-interface-font"));
+        assert!(script.contains("--aevora-widget-blur"));
         assert!(!script.contains("__AEVORA_INITIAL__"));
+        assert!(!script.contains("__AEVORA_MATERIAL_SPEC__"));
+    }
+
+    #[test]
+    fn shared_material_spec_matches_backend_version_and_migrates_legacy_names() {
+        let spec = &*MATERIAL_SPEC;
+        assert_eq!(spec.current_version, CURRENT_VERSION);
+        assert_eq!(spec.default, "glass");
+        assert_eq!(canonical_material(" Glass "), "glass");
+        assert_eq!(canonical_material("solid"), "minimal");
+        assert_eq!(canonical_material("none"), "bare");
+        assert_eq!(canonical_material("minimal"), "minimal");
+        assert_eq!(canonical_material("bare"), "bare");
+        assert_eq!(canonical_material("unknown"), "glass");
+        assert_eq!(spec.minimal.min_alpha, 94);
+
+        let mut legacy: AppearanceSettings = serde_json::from_str(
+            r#"{"version":3,"glassMaterial":"solid","dock":{"material":"none","inherit":false}}"#,
+        )
+        .unwrap();
+        legacy.sanitize();
+        assert_eq!(legacy.version, 4);
+        assert_eq!(legacy.glass_material, "minimal");
+        assert_eq!(legacy.dock.material, "bare");
+        assert_eq!(legacy.media.material, "glass");
+
+        let stored = serde_json::to_string(&legacy).unwrap();
+        assert!(stored.contains(r#""glassMaterial":"minimal""#));
+        assert!(!stored.contains(r#""material":"solid""#));
+        assert!(!stored.contains(r#""material":"none""#));
+    }
+
+    #[test]
+    fn bootstrap_script_resolves_minimal_and_bare_without_blur() {
+        for (material, expected_bg, expected_blur) in [
+            ("glass", "rgb(17 18 21 / ", "'16px'"),
+            ("minimal", "'rgb(17 18 21 / 0.97)'", "'0px'"),
+            ("bare", "'transparent'", "'0px'"),
+        ] {
+            let mut settings = AppearanceSettings {
+                glass_material: material.into(),
+                dock: ComponentAppearance {
+                    material: material.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            settings.sanitize();
+            let script = bootstrap_script_for(&settings);
+            assert!(
+                script.contains(expected_bg),
+                "{material}: missing {expected_bg}"
+            );
+            assert!(
+                script.contains(expected_blur),
+                "{material}: missing {expected_blur}"
+            );
+        }
     }
 
     #[test]

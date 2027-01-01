@@ -45,7 +45,9 @@ export function PanelSection() {
   const [previewBlur, setPreviewBlur] = useState<number | null>(null);
   const opacity = previewOpacity ?? current.panelOpacity;
   const blur = previewBlur ?? current.panelBlur;
-  const flat = current.panelPreset === "minimal-flat";
+  const material = current.glassMaterial;
+  const flat = current.panelPreset === "minimal-flat" || material !== "glass";
+  const materialLocksSurface = material !== "glass";
 
   function preview(patch: Partial<typeof current>) {
     applyLocalAppearance({ ...current, ...patch });
@@ -86,10 +88,16 @@ export function PanelSection() {
 
         <SettingsOption
           label={label("面板背景透明度", "Panel background opacity")}
-          description={label(
-            "作用于快捷控制中心、通知、媒体、网络、蓝牙、键盘、托盘与日历等全部弹出面板。",
-            "Applies to Control Center, notifications, media, network, Bluetooth, keyboard, tray and calendar popovers.",
-          )}
+          description={
+            material === "bare"
+              ? label("无底材质不绘制面板背景与阴影，透明度不生效。", "Bare material draws no panel background or shadow, so opacity does not apply.")
+              : material === "minimal"
+              ? label("极简材质使用固定 97% 底色并关闭模糊，透明度不生效。", "Minimal uses a fixed 97% surface and no blur, so opacity does not apply.")
+              : label(
+                "作用于快捷控制中心、通知、媒体、网络、蓝牙、键盘、托盘与日历等全部弹出面板。",
+                "Applies to Control Center, notifications, media, network, Bluetooth, keyboard, tray and calendar popovers.",
+              )
+          }
           action={
             <div className="sliderField">
               <Slider
@@ -98,7 +106,7 @@ export function PanelSection() {
                 max={100}
                 step={2}
                 value={opacity}
-                disabled={!appearanceLoaded.value}
+                disabled={!appearanceLoaded.value || materialLocksSurface}
                 onChange={(next) => {
                   const value = Number(next);
                   setPreviewOpacity(value);
@@ -115,7 +123,11 @@ export function PanelSection() {
         <SettingsOption
           label={label("背景模糊程度", "Backdrop blur")}
           description={
-            flat
+            material === "bare"
+              ? label("无底材质不启用背景模糊。", "Bare material disables backdrop blur.")
+              : material === "minimal"
+              ? label("极简材质不启用背景模糊。", "Minimal material disables backdrop blur.")
+              : flat
               ? label("极简平面预设会关闭背景模糊。", "Minimal flat disables backdrop blur.")
               : label(
                 "模糊程度过高会增加 GPU 合成开销；系统减少动画或低性能模式也会自动降级。",

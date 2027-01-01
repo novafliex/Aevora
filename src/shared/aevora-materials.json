@@ -1,0 +1,18 @@
+{
+  "currentVersion": 4,
+  "default": "glass",
+  "materials": ["glass", "minimal", "bare"],
+  "aliases": {
+    "solid": "minimal",
+    "none": "bare"
+  },
+  "glass": {
+    "widgetAlphaBase": 0.58,
+    "widgetAlphaRange": 0.36,
+    "panelAlphaBase": 0.58,
+    "panelAlphaRange": 0.34
+  },
+  "minimal": {
+    "minAlpha": 94
+  }
+}

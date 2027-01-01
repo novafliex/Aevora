@@ -38,7 +38,7 @@ export type { WorkspaceEntry, WorkspaceEntryType } from "./workspaceEntries.ts";
 export const WORKSPACE_WIDGET_ID = "@local/aevora-workspace" as WidgetId;
 
 export type WorkspaceLayout = "grid" | "horizontal" | "vertical";
-export type WorkspaceMaterial = "glass" | "solid" | "none";
+export type WorkspaceMaterial = "glass" | "minimal" | "bare";
 
 export interface WorkspaceInstanceConfig {
   title: string;
@@ -83,10 +83,13 @@ export function normalizeWorkspaceConfig(raw: unknown): WorkspaceInstanceConfig 
   const layout: WorkspaceLayout = value.layout === "horizontal" || value.layout === "vertical"
     ? value.layout
     : "grid";
-  const material: WorkspaceMaterial = value.material === "solid" || value.material === "none"
-    ? value.material
+  const rawMaterial = value.material;
+  const material: WorkspaceMaterial = rawMaterial === "minimal" || rawMaterial === "solid"
+    ? "minimal"
+    : rawMaterial === "bare" || rawMaterial === "none"
+    ? "bare"
     : value.background === false
-    ? "none"
+    ? "bare"
     : "glass";
   const rawEntries = Array.isArray(value.entries) ? value.entries : [];
   const seen = new Set<string>();
@@ -547,10 +550,10 @@ function WorkspaceInstanceEditor({
               value={config.material}
               options={[
                 { value: "glass", label: label("玻璃", "Glass") },
-                { value: "solid", label: label("纯色", "Solid") },
-                { value: "none", label: label("无背景", "None") },
+                { value: "minimal", label: label("极简", "Minimal") },
+                { value: "bare", label: label("无底", "Bare") },
               ]}
-              onChange={(material: WorkspaceMaterial) => update({ material, background: material !== "none" } as Partial<WorkspaceInstanceConfig>)}
+              onChange={(material: WorkspaceMaterial) => update({ material, background: material !== "bare" } as Partial<WorkspaceInstanceConfig>)}
             />
           </label>
           <label className={cs.field}>
@@ -596,7 +599,7 @@ function WorkspaceInstanceEditor({
               min={30}
               max={100}
               step={2}
-              disabled={config.material === "none"}
+              disabled={config.material === "bare"}
               value={config.opacity}
               onChange={(event) => update({ opacity: Number(event.currentTarget.value) })}
             />
