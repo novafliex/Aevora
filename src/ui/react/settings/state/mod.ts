@@ -271,11 +271,14 @@ export function saveSettings() {
 /** Explicit close/restart must not discard edits made during an older save. */
 export async function saveSettingsUntilClean(): Promise<boolean> {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("aevora:flush-settings"));
-  do {
+  // Bounded: a persistent server conflict or editor that keeps re-dirtying
+  // the state must fail visibly instead of holding the button/close forever.
+  for (let round = 0; round < 8; round++) {
     if (!(await saveSettings())) return false;
     await flushGlass();
-  } while (hasChanges.value);
-  return true;
+    if (!hasChanges.value) return true;
+  }
+  return false;
 }
 
 let autoSaveTimer: ReturnType<typeof setTimeout> | undefined;

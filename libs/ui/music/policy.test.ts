@@ -11,7 +11,9 @@ import {
   sameSession,
   sessionCapabilities,
   sessionIdentity,
+  trackKey,
 } from "libs/ui/music/policy.ts";
+import { mediaPlaybackSample } from "./playbackClock.ts";
 
 function session(overrides: Partial<MediaPlayer> & { umid: string }): MediaPlayer {
   return {
@@ -103,6 +105,34 @@ test("only QQ Music app ids qualify for the QQ lyrics source", () => {
   assert.equal(isQqMusicId("Tencent.QQMusic"), true);
   assert.equal(isQqMusicId("chrome.exe"), false);
   assert.equal(isQqMusicId("QQMusic.exe.backup"), false);
+});
+
+test("manual choice pins the second instance even after reordering and pause", () => {
+  const a = session({ umid: "chrome.exe", instanceId: "chrome.exe#1", playing: true });
+  const b = session({ ...a, instanceId: "chrome.exe#2", playing: false });
+  const prefs = { ...defaults, manualId: a.umid, manualInstance: b.instanceId };
+  assert.equal(chooseSource([a,b], prefs), b);
+  assert.equal(chooseSource([b,a], prefs), b);
+  assert.equal(chooseSource([a], prefs), a);
+});
+
+test("same metadata in two sessions must reset the playback clock and pending work", () => {
+  const a = session({ umid: "chrome.exe", instanceId: "chrome.exe#1" });
+  const b = session({ ...a, instanceId: "chrome.exe#2" });
+  assert.notEqual(trackKey(a), trackKey(b));
+  assert.notEqual(mediaPlaybackSample(a)?.key, mediaPlaybackSample(b)?.key);
+});
+
+test("explicit play and pause are independent, and a reversed timeline is not seekable", () => {
+  const p = session({ umid: "unknown" });
+  p.availableControls.togglePlayPause = false;
+  p.availableControls.pause = false;
+  assert.equal(sessionCapabilities(p).togglePlayPause, true);
+  p.playing = true;
+  assert.equal(sessionCapabilities(p).togglePlayPause, false);
+  p.availableControls.pause = true;
+  p.timeline.start = p.timeline.end + 1;
+  assert.equal(sessionCapabilities(p).seek, false);
 });
 
 test("preferences remain backward compatible", () => {

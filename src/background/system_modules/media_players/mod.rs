@@ -7,22 +7,29 @@ mod session;
 
 use std::sync::Once;
 
-use seelen_core::{handlers::SeelenEvent, system_state::MediaPlayer};
+use seelen_core::{
+    handlers::SeelenEvent,
+    system_state::{MediaPlayer, MediaPlayerLyricsCapability},
+};
 
-use crate::{app::emit_to_webviews, error::Result};
+use crate::{
+    app::emit_to_webviews,
+    error::{Result, ResultLogExt},
+};
 
-use self::{application::MediaPlayersManager, domain::MediaPlayersEvent};
+use self::application::MediaPlayersManager;
 
 /// Manager instance, bridging its events to the webviews on first access.
 fn get_manager() -> &'static MediaPlayersManager {
     static REGISTER: Once = Once::new();
     REGISTER.call_once(|| {
-        MediaPlayersManager::subscribe(|event| match event {
-            MediaPlayersEvent::Changed => {
-                emit_to_webviews(
-                    SeelenEvent::MediaSessions,
-                    MediaPlayersManager::instance().players(),
-                );
+        MediaPlayersManager::subscribe(|event| {
+            if let Some(players) = MediaPlayersManager::instance()
+                .process(event)
+                .ok_logged()
+                .flatten()
+            {
+                emit_to_webviews(SeelenEvent::MediaSessions, players);
             }
         });
     });
@@ -41,40 +48,46 @@ impl crate::tauri_handlers::Handlers {
         duration: u64,
         instance_id: Option<String>,
     ) -> Result<Option<String>> {
-        if !get_manager().players().iter().any(|p| {
-            matches_instance(
-                &p.umid,
-                p.instance_id.as_deref(),
-                &id,
-                instance_id.as_deref(),
-            ) && p.title == title
-                && p.author == artist
-        }) {
+        let Ok(player) = get_manager().resolve(&id, instance_id.as_deref()) else {
+            return Ok(None);
+        };
+        if player.capabilities.lyrics != MediaPlayerLyricsCapability::QqLocalCache
+            || player.title != title
+            || player.author != artist
+            || player.timeline.end.saturating_add(500_000_000) / 1_000_000_000 != duration as i64
+        {
             return Ok(None);
         }
         tokio::task::spawn_blocking(move || {
-            local_lyrics::read_qq_cache(&id, &title, &artist, duration)
+            let text = local_lyrics::read_qq_cache(&id, &title, &artist, duration)?;
+            Ok(text.filter(|_| still_current(&player)))
         })
         .await
         .map_err(|err| err.to_string())?
     }
 
     pub async fn show_qq_desktop_lyrics(id: String, instance_id: Option<String>) -> Result<bool> {
+        let Ok(player) = get_manager().resolve(&id, instance_id.as_deref()) else {
+            return Ok(false);
+        };
         if !qq_desktop::is_qq_music(&id)
-            || !get_manager().players().iter().any(|p| {
-                matches_instance(
-                    &p.umid,
-                    p.instance_id.as_deref(),
-                    &id,
-                    instance_id.as_deref(),
-                )
-            })
+            || player.capabilities.lyrics != MediaPlayerLyricsCapability::QqLocalCache
         {
             return Ok(false);
         }
-        tokio::task::spawn_blocking(qq_desktop::show_lyrics)
-            .await
-            .map_err(|err| err.to_string())?
+        tokio::task::spawn_blocking(move || {
+            qq_desktop::show_lyrics(|| {
+                still_current(&player)
+                    && get_manager()
+                        .players()
+                        .iter()
+                        .filter(|p| qq_desktop::is_qq_music(&p.umid))
+                        .count()
+                        == 1
+            })
+        })
+        .await
+        .map_err(|err| err.to_string())?
     }
 
     pub fn media_next(id: String, instance_id: Option<String>) -> Result<()> {
@@ -96,20 +109,17 @@ impl crate::tauri_handlers::Handlers {
     }
 }
 
-/// A legacy caller without an instance key only targets the currently loaded instance of
-/// that app id; a caller with an instance key requires the exact loaded instance.
-fn matches_instance(
-    current_umid: &str,
-    current_instance: Option<&str>,
-    requested_umid: &str,
-    requested_instance: Option<&str>,
-) -> bool {
-    if current_umid != requested_umid {
+fn still_current(player: &MediaPlayer) -> bool {
+    let Some(key) = player.instance_id.as_deref() else {
         return false;
-    }
-    match (requested_instance, current_instance) {
-        (Some(expected), Some(current)) => expected == current,
-        (Some(_), None) => false,
-        (None, _) => true,
-    }
+    };
+    get_manager()
+        .resolve(&player.umid, Some(key))
+        .is_ok_and(|p| {
+            p.title == player.title
+                && p.author == player.author
+                && p.timeline.end == player.timeline.end
+                && p.capabilities.lyrics == player.capabilities.lyrics
+                && get_manager().is_live(key)
+        })
 }

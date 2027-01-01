@@ -1,6 +1,6 @@
 [package]
 name = "seelen-ui"
-version = "1.0.1"
+version = "1.0.2"
 description = "Aevora Background (independently maintained derivative of Seelen UI)"
 authors = ["eythaann", "Fliex"]
 license = "AGPL-3.0-or-later"

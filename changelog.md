@@ -5,6 +5,48 @@ the upstream release history is preserved in [`docs/upstream-changelog.md`](docs
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [1.0.2] - 2027-01-01
+
+### Added
+
+- Installer smoke test now performs a real in-place upgrade from the published `v1.0.0` release, including the
+  residue left when the old uninstaller cleared its registration, same-version repair, registered-path protection,
+  staging rollback, interrupted-update recovery and cleanup, while preserving both legacy and current user profiles.
+
+### Changed
+
+- Media players now keep a stable per-instance key derived from the native Windows session object: reordering
+  sessions preserves their keys, and exited or replaced sessions never reuse an old key.
+- Player synchronization publishes only actual snapshot changes, refreshes capabilities from the real timeline,
+  playback state and controls, and removes missing sessions immediately instead of keeping grace-period entries.
+- Manual media source selection records the exact session instance, so the pinned tab/session survives reordering
+  and pause; settings and media popup selectors list sessions individually.
+- Playback clock, lyric cache and async lyric work keys include the session instance, preventing identical metadata
+  in two sessions from sharing clock state or accepting stale responses; async QQ desktop lyrics re-check the
+  current session and instance count before UI Automation steps and stop when the target changes.
+- Browser Dock previews no longer map an ambiguous shared app id to the first media session.
+
+### Fixed
+
+- Windows installer upgrades and same-version repairs now replace confirmed Aevora-owned files in place instead of
+  invoking the legacy uninstaller. An old uninstaller that cleared the registration while leaving `static` and
+  `uninstall.exe` behind is recognized as Aevora residue instead of being rejected as a non-empty folder; unknown
+  files and Seelen UI folders remain protected. Previous files are staged and restored if staging or service
+  registration fails, interrupted updates recover on the next run, and user profiles, wallpapers, Dock, widgets and
+  workspaces are never reset by the installer.
+- Dock hidden-window restoration now waits for the window to be actually visible and unminimized and confirms that
+  the requested foreground activation succeeded before reporting success; foreground activation itself verifies the
+  real foreground window with alternate attach/alt-tap retries, and front-end activation failures are reconciled with
+  the native resolver instead of being counted as success or cold-launching shell-backed apps twice. Automated
+  regression tests pass; the 20-round real-desktop acceptance on the rebuilt installer has not been completed yet
+  and is tracked separately from these unit tests.
+- Desktop editing now enumerates widget windows from cached native handles instead of cross-thread Tauri getters, so
+  the overlay can initialize even while the main loop is busy. The Settings button waits for the overlay to actually
+  appear with a bounded error/timeout path instead of closing behind a missing editor, startup phase timing is
+  logged, and saving before close is bounded so a stuck save cannot hold the button forever.
+- Desktop Studio workspace previews now derive icon, title, gap and padding sizes from the real monitor bounds and
+  the workspace configuration (including signature zoom and tile caps) instead of a fixed oversized icon height.
+
 ## [1.0.0] - 2026-12-30
 
 ### Added

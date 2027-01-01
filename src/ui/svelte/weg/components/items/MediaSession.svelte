@@ -189,10 +189,10 @@
       // Menu selections are ignored if the session changed (or closed) after the menu opened.
       if (payload.key !== "hide" && !menuStillValid()) return;
       if (["song", "lyrics", "auto"].includes(payload.key)) void selectMode(payload.key as DisplayMode);
-      else if (payload.key === "source") updatePrefs({ manualId: String(payload.value), lockedId: null });
+      else if (payload.key === "source") updatePrefs({ manualId: String(payload.value), manualInstance: null, lockedId: null });
       else if (payload.key === "lock") updatePrefs({ lockedId: prefs.lockedId ? null : session?.umid || null });
-      else if (payload.key === "default" && session) updatePrefs({ defaultId: session.umid, manualId: null });
-      else if (payload.key === "automatic") updatePrefs({ manualId: null, lockedId: null });
+      else if (payload.key === "default" && session) updatePrefs({ defaultId: session.umid, manualId: null, manualInstance: null });
+      else if (payload.key === "automatic") updatePrefs({ manualId: null, manualInstance: null, lockedId: null });
       else if (payload.key === "open") void openPlayer(session); else if (payload.key === "details") displayDetails(); else if (payload.key === "hide") dockStateActions.remove(item.id);
     });
     return () => { window.removeEventListener("storage", onStorage); for (const p of [listener, preferenceListener, preferenceRequestListener, lyricListener]) void p.then(fn => fn()); clearTimeout(grace); };

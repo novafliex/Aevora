@@ -223,19 +223,21 @@ fn is_editable_label(raw_label: &str) -> Option<WidgetWebviewLabel> {
 /// Screen pixels, captured only while the settings page requests a preview.
 /// Do not serialize widget content or initialize the layout editor on reads.
 pub(crate) fn preview_bounds() -> Vec<serde_json::Value> {
-    let app = crate::app::get_app_handle();
-    app.webview_windows()
+    crate::widgets::loader::native_widget_windows()
         .into_iter()
-        .filter_map(|(name, view)| {
-            let label = is_editable_label(&name)?;
-            if !view.is_visible().ok()? {
+        .filter_map(|(label, handle)| {
+            if !is_editable_widget(&label.widget_id.to_string()) {
                 return None;
             }
-            let origin = view.outer_position().ok()?;
-            let size = view.outer_size().ok()?;
+            let window = Window::from(handle);
+            if !window.is_visible() {
+                return None;
+            }
+            let rect = window.outer_rect().ok()?;
             Some(serde_json::json!({
                 "widget": label.widget_id.to_string(),
-                "x": origin.x, "y": origin.y, "width": size.width, "height": size.height
+                "x": rect.left, "y": rect.top,
+                "width": rect.right - rect.left, "height": rect.bottom - rect.top
             }))
         })
         .collect()
@@ -394,12 +396,15 @@ impl crate::tauri_handlers::Handlers {
         if label.widget_id.to_string() != "@seelen/settings" || edit_active() {
             return Err("Exit desktop editing and use Aevora Settings".into());
         }
-        let before = DesktopSnapshot::capture()?;
-        let mut next = before.clone();
         let saved = SEELEN_COMMON.app_data_dir().join("desktop-user-v1.json");
         let undo = SEELEN_COMMON.app_data_dir().join("desktop-undo-v1.json");
         let status =
             || serde_json::json!({"saved":saved.is_file(),"undo":undo.is_file()}).to_string();
+        if action == "status" {
+            return Ok(status());
+        }
+        let before = DesktopSnapshot::capture()?;
+        let mut next = before.clone();
         match action.as_str() {
             "status" => return Ok(status()),
             "save" => {
@@ -464,7 +469,7 @@ impl crate::tauri_handlers::Handlers {
         if label.widget_id.to_string() != "@seelen/settings" {
             return Err("Desktop edit mode may only be started from Aevora Settings".into());
         }
-        start_edit_mode()
+        start_edit_mode_wait(Duration::from_millis(8000))
     }
 
     /// Clears saved desktop geometry overrides and returns editable widgets to their
@@ -480,18 +485,18 @@ impl crate::tauri_handlers::Handlers {
             store.defaults.clone()
         };
         persist_store();
-        let app = crate::app::get_app_handle();
-        for (raw_label, window) in app.webview_windows() {
-            let Some(parsed) = is_editable_label(&raw_label) else {
+        for (widget_label, handle) in crate::widgets::loader::native_widget_windows() {
+            if !is_editable_widget(&widget_label.widget_id.to_string()) {
                 continue;
-            };
-            let widget_id = parsed.widget_id.to_string();
-            let key = geometry_key(&parsed);
+            }
+            let widget_id = widget_label.widget_id.to_string();
+            let key = geometry_key(&widget_label);
             if let Some(rect) = defaults.get(&key).or_else(|| defaults.get(&widget_id)) {
-                if let Ok(handle) = window.hwnd() {
-                    let _ = Window::from(HWND(handle.0)).set_rect(rect);
-                }
-            } else if let Err(err) = window.reload() {
+                let _ = Window::from(handle).set_rect(rect);
+            } else if let Some(window) =
+                crate::app::get_app_handle().get_webview_window(&widget_label.raw)
+                && let Err(err) = window.reload()
+            {
                 log::warn!("aevora_desktop: failed to reload widget {widget_id}: {err}");
             }
         }
@@ -699,32 +704,37 @@ impl EditRuntime {
     }
 }
 
+fn target_title(label: &WidgetWebviewLabel) -> String {
+    let lang = FULL_STATE.load().locale().clone();
+    RESOURCES
+        .widgets
+        .read_sync(&label.widget_id, |_, widget| {
+            widget.metadata.display_name.get(&lang).to_string()
+        })
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| label.widget_id.to_string())
+}
+
 fn collect_targets() -> Vec<Target> {
-    let app = crate::app::get_app_handle();
     let mut targets = Vec::new();
-    for (raw_label, webview) in app.webview_windows() {
-        let Some(parsed) = is_editable_label(&raw_label) else {
+    for (label, handle) in crate::widgets::loader::native_widget_windows() {
+        if !is_editable_widget(&label.widget_id.to_string()) {
             continue;
-        };
-        let Ok(handle) = webview.hwnd() else {
-            continue;
-        };
-        let hwnd = HWND(handle.0);
-        let window = Window::from(hwnd);
+        }
+        let hwnd = HWND(handle as *mut core::ffi::c_void);
+        let window = Window::from(handle);
         if !window.is_visible() {
             continue;
         }
         let Ok(rect) = window.outer_rect() else {
             continue;
         };
-        let title = window.title();
-        if title.is_empty() {
-            continue;
-        }
+        let widget_id = label.widget_id.to_string();
+        let title = target_title(&label);
         targets.push(Target {
-            key: geometry_key(&parsed),
-            widget_id: parsed.widget_id.to_string(),
-            raw_label,
+            key: geometry_key(&label),
+            widget_id,
+            raw_label: label.raw,
             title,
             hwnd,
             rect,
@@ -733,7 +743,25 @@ fn collect_targets() -> Vec<Target> {
     targets
 }
 
-pub(crate) fn start_edit_mode() -> crate::error::Result<()> {
+struct EditRunningGuard;
+
+impl Drop for EditRunningGuard {
+    fn drop(&mut self) {
+        EDIT_RUNNING.store(false, Ordering::Release);
+    }
+}
+
+type EditReadySender = std::sync::mpsc::Sender<std::result::Result<u64, String>>;
+
+enum EditStart {
+    Spawned,
+    AlreadyRunning,
+}
+
+fn spawn_edit_mode(
+    ready: Option<EditReadySender>,
+    started_at: Instant,
+) -> crate::error::Result<EditStart> {
     if !crate::aevora_tray::is_aevora_desktop_active() {
         return Err(label(
             "请先从托盘启用 Aevora 桌面",
@@ -742,24 +770,75 @@ pub(crate) fn start_edit_mode() -> crate::error::Result<()> {
         .into());
     }
     if EDIT_RUNNING.swap(true, Ordering::AcqRel) {
-        return Ok(());
+        log::debug!("aevora_desktop: edit overlay start requested while already running");
+        return Ok(EditStart::AlreadyRunning);
     }
     if let Err(err) = std::thread::Builder::new()
         .name("AevoraDesktopEdit".into())
-        .spawn(|| {
-            edit_thread_main();
-            EDIT_RUNNING.store(false, Ordering::Release);
+        .spawn(move || {
+            let _guard = EditRunningGuard;
+            edit_thread_main(started_at, ready);
         })
     {
         EDIT_RUNNING.store(false, Ordering::Release);
         return Err(format!("Failed to start desktop editor: {err}").into());
     }
-    Ok(())
+    Ok(EditStart::Spawned)
 }
 
-fn edit_thread_main() {
+pub(crate) fn start_edit_mode() -> crate::error::Result<()> {
+    spawn_edit_mode(None, Instant::now()).map(|_| ())
+}
+
+/// Used by the Settings button: only report success once the overlay is on
+/// screen, so a failed or slow start surfaces an error instead of closing the
+/// settings window behind a missing editor.
+fn start_edit_mode_wait(timeout: Duration) -> crate::error::Result<()> {
+    let started_at = Instant::now();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    match spawn_edit_mode(Some(sender), started_at)? {
+        EditStart::AlreadyRunning => return Ok(()),
+        EditStart::Spawned => {}
+    }
+    match receiver.recv_timeout(timeout) {
+        Ok(Ok(elapsed_ms)) => {
+            log::info!("aevora_desktop: edit start command completed in {elapsed_ms} ms");
+            Ok(())
+        }
+        Ok(Err(message)) => {
+            log::warn!("aevora_desktop: edit overlay failed to start: {message}");
+            Err(message.into())
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(label(
+            "编辑桌面启动超时，请重试",
+            "Desktop edit mode took too long to start. Please retry.",
+        )
+        .into()),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(label(
+            "编辑桌面启动失败，请重试",
+            "Desktop edit mode failed to start. Please retry.",
+        )
+        .into()),
+    }
+}
+
+fn send_edit_ready(ready: &Option<EditReadySender>, result: std::result::Result<u64, String>) {
+    if let Some(sender) = ready.as_ref() {
+        let _ = sender.send(result);
+    }
+}
+
+fn edit_thread_main(started_at: Instant, ready: Option<EditReadySender>) {
     unsafe {
         let Ok(module) = GetModuleHandleW(None) else {
+            send_edit_ready(
+                &ready,
+                Err(label(
+                    "无法初始化桌面编辑窗口",
+                    "Unable to initialize the desktop editor",
+                )
+                .to_string()),
+            );
             return;
         };
         let hinstance = HINSTANCE(module.0);
@@ -792,12 +871,28 @@ fn edit_thread_main() {
             None,
         ) else {
             log::warn!("aevora_desktop: failed to create edit overlay window");
+            send_edit_ready(
+                &ready,
+                Err(label(
+                    "无法创建桌面编辑窗口",
+                    "Unable to create the desktop edit overlay",
+                )
+                .to_string()),
+            );
             return;
         };
 
         let runtime = EditRuntime::new(vx, vy, vw, vh);
         if runtime.is_none() {
             let _ = DestroyWindow(hwnd);
+            send_edit_ready(
+                &ready,
+                Err(label(
+                    "无法初始化桌面编辑画面",
+                    "Unable to initialize the desktop edit overlay",
+                )
+                .to_string()),
+            );
             return;
         }
         EDIT.with(|cell| *cell.borrow_mut() = runtime);
@@ -805,6 +900,17 @@ fn edit_thread_main() {
         render_overlay(hwnd);
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         SetTimer(Some(hwnd), EDIT_TIMER_ID, 30, None);
+        let target_count = EDIT.with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .map(|runtime| runtime.targets.len())
+                .unwrap_or(0)
+        });
+        let elapsed_ms = started_at.elapsed().as_millis().max(1) as u64;
+        send_edit_ready(&ready, Ok(elapsed_ms));
+        log::info!(
+            "aevora_desktop: edit overlay ready in {elapsed_ms} ms ({target_count} targets)"
+        );
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {

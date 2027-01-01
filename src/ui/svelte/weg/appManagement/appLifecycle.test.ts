@@ -333,6 +333,107 @@ test("multiple tray icons of one app select the visible promoted owner instead o
   });
 });
 
+function captureErrors(): { count: () => number; restore: () => void } {
+  const original = console.error;
+  let count = 0;
+  console.error = () => {
+    count += 1;
+  };
+  return { count: () => count, restore: () => { console.error = original; } };
+}
+
+test("a stale window handle is never treated as success: failed activation reconciles with the native resolver", async () => {
+  reset();
+  const app = item("stale-window");
+  const tray = [icon()];
+  setInvokeOverride((command, args) => {
+    if (command === "toggle") return Promise.reject(new Error("handle closed"));
+    if (command === "resolve_activation") return Promise.resolve({ kind: "revealed", id: OWNER });
+    return defaultInvoke(command, args);
+  });
+  const info = captureInfo();
+  const errors = captureErrors();
+  try {
+    await launchOrActivate(app, [window()], tray);
+  } finally {
+    info.restore();
+    errors.restore();
+    setInvokeOverride(null);
+  }
+  assert.equal(calls.filter((call) => call.command === "toggle").length, 1);
+  assert.equal(calls.filter((call) => call.command === "resolve_activation").length, 1);
+  assert.equal(calls.filter((call) => call.command === "run").length, 0);
+  assert.deepEqual(
+    info.entries.map((entry) => entry.branch),
+    ["activate-window", "activate-failed", "reveal-hidden"],
+  );
+  assert.equal(info.entries[1]?.fallbackBlocked, true);
+  assert.equal(info.entries[1]?.nativeLaunch, false);
+  assert.equal(errors.count(), 1);
+  assert.equal(isLaunchPending(app), false);
+});
+
+test("a resolver-confirmed visible window that cannot be activated fails closed and retries on the next click", async () => {
+  reset();
+  const app = item("visible-focus-denied");
+  setInvokeOverride((command, args) => {
+    if (command === "toggle") return Promise.reject(new Error("foreground denied"));
+    if (command === "resolve_activation") return Promise.resolve({ kind: "visible", id: OWNER });
+    return defaultInvoke(command, args);
+  });
+  const info = captureInfo();
+  const errors = captureErrors();
+  try {
+    await launchOrActivate(app, [], [icon()]);
+    await launchOrActivate(app, [], [icon()]);
+  } finally {
+    info.restore();
+    errors.restore();
+    setInvokeOverride(null);
+  }
+  assert.equal(calls.filter((call) => call.command === "toggle").length, 2);
+  assert.equal(calls.filter((call) => call.command === "resolve_activation").length, 2);
+  assert.equal(calls.filter((call) => call.command === "run").length, 0);
+  assert.deepEqual(
+    info.entries.map((entry) => entry.branch),
+    ["activate-window", "activate-failed", "activate-window", "activate-failed"],
+  );
+  assert.equal(errors.count(), 2);
+  assert.equal(isLaunchPending(app), false);
+});
+
+test("a shell app whose window activation fails never falls back to a duplicate launch", async () => {
+  reset();
+  const chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+  const app = item("chrome-stale", { displayName: "Chrome", path: chrome });
+  const tray = [icon({ executablePath: chrome, windowHandle: "1_2_3" })];
+  setInvokeOverride((command, args) => {
+    if (command === "toggle") return Promise.reject(new Error("stale handle"));
+    return defaultInvoke(command, args);
+  });
+  const info = captureInfo();
+  const errors = captureErrors();
+  try {
+    await launchOrActivate(
+      app,
+      [window({ appName: "Chrome", title: "Chrome", process: { id: 2, path: chrome } })],
+      tray,
+    );
+  } finally {
+    info.restore();
+    errors.restore();
+    setInvokeOverride(null);
+  }
+  assert.equal(calls.filter((call) => call.command === "toggle").length, 1);
+  assert.equal(calls.filter((call) => call.command === "resolve_activation").length, 0);
+  assert.equal(calls.filter((call) => call.command === "run").length, 0);
+  assert.deepEqual(
+    info.entries.map((entry) => entry.branch),
+    ["activate-window", "activate-failed"],
+  );
+  assert.equal(isLaunchPending(app), false);
+});
+
 test("an active window is always activated instead of relaunching the application", async () => {
   reset();
   const app = item("existing-window");

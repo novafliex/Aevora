@@ -312,6 +312,11 @@ export function launchOrActivate(
   if (currentOwners.length) lastOwners.set(item, currentOwners);
   const owners = mergeOwners(previousOwners, currentOwners);
 
+  // Chrome/Edge tray icons can be background assistants or another profile,
+  // and Explorer's shell is not an activation endpoint for a pinned item.
+  const shellTray = trayIcons.some((icon) => usesShellLaunch(icon.executablePath ?? ""));
+  const shellEndpoint = usesShellLaunch(executableOfItem(item)) || shellTray;
+
   const operation = (async () => {
     const window = mostRecentWindow(windows);
     if (window) {
@@ -325,8 +330,24 @@ export function launchOrActivate(
         fallbackBlocked: false,
         nativeLaunch: false,
       });
-      await activateWindow(window);
-      return;
+      try {
+        await activateWindow(window);
+        return;
+      } catch (error) {
+        // The snapshot can carry a stale handle or a window that just closed. Never
+        // treat that as success and never launch a duplicate shell app: reconcile with
+        // the native state below so the real window (or its tray owner) is used instead.
+        console.error("Failed to activate the window of " + item.displayName, error);
+        logDecision(item, trayIcons, startedAt, {
+          branch: "activate-failed",
+          id: window.id,
+          pid: window.process?.id ?? null,
+          exe: window.process?.path ?? null,
+          fallbackBlocked: true,
+          nativeLaunch: false,
+        });
+        if (shellEndpoint) return;
+      }
     }
 
     const attempt = settling.get(item.id);
@@ -342,10 +363,7 @@ export function launchOrActivate(
       return;
     }
 
-    // Chrome/Edge tray icons can be background assistants or another profile,
-    // and Explorer's shell is not an activation endpoint for a pinned item.
-    const shellTray = trayIcons.some((icon) => usesShellLaunch(icon.executablePath ?? ""));
-    if (usesShellLaunch(executableOfItem(item)) || shellTray) {
+    if (shellEndpoint) {
       await launchCold(item, trayIcons, startedAt, readNow);
       return;
     }
@@ -382,7 +400,19 @@ export function launchOrActivate(
           fallbackBlocked: false,
           nativeLaunch: false,
         });
-        await activateWindow({ id: decision.id });
+        try {
+          await activateWindow({ id: decision.id });
+        } catch (error) {
+          console.error("Failed to activate the window of " + item.displayName, error);
+          logDecision(item, trayIcons, startedAt, {
+            branch: "activate-failed",
+            id: decision.id,
+            pid: null,
+            exe: null,
+            fallbackBlocked: true,
+            nativeLaunch: false,
+          });
+        }
         return;
       case "revealed":
         pendingLaunches.delete(item.id);

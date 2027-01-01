@@ -1,4 +1,8 @@
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use seelen_core::{
     handlers::SeelenEvent,
@@ -33,10 +37,50 @@ fn large_enough(left: i32, top: i32, right: i32, bottom: i32) -> bool {
     i64::from(right) - i64::from(left) >= 400 && i64::from(bottom) - i64::from(top) >= 300
 }
 
+/// Maximum time granted to a posted show request to become a real, non-minimized window.
+const REVEAL_VISIBLE_TIMEOUT: Duration = Duration::from_millis(250);
+/// Interval between real-state checks while a reveal is being confirmed (bounded, one-shot).
+const REVEAL_CONFIRM_STEP: Duration = Duration::from_millis(5);
+/// Time granted to the fallback activation to make the window foreground.
+const FOREGROUND_CONFIRM_TIMEOUT: Duration = Duration::from_millis(40);
+const FOREGROUND_CONFIRM_STEP: Duration = Duration::from_millis(2);
+
 #[derive(Default)]
 struct HiddenWindows {
     matched: Option<WindowIdentity>,
     shown: Vec<WindowIdentity>,
+}
+
+/// Bounded wait for a real window state change. Never runs indefinitely.
+fn wait_until(mut ready: impl FnMut() -> bool, timeout: Duration, step: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if ready() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(step);
+    }
+}
+
+/// The window is already visible at this point. Request real foreground activation and
+/// verify it; if Windows denies it, fall back to Alt+Tab-style activation and check again.
+fn activate_revealed_window(window: &Window, id: &WindowIdentity) -> bool {
+    if window.focus().is_ok() {
+        return true;
+    }
+    slu_utils::windows::switch_to_window(window.handle());
+    if wait_until(
+        || window.is_focused(),
+        FOREGROUND_CONFIRM_TIMEOUT,
+        FOREGROUND_CONFIRM_STEP,
+    ) {
+        return true;
+    }
+    log::warn!("Revealed window {id} did not become the foreground window");
+    false
 }
 
 /// A window can be evidence of residency even if it is not safe to show it.
@@ -79,12 +123,29 @@ fn reveal_hidden_windows(paths: &HashSet<String>) -> Result<HiddenWindows> {
         {
             continue;
         }
-        // ShowWindowAsync posts to the target; success does not imply a visible window yet.
+        // ShowWindowAsync never waits on the target app's UI thread; a busy app must not stall
+        // the dock's IPC handler. But the show must be confirmed before focus is requested:
+        // focusing a still-hidden window fails or activates it out of order, leaving the app
+        // visible yet not properly interactive until a real minimize/restore cycle fixes it.
         match window.set_state_async(WindowState::Shown) {
             Ok(()) => {
-                // Best-effort foreground request after the async show; Windows may
-                // deny focus when another app owns it, which must not fail reveal.
-                let _ = window.focus();
+                if !wait_until(
+                    || window.is_visible(),
+                    REVEAL_VISIBLE_TIMEOUT,
+                    REVEAL_CONFIRM_STEP,
+                ) {
+                    log::warn!("Hidden window {id} did not become visible in time");
+                    continue;
+                }
+                if window.is_minimized() {
+                    let _ = window.unminimize();
+                    let _ = wait_until(
+                        || !window.is_minimized(),
+                        REVEAL_VISIBLE_TIMEOUT,
+                        REVEAL_CONFIRM_STEP,
+                    );
+                }
+                activate_revealed_window(&window, &id);
                 result.shown.push(id);
             }
             Err(error) => log::warn!("Failed to show hidden window {id}: {error}"),
@@ -287,5 +348,49 @@ impl crate::tauri_handlers::Handlers {
         }
 
         Ok(count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, Instant, REVEAL_VISIBLE_TIMEOUT, large_enough, wait_until};
+
+    #[test]
+    fn wait_until_returns_as_soon_as_the_state_is_ready() {
+        let mut checks = 0;
+        let ready = wait_until(
+            || {
+                checks += 1;
+                checks >= 2
+            },
+            Duration::from_millis(100),
+            Duration::from_millis(1),
+        );
+        assert!(ready);
+        assert_eq!(checks, 2);
+    }
+
+    #[test]
+    fn wait_until_never_runs_past_its_deadline() {
+        let started = Instant::now();
+        let ready = wait_until(
+            || false,
+            Duration::from_millis(15),
+            Duration::from_millis(1),
+        );
+        assert!(!ready);
+        assert!(started.elapsed() < Duration::from_millis(250));
+    }
+
+    #[test]
+    fn reveal_confirmation_window_stays_short() {
+        assert!(REVEAL_VISIBLE_TIMEOUT <= Duration::from_millis(500));
+    }
+
+    #[test]
+    fn large_enough_rejects_small_helper_windows() {
+        assert!(large_enough(0, 0, 400, 300));
+        assert!(!large_enough(0, 0, 399, 300));
+        assert!(!large_enough(0, 0, 400, 299));
     }
 }

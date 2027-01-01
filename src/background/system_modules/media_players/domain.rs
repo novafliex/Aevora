@@ -16,8 +16,10 @@ pub trait MediaPlayersSystem: Sized + Send + Sync {
     where
         F: Fn(MediaPlayersSysEvent) + Send + Sync + 'static;
 
-    /// Ids of the players currently exposed by the OS.
+    /// Reconcile live OS objects. All internal IDs refer to an instance, never an app.
     fn player_ids(&self) -> Result<Vec<String>>;
+
+    fn is_live(&self, id: &str) -> Result<bool>;
 
     /// Reads the player and starts listening its changes, until [`Self::release_player`].
     fn load_player(&self, id: &str) -> Result<MediaPlayer>;
@@ -34,43 +36,32 @@ pub trait MediaPlayersSystem: Sized + Send + Sync {
 
     fn timeline(&self, id: &str) -> Result<MediaPlayerTimeline>;
 
-    fn skip_next(&self, id: &str, instance: Option<&str>) -> Result<()>;
+    fn skip_next(&self, id: &str) -> Result<()>;
 
-    fn skip_previous(&self, id: &str, instance: Option<&str>) -> Result<()>;
+    fn skip_previous(&self, id: &str) -> Result<()>;
 
-    fn toggle_play_pause(&self, id: &str, instance: Option<&str>) -> Result<()>;
+    fn toggle_play_pause(&self, id: &str) -> Result<()>;
 
     /// `position` in nanoseconds, as the timeline.
-    fn seek(&self, id: &str, instance: Option<&str>, position: i64) -> Result<()>;
+    fn seek(&self, id: &str, position: i64) -> Result<()>;
 }
 
 /// Raw OS notifications: they only signal what changed, the manager queries the new data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::enum_variant_names)]
 pub enum MediaPlayersSysEvent {
-    /// The players list changed, `ids` are the current ones.
-    PlayersChanged {
-        ids: Vec<String>,
-    },
-    PropertiesChanged {
-        id: String,
-    },
-    PlaybackChanged {
-        id: String,
-    },
-    TimelineChanged {
-        id: String,
-    },
-}
-
-#[derive(Debug, Clone)]
-pub enum MediaPlayersEvent {
-    Changed,
+    PlayersChanged,
+    RecommendedChanged,
+    RetryThumbnail { id: String, revision: u64 },
+    PropertiesChanged { id: String },
+    PlaybackChanged { id: String },
+    TimelineChanged { id: String },
 }
 
 /// What is being played.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct PlayerProperties {
+    pub kind: seelen_core::system_state::MediaPlayerKind,
     pub title: String,
     pub author: String,
     pub thumbnail: Option<PathBuf>,

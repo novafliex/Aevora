@@ -2,6 +2,13 @@ import { deepStrictEqual as assertEquals } from "node:assert/strict";
 import { test } from "node:test";
 import { executableName, matchingSession } from "libs/ui/utils/media.ts";
 
+test("ambiguous Chrome windows never get the first tab's transport", () => {
+  const sessions = ["one", "two"].map(instanceId => ({ umid: "chrome.exe", instanceId }));
+  for (const umid of [null, "chrome.exe"]) {
+    assertEquals(matchingSession({ umid, process: { path: "C:/chrome.exe" } }, sessions), undefined);
+  }
+});
+
 test("prefer exact app identity, not the system's default session", () => {
   const music = { umid: "NetEaseMusic" };
   const browser = { umid: "msedge.exe" };

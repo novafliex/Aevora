@@ -1,165 +1,132 @@
-//! Per-session identity tracking and command target validation.
-//!
-//! Windows GSMTC addresses sessions by app id (AUMID); two sessions of the same app can
-//! exist at once and a session closure/reopen reuses the app id. Every media action is
-//! bound to an app id **plus** an instance key fixed when the session object is loaded,
-//! so stale controls, menus and async requests can never operate on a different (or newer)
-//! session.
+use seelen_core::system_state::{
+    MediaPlayer, MediaPlayerCapabilities, MediaPlayerKind, MediaPlayerLyricsCapability,
+};
 
-use seelen_core::system_state::MediaPlayer;
-
-/// Normalized capability snapshot from the OS-reported controls and playback metadata.
-/// Unknown sources (unknown kind, no timeline) degrade to "not offered".
-pub fn detect_capabilities(
-    kind: seelen_core::system_state::MediaPlayerKind,
-    controls: &seelen_core::system_state::MediaPlayerAvailableControls,
-    title: &str,
-    author: &str,
-    duration_ns: i64,
-    is_qq_music: bool,
-) -> seelen_core::system_state::MediaPlayerCapabilities {
-    use seelen_core::system_state::{
-        MediaPlayerCapabilities, MediaPlayerKind, MediaPlayerLyricsCapability,
-    };
-    let has_track = !title.trim().is_empty() && !author.trim().is_empty();
-    let has_timeline = duration_ns > 0;
-    let toggle_play_pause = controls.toggle_play_pause || (controls.play && controls.pause);
-    let seek = controls.seek && has_timeline && kind != MediaPlayerKind::Image;
-    let can_lyrics = is_qq_music && kind == MediaPlayerKind::Music && has_track && has_timeline;
-    MediaPlayerCapabilities {
+pub fn refresh_capabilities(player: &mut MediaPlayer) {
+    let controls = &player.available_controls;
+    let timeline = &player.timeline;
+    let timed = timeline.end > timeline.start.max(0);
+    let app = player
+        .umid
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let qq = matches!(app.as_str(), "qqmusic.exe" | "qqmusic" | "tencent.qqmusic");
+    let lyrics = qq
+        && player.kind == MediaPlayerKind::Music
+        && timed
+        && !player.title.trim().is_empty()
+        && !player.author.trim().is_empty();
+    player.capabilities = MediaPlayerCapabilities {
         play: controls.play || controls.toggle_play_pause,
         pause: controls.pause || controls.toggle_play_pause,
-        toggle_play_pause,
+        toggle_play_pause: controls.toggle_play_pause
+            || if player.playing {
+                controls.pause
+            } else {
+                controls.play
+            },
         previous: controls.previous,
         next: controls.next,
-        seek,
-        lyrics: if can_lyrics {
+        seek: controls.seek && timed && player.kind != MediaPlayerKind::Image,
+        lyrics: if lyrics {
             MediaPlayerLyricsCapability::QqLocalCache
         } else {
             MediaPlayerLyricsCapability::None
         },
-    }
-}
-
-/// Allocate once per load. A reopened player can reuse both its app id and track.
-pub fn instance_key(app_id: &str) -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
-    format!(
-        "{app_id}#{:x}",
-        NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed)
-    )
-}
-
-/// Outcome of resolving a requested command target against the loaded sessions.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TargetResolution {
-    /// The exact session instance the caller addressed is still loaded.
-    Current,
-    /// The app id is loaded, but as a different/newer session instance.
-    Replaced,
-    /// The app id is not loaded at all.
-    Gone,
-}
-
-/// Validates that `instance` (when supplied) matches the loaded player's instance key.
-/// Callers without an instance key (legacy callers) are only accepted while the app id
-/// is loaded; they never fall back to another app.
-pub fn resolve_target(player: Option<&MediaPlayer>, instance: Option<&str>) -> TargetResolution {
-    let Some(player) = player else {
-        return TargetResolution::Gone;
     };
-    match (instance, player.instance_id.as_deref()) {
-        (Some(expected), Some(current)) if expected == current => TargetResolution::Current,
-        (Some(_), _) => TargetResolution::Replaced,
-        // Legacy caller without an instance key: accept the currently loaded instance.
-        (None, _) => TargetResolution::Current,
-    }
+}
+
+/// Old callers without an instance can only address an unambiguous app. Never
+/// retry an explicit miss using the app ID or the system's current player.
+pub fn resolve_target<'a>(
+    players: impl Iterator<Item = &'a MediaPlayer>,
+    app: &str,
+    instance: Option<&str>,
+) -> Option<&'a MediaPlayer> {
+    let mut matching = players.filter(|p| {
+        p.umid == app
+            && p.instance_id.is_some()
+            && instance.is_none_or(|id| p.instance_id.as_deref() == Some(id))
+    });
+    let first = matching.next()?;
+    matching.next().is_none().then_some(first)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use seelen_core::system_state::{
-        MediaPlayer, MediaPlayerAvailableControls, MediaPlayerCapabilities, MediaPlayerKind,
-        MediaPlayerLyricsCapability, MediaPlayerOwner, MediaPlayerTimeline,
-    };
+    use seelen_core::system_state::MediaPlayerOwner;
 
-    fn player(umid: &str, instance: Option<&str>, title: &str) -> MediaPlayer {
+    fn player(id: &str) -> MediaPlayer {
         MediaPlayer {
-            umid: umid.into(),
-            title: title.into(),
+            umid: "chrome.exe".into(),
+            instance_id: Some(id.into()),
+            title: "same".into(),
             author: "artist".into(),
             thumbnail: None,
-            owner: MediaPlayerOwner { name: umid.into() },
-            timeline: MediaPlayerTimeline {
-                start: 0,
-                end: 240_000_000_000,
-                position: 0,
-                min_seek: 0,
-                max_seek: 0,
-                last_updated_time: 0,
+            owner: MediaPlayerOwner {
+                name: "Chrome".into(),
             },
+            timeline: Default::default(),
             playing: false,
             default: false,
-            available_controls: MediaPlayerAvailableControls::default(),
-            instance_id: instance.map(str::to_owned),
             kind: MediaPlayerKind::Music,
-            capabilities: MediaPlayerCapabilities {
-                lyrics: MediaPlayerLyricsCapability::None,
-                ..Default::default()
-            },
+            available_controls: Default::default(),
+            capabilities: Default::default(),
         }
     }
 
     #[test]
-    fn matching_instance_is_accepted_and_replacement_is_rejected() {
-        let current = player("QQMusic.exe", Some("QQMusic.exe#1:aa"), "song");
+    fn duplicate_app_ids_require_the_exact_instance() {
+        let players = [player("a"), player("b")];
         assert_eq!(
-            resolve_target(Some(&current), Some("QQMusic.exe#1:aa")),
-            TargetResolution::Current
+            resolve_target(players.iter(), "chrome.exe", Some("b")),
+            Some(&players[1])
         );
+        assert_eq!(resolve_target(players.iter(), "chrome.exe", None), None);
         assert_eq!(
-            resolve_target(Some(&current), Some("QQMusic.exe#2:bb")),
-            TargetResolution::Replaced
+            resolve_target(players.iter(), "QQMusic.exe", Some("b")),
+            None
         );
-    }
-
-    #[test]
-    fn missing_app_is_gone_and_never_falls_back_to_another_app() {
-        let other = player("chrome.exe", Some("chrome.exe#1:cc"), "video");
-        assert_eq!(
-            resolve_target(Some(&other), Some("QQMusic.exe#1:aa")),
-            TargetResolution::Replaced
-        );
-        assert_eq!(
-            resolve_target(None, Some("QQMusic.exe#1:aa")),
-            TargetResolution::Gone
-        );
-    }
-
-    #[test]
-    fn legacy_caller_without_instance_targets_the_current_instance_only() {
-        let current = player("QQMusic.exe", Some("QQMusic.exe#1:aa"), "song");
-        assert_eq!(
-            resolve_target(Some(&current), None),
-            TargetResolution::Current
-        );
-        assert_eq!(resolve_target(None, None), TargetResolution::Gone);
     }
 
     #[test]
     fn reopening_the_same_track_invalidates_the_previous_controls() {
-        let old = instance_key("chrome.exe");
-        let new = instance_key("chrome.exe");
-        let current = player("chrome.exe", Some(&new), "same track");
+        let now = [player("new")];
+        assert_eq!(resolve_target(now.iter(), "chrome.exe", Some("old")), None);
         assert_eq!(
-            resolve_target(Some(&current), Some(&old)),
-            TargetResolution::Replaced
+            resolve_target(now.iter(), "chrome.exe", None),
+            Some(&now[0])
         );
+        assert_eq!(resolve_target(std::iter::empty(), "chrome.exe", None), None);
+    }
+
+    #[test]
+    fn only_the_current_direction_needs_to_be_supported() {
+        let mut p = player("a");
+        p.available_controls.play = true;
+        p.available_controls.seek = true;
+        refresh_capabilities(&mut p);
+        assert!(p.capabilities.toggle_play_pause && !p.capabilities.seek);
+        p.playing = true;
+        refresh_capabilities(&mut p);
+        assert!(!p.capabilities.toggle_play_pause);
+        p.available_controls.pause = true;
+        p.available_controls.play = false;
+        p.timeline.end = 100;
+        refresh_capabilities(&mut p);
+        assert!(p.capabilities.toggle_play_pause && p.capabilities.seek);
+        assert_eq!(p.capabilities.lyrics, MediaPlayerLyricsCapability::None);
+        p.umid = "QQMusic.exe".into();
+        refresh_capabilities(&mut p);
         assert_eq!(
-            resolve_target(Some(&current), Some(&new)),
-            TargetResolution::Current
+            p.capabilities.lyrics,
+            MediaPlayerLyricsCapability::QqLocalCache
         );
+        p.kind = MediaPlayerKind::Video;
+        refresh_capabilities(&mut p);
+        assert_eq!(p.capabilities.lyrics, MediaPlayerLyricsCapability::None);
     }
 }

@@ -1,315 +1,278 @@
+mod instances;
 #[cfg(windows)]
 mod windows;
 
-use std::{
-    sync::LazyLock,
-    time::{Duration, Instant},
+use super::{
+    domain::{MediaPlayersSysEvent, MediaPlayersSystem, seek_range},
+    session::{refresh_capabilities, resolve_target},
 };
-
-use seelen_core::system_state::MediaPlayer;
-
 use crate::{
     error::{Result, ResultLogExt},
     event_manager,
-    utils::lock_free::SyncHashMap,
 };
-
-use super::{
-    domain::{MediaPlayersEvent, MediaPlayersSysEvent, MediaPlayersSystem, seek_range},
-    session::{TargetResolution, resolve_target},
-};
+use parking_lot::Mutex;
+use seelen_core::system_state::MediaPlayer;
+use std::{sync::LazyLock, time::Duration};
 
 #[cfg(windows)]
 type Platform = windows::WindowsMediaPlayers;
 
-/// Grace period a player must have been absent before it is released: some players vanish
-/// and come back on track changes, this avoids flickering on the UI.
-const REMOVAL_GRACE: Duration = Duration::from_millis(1500);
-/// Delay before releasing the players pending removal.
-/// Must be strictly greater than REMOVAL_GRACE so elapsed > threshold when processed.
-const REMOVAL_SCHEDULE: Duration = Duration::from_millis(2000);
-/// Delay before retrying the thumbnail fetch after a missing thumbnail.
-const THUMBNAIL_RETRY_DELAY: Duration = Duration::from_millis(300);
+struct PlayerEntry {
+    player: MediaPlayer,
+    revision: u64,
+    retry_pending: bool,
+}
+
+impl PlayerEntry {
+    fn id(&self) -> &str {
+        self.player
+            .instance_id
+            .as_deref()
+            .expect("native session key")
+    }
+}
 
 pub struct MediaPlayersManager {
     platform: Platform,
-    players: SyncHashMap<String, PlayerEntry>,
+    players: Mutex<Vec<PlayerEntry>>,
 }
 
-event_manager!(MediaPlayersManager, MediaPlayersEvent);
+// Use the existing dispatcher to serialize OS notifications, including delayed
+// retries. Never block a WinRT callback or hold the snapshot lock over OS calls.
+event_manager!(MediaPlayersManager, MediaPlayersSysEvent);
 
 impl MediaPlayersManager {
     pub fn instance() -> &'static Self {
         static MANAGER: LazyLock<MediaPlayersManager> = LazyLock::new(|| {
-            let mut m = MediaPlayersManager::create();
-            m.init().log_error();
-            m
+            let mut manager = MediaPlayersManager {
+                platform: Platform::create(),
+                players: Mutex::default(),
+            };
+            manager.init().log_error();
+            manager
         });
         &MANAGER
     }
 
-    fn create() -> Self {
-        Self {
-            platform: Platform::create(),
-            players: SyncHashMap::new(),
-        }
-    }
-
     fn init(&mut self) -> Result<()> {
-        self.platform.init(Self::on_platform_event)?;
-        for id in self.platform.player_ids()? {
-            self.load_player(&id).log_error();
-        }
-        self.update_recommended_player();
-        Ok(())
+        self.platform.init(Self::send)?;
+        self.sync_players()
     }
 
-    fn on_platform_event(event: MediaPlayersSysEvent) {
-        let manager = Self::instance();
+    pub fn players(&self) -> Vec<MediaPlayer> {
+        self.players
+            .lock()
+            .iter()
+            .map(|entry| entry.player.clone())
+            .collect()
+    }
+
+    pub fn process(&self, event: MediaPlayersSysEvent) -> Result<Option<Vec<MediaPlayer>>> {
+        let before = self.players();
         match event {
-            MediaPlayersSysEvent::PlayersChanged { ids } => manager.sync_players(ids),
-            MediaPlayersSysEvent::PropertiesChanged { id } => manager.refresh_properties(&id),
-            MediaPlayersSysEvent::PlaybackChanged { id } => {
-                let playing = manager.platform.is_playing(&id).ok_logged();
-                let controls = manager.platform.available_controls(&id).ok_logged();
-                // A pause/resume can arrive without a separate TimelineChanged event.
-                // Refresh the native position with the playback state before broadcasting.
-                let timeline = manager.platform.timeline(&id).ok_logged();
-                manager.update_player(&id, |player| {
-                    if let Some(playing) = playing {
-                        player.playing = playing;
-                    }
-                    if let Some(controls) = controls {
-                        player.available_controls = controls;
-                    }
-                    if let Some(timeline) = timeline {
-                        player.timeline = timeline;
-                    }
-                    refresh_capabilities(player);
+            MediaPlayersSysEvent::PlayersChanged => self.sync_players()?,
+            MediaPlayersSysEvent::RecommendedChanged => self.update_recommended_player(),
+            MediaPlayersSysEvent::RetryThumbnail { id, revision } => {
+                self.retry_thumbnail(&id, revision)
+            }
+            MediaPlayersSysEvent::PropertiesChanged { id } => {
+                if !self.contains(&id) {
+                    return Ok(None);
+                }
+                let properties = self
+                    .platform
+                    .properties(&id)
+                    .ok_logged()
+                    .unwrap_or_default();
+                let timeline = self.platform.timeline(&id).unwrap_or_default();
+                self.update(&id, |entry| {
+                    entry.revision += 1;
+                    let p = &mut entry.player;
+                    p.kind = properties.kind;
+                    p.title = properties.title;
+                    p.author = properties.author;
+                    p.thumbnail = properties.thumbnail;
+                    p.timeline = timeline;
+                    Self::schedule_retry(entry);
                 });
-                manager.update_recommended_player();
+            }
+            MediaPlayersSysEvent::PlaybackChanged { id } => {
+                if !self.contains(&id) {
+                    return Ok(None);
+                }
+                let playing = self.platform.is_playing(&id).ok_logged();
+                let controls = self.platform.available_controls(&id).unwrap_or_default();
+                let timeline = self.platform.timeline(&id).ok();
+                self.update(&id, |entry| {
+                    let p = &mut entry.player;
+                    if let Some(playing) = playing {
+                        p.playing = playing;
+                    }
+                    p.available_controls = controls;
+                    if let Some(timeline) = timeline {
+                        p.timeline = timeline;
+                    }
+                });
+                self.update_recommended_player();
             }
             MediaPlayersSysEvent::TimelineChanged { id } => {
-                if let Some(timeline) = manager.platform.timeline(&id).ok_logged() {
-                    manager.update_player(&id, |player| {
-                        player.timeline = timeline;
-                        refresh_capabilities(player);
-                    });
+                if !self.contains(&id) {
+                    return Ok(None);
                 }
+                let timeline = self.platform.timeline(&id).unwrap_or_default();
+                self.update(&id, |entry| entry.player.timeline = timeline);
             }
         }
-        Self::send(MediaPlayersEvent::Changed);
+        let after = self.players();
+        Ok((before != after).then_some(after))
     }
 
-    /// Players not pending removal.
-    pub fn players(&self) -> Vec<MediaPlayer> {
-        let mut players = Vec::new();
-        self.players.for_each(|(_, entry)| {
-            if entry.removed_at.is_none() {
-                players.push(entry.player.clone());
-            }
-        });
-        players
+    fn contains(&self, id: &str) -> bool {
+        self.players.lock().iter().any(|entry| entry.id() == id)
     }
 
-    fn update_player(&self, id: &str, f: impl FnOnce(&mut MediaPlayer)) {
-        self.players.get(id, |entry| f(&mut entry.player));
-    }
-
-    /// Adds the new players and schedules the removal of the missing ones.
-    fn sync_players(&self, ids: Vec<String>) {
-        for id in &ids {
-            let known = self
-                .players
-                .get(id, |entry| entry.removed_at.is_none())
-                .unwrap_or(false);
-            if !known {
-                self.load_player(id).log_error();
-            }
+    fn update(&self, id: &str, change: impl FnOnce(&mut PlayerEntry)) {
+        if let Some(entry) = self
+            .players
+            .lock()
+            .iter_mut()
+            .find(|entry| entry.id() == id)
+        {
+            change(entry);
+            refresh_capabilities(&mut entry.player);
         }
+    }
 
-        let mut schedule_clean = false;
-        self.players.for_each(|(id, entry)| {
-            // Only start the removal timer if not already pending removal.
-            // Avoids resetting the timer on repeated notifications.
-            if !ids.contains(id) && entry.removed_at.is_none() {
-                entry.removed_at = Some(Instant::now());
-                schedule_clean = true;
+    fn sync_players(&self) -> Result<()> {
+        let ids = self.platform.player_ids()?;
+        let mut removed = Vec::new();
+        self.players.lock().retain(|entry| {
+            let keep = ids.iter().any(|id| id == entry.id());
+            if !keep {
+                removed.push(entry.id().to_owned());
             }
+            keep
         });
-        if schedule_clean {
-            Self::schedule_release();
+        for id in removed {
+            self.platform.release_player(&id);
+        }
+        // Retain insertion order when Windows reorders its collection.
+        for id in ids {
+            if self.contains(&id) {
+                continue;
+            }
+            if let Some(mut player) = self.platform.load_player(&id).ok_logged() {
+                refresh_capabilities(&mut player);
+                let mut entry = PlayerEntry {
+                    player,
+                    revision: 0,
+                    retry_pending: false,
+                };
+                Self::schedule_retry(&mut entry);
+                self.players.lock().push(entry);
+            }
         }
         self.update_recommended_player();
-    }
-
-    fn load_player(&self, id: &str) -> Result<()> {
-        let mut player = self.platform.load_player(id)?;
-        refresh_capabilities(&mut player);
-        self.players.upsert(
-            id.to_owned(),
-            PlayerEntry {
-                player,
-                removed_at: None,
-            },
-        );
         Ok(())
     }
 
-    fn schedule_release() {
-        std::thread::spawn(|| {
-            std::thread::sleep(REMOVAL_SCHEDULE);
-            Self::instance().release_pending_players();
-            Self::send(MediaPlayersEvent::Changed);
+    fn schedule_retry(entry: &mut PlayerEntry) {
+        if entry.retry_pending || entry.player.thumbnail.is_some() {
+            return;
+        }
+        entry.retry_pending = true;
+        let event = MediaPlayersSysEvent::RetryThumbnail {
+            id: entry.id().to_owned(),
+            revision: entry.revision,
+        };
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            Self::send(event);
         });
     }
 
-    fn release_pending_players(&self) {
-        let mut ids_to_release = Vec::new();
-        let mut needs_reschedule = false;
-        self.players.for_each(|(id, entry)| {
-            if let Some(removed_at) = entry.removed_at {
-                if removed_at.elapsed() > REMOVAL_GRACE {
-                    ids_to_release.push(id.clone());
-                } else {
-                    // Timer fired early (the player was removed again meanwhile);
-                    // reschedule so this player is eventually cleaned up.
-                    needs_reschedule = true;
-                }
+    fn retry_thumbnail(&self, id: &str, revision: u64) {
+        let mut fetch = false;
+        self.update(id, |entry| {
+            entry.retry_pending = false;
+            if entry.revision != revision {
+                Self::schedule_retry(entry);
+            } else {
+                fetch = entry.player.thumbnail.is_none();
             }
         });
-        for id in ids_to_release {
-            self.platform.release_player(&id);
-            self.players.remove(&id);
-        }
-        if needs_reschedule {
-            Self::schedule_release();
-        }
-        self.update_recommended_player();
-    }
-
-    fn refresh_properties(&self, id: &str) {
-        let Some(properties) = self.platform.properties(id).ok_logged() else {
-            return;
-        };
-        let missing_thumbnail = properties.thumbnail.is_none();
-        self.update_player(id, |player| {
-            player.title = properties.title;
-            player.author = properties.author;
-            player.thumbnail = properties.thumbnail;
-            refresh_capabilities(player);
-        });
-
-        // some players set the thumbnail a bit after the other properties
-        if missing_thumbnail {
-            let id = id.to_owned();
-            std::thread::spawn(move || {
-                std::thread::sleep(THUMBNAIL_RETRY_DELAY);
-                Self::instance().retry_thumbnail(&id);
+        if fetch && let Ok(properties) = self.platform.properties(id) {
+            self.update(id, |entry| {
+                let p = &mut entry.player;
+                if entry.revision == revision
+                    && p.title == properties.title
+                    && p.author == properties.author
+                    && p.kind == properties.kind
+                {
+                    p.thumbnail = properties.thumbnail;
+                }
             });
-        }
-    }
-
-    fn retry_thumbnail(&self, id: &str) {
-        let still_missing = self
-            .players
-            .get(id, |entry| entry.player.thumbnail.is_none())
-            .unwrap_or(false);
-        if !still_missing {
-            return;
-        }
-        let thumbnail = self.platform.properties(id).ok().and_then(|p| p.thumbnail);
-        if let Some(thumbnail) = thumbnail {
-            self.update_player(id, |player| player.thumbnail = Some(thumbnail));
-            Self::send(MediaPlayersEvent::Changed);
         }
     }
 
     fn update_recommended_player(&self) {
-        if let Ok(recommended) = self.platform.recommended_player_id() {
-            self.players.for_each(|(_, entry)| {
-                entry.player.default = entry.player.umid == recommended;
-            });
+        let recommended = self.platform.recommended_player_id().ok();
+        for entry in self.players.lock().iter_mut() {
+            entry.player.default = Some(entry.id()) == recommended.as_deref();
         }
     }
 
-    /// Resolves `id`/`instance` to the currently loaded session, rejecting stale or
-    /// departed targets instead of falling back to another source.
-    fn resolve(&self, id: &str, instance: Option<&str>) -> Result<PlayerEntry> {
-        let entry = self
-            .players
-            .get(id, |entry| entry.clone())
-            .filter(|entry| entry.removed_at.is_none());
-        let resolution = resolve_target(entry.as_ref().map(|e| &e.player), instance);
-        match resolution {
-            TargetResolution::Current => entry.ok_or_else(|| "Media player is not loaded".into()),
-            TargetResolution::Replaced => {
-                Err("The media session changed; the action was not sent".into())
-            }
-            TargetResolution::Gone => Err("The media session is no longer available".into()),
-        }
+    pub fn resolve(&self, app: &str, instance: Option<&str>) -> Result<MediaPlayer> {
+        resolve_target(
+            self.players.lock().iter().map(|entry| &entry.player),
+            app,
+            instance,
+        )
+        .cloned()
+        .ok_or_else(|| "The media session changed, closed or is ambiguous".into())
     }
 
-    pub fn skip_next(&self, id: &str, instance: Option<&str>) -> Result<()> {
-        if !self.resolve(id, instance)?.player.capabilities.next {
+    pub fn is_live(&self, id: &str) -> bool {
+        self.platform.is_live(id).unwrap_or(false)
+    }
+
+    pub fn skip_next(&self, app: &str, instance: Option<&str>) -> Result<()> {
+        let p = self.resolve(app, instance)?;
+        if !p.capabilities.next {
             return Err("This player does not support next track".into());
         }
-        self.platform.skip_next(id, instance)
+        self.platform
+            .skip_next(p.instance_id.as_deref().ok_or("Missing session")?)
     }
 
-    pub fn skip_previous(&self, id: &str, instance: Option<&str>) -> Result<()> {
-        if !self.resolve(id, instance)?.player.capabilities.previous {
+    pub fn skip_previous(&self, app: &str, instance: Option<&str>) -> Result<()> {
+        let p = self.resolve(app, instance)?;
+        if !p.capabilities.previous {
             return Err("This player does not support previous track".into());
         }
-        self.platform.skip_previous(id, instance)
+        self.platform
+            .skip_previous(p.instance_id.as_deref().ok_or("Missing session")?)
     }
 
-    pub fn toggle_play_pause(&self, id: &str, instance: Option<&str>) -> Result<()> {
-        if !self
-            .resolve(id, instance)?
-            .player
-            .capabilities
-            .toggle_play_pause
-        {
+    pub fn toggle_play_pause(&self, app: &str, instance: Option<&str>) -> Result<()> {
+        let p = self.resolve(app, instance)?;
+        if !p.capabilities.toggle_play_pause {
             return Err("This player does not support play/pause".into());
         }
-        self.platform.toggle_play_pause(id, instance)
+        self.platform
+            .toggle_play_pause(p.instance_id.as_deref().ok_or("Missing session")?)
     }
 
-    /// `position` in nanoseconds, clamped to the seekable range of the player.
-    pub fn seek(&self, id: &str, position: i64, instance: Option<&str>) -> Result<()> {
-        if !self.resolve(id, instance)?.player.capabilities.seek {
+    pub fn seek(&self, app: &str, position: i64, instance: Option<&str>) -> Result<()> {
+        let p = self.resolve(app, instance)?;
+        if !p.capabilities.seek {
             return Err("This player does not support seeking".into());
         }
+        let id = p.instance_id.as_deref().ok_or("Missing session")?;
         let (min, max) = seek_range(&self.platform.timeline(id)?);
-        self.platform.seek(id, instance, position.clamp(min, max))
+        if max <= min {
+            return Err("Invalid seek range".into());
+        }
+        self.platform.seek(id, position.clamp(min, max))
     }
-}
-
-#[derive(Debug, Clone)]
-struct PlayerEntry {
-    player: MediaPlayer,
-    /// Set while the player is missing, it is released after [`REMOVAL_GRACE`].
-    removed_at: Option<Instant>,
-}
-
-/// Recomputes the normalized capability snapshot. Unknown sources degrade to no controls.
-fn refresh_capabilities(player: &mut MediaPlayer) {
-    player.capabilities = super::session::detect_capabilities(
-        player.kind,
-        &player.available_controls,
-        &player.title,
-        &player.author,
-        player.timeline.end,
-        is_qq_music(&player.umid),
-    );
-}
-
-fn is_qq_music(umid: &str) -> bool {
-    let name = umid
-        .rsplit(['\\', '/'])
-        .next()
-        .unwrap_or(umid)
-        .to_ascii_lowercase();
-    matches!(name.as_str(), "qqmusic.exe" | "qqmusic" | "tencent.qqmusic")
 }

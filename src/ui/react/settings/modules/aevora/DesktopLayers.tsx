@@ -2,10 +2,11 @@ import { getAllWindows } from "@tauri-apps/api/window";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { IconPackManager } from "@seelen-ui/lib";
 import { SeelenWegSide } from "@seelen-ui/lib/types";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { settings } from "../../state/mod.ts";
 import { widgets } from "../../state/resources.ts";
 import { DockPreview } from "./DockPreview.tsx";
+import { workspacePreviewGeometry } from "./previewGeometry.ts";
 import { normalizeWorkspaceConfig, WORKSPACE_WIDGET_ID } from "./WorkspaceManager.tsx";
 import type { ScreenImage } from "./WallpaperSection.tsx";
 
@@ -113,8 +114,14 @@ function ClockLayer({ screen }: { screen: ScreenImage }) {
   );
 }
 
-function WorkspaceLayer({ raw }: { raw: unknown }) {
+function WorkspaceLayer({ raw, screen, box }: { raw: unknown; screen: ScreenImage; box: Bounds }) {
   const config = normalizeWorkspaceConfig(raw);
+  const geometry = workspacePreviewGeometry({
+    screen,
+    box,
+    config,
+    devicePixelRatio: window.devicePixelRatio,
+  });
   const [icons, setIcons] = useState<IconPackManager>();
   useEffect(() => {
     let active = true;
@@ -138,10 +145,15 @@ function WorkspaceLayer({ raw }: { raw: unknown }) {
         background: config.material === "none"
           ? "transparent"
           : "color-mix(in srgb,var(--aevora-surface) " + config.opacity + "%,transparent)",
-      }}
+        "--stage-ws-icon": geometry.iconCqw + "cqw",
+        "--stage-ws-title": geometry.titleCqw + "cqw",
+        "--stage-ws-item-gap": geometry.itemGapCqw + "cqw",
+        "--stage-ws-title-gap": geometry.titleGapCqw + "cqw",
+        "--stage-ws-padding": geometry.paddingCqw + "cqw",
+      } as CSSProperties}
     >
       {config.showTitle && <b>{config.title}</b>}
-      <span style={{ display: "grid", gridTemplateColumns: "repeat(" + columns + ",minmax(0,1fr))", gap: "3%" }}>
+      <span style={{ display: "grid", gridTemplateColumns: "repeat(" + columns + ",minmax(0,1fr))" }}>
         {config.entries.map((entry) => {
           const icon = icons?.getIcon({ path: entry.iconPath || entry.target, umid: entry.umid });
           const src = entry.iconPath && /[.](ico|png|jpe?g)$/i.test(entry.iconPath)
@@ -211,7 +223,7 @@ export function DesktopLayers({ screen, boxes }: { screen: ScreenImage; boxes: B
             }}
           >
             {box.widget === WORKSPACE_WIDGET_ID && raw != null && !normalizeWorkspaceConfig(raw).hidden
-              ? <WorkspaceLayer raw={raw} />
+              ? <WorkspaceLayer raw={raw} screen={screen} box={box} />
               : typeof title === "string"
               ? title
               : title?.[navigator.language] || title?.en}

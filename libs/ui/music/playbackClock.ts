@@ -1,4 +1,5 @@
 import type { MediaPlayer } from "@seelen-ui/lib/types";
+import { sessionIdentity } from "./policy.ts";
 
 // GSMTC Position is sampled at LastUpdatedTime, a Windows.Foundation.DateTime
 // (100 ns since 1601-01-01 UTC), not at the time the UI receives the event.
@@ -28,7 +29,7 @@ export function mediaPlaybackSample(player: MediaPlayer | null, playing = player
   if (!player) return null;
   const timeline = player.timeline;
   return {
-    key: JSON.stringify([player.umid, player.title, player.author]),
+    key: JSON.stringify([sessionIdentity(player), player.umid, player.title, player.author]),
     start: timeline.start,
     end: timeline.end,
     position: timeline.position,

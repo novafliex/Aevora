@@ -8,16 +8,18 @@ export function executableName(path: string | null): string {
 }
 
 /**
- * Windows allows a single media session per app, so a window maps to at most one session.
- * Never pick the system default or match a window title: those may belong to another app.
+ * A window maps to a media session only when that mapping is unambiguous.
+ * Several browser tabs/profiles can expose sessions with the same app id; never
+ * guess the first one or the system default, and never match by window title.
  */
 export function matchingSession<T extends { umid: string }>(window: WindowIdentity, sessions: T[]): T | undefined {
   if (window.umid) {
     const umid = window.umid.toLowerCase();
-    const exact = sessions.find((session) => session.umid.toLowerCase() === umid);
-    if (exact) return exact;
+    const exact = sessions.filter((session) => session.umid.toLowerCase() === umid);
+    if (exact.length) return exact.length === 1 ? exact[0] : undefined;
   }
   const exe = executableName(window.process.path);
   if (!exe.endsWith(".exe")) return undefined;
-  return sessions.find((session) => executableName(session.umid) === exe);
+  const matches = sessions.filter((session) => executableName(session.umid) === exe);
+  return matches.length === 1 ? matches[0] : undefined;
 }

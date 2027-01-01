@@ -13,7 +13,9 @@ import {
   loadPrefs,
   preferenceEvent,
   preferenceRequestEvent,
+  sameSource,
   savePrefs,
+  sessionIdentity,
   storeLyrics,
   trackKey,
   type DisplayMode,
@@ -119,6 +121,18 @@ export function MediaSettingsSection() {
   }
 
   const uniqueSessions = [...new Map(sessions.map((session) => [session.umid, session])).values()];
+  const identitySessions = [...new Map(sessions.map((session) => [sessionIdentity(session), session])).values()];
+  const manualSession = (() => {
+    if (!prefs.manualId) return undefined;
+    if (prefs.manualInstance) {
+      const pinned = identitySessions.find(
+        (session) => sessionIdentity(session) === prefs.manualInstance && sameSource(session.umid, prefs.manualId),
+      );
+      if (pinned) return pinned;
+    }
+    return identitySessions.find((session) => sameSource(session.umid, prefs.manualId));
+  })();
+  const manualValue = manualSession ? sessionIdentity(manualSession) : "";
   const importTarget = chooseSource(sessions, prefs);
 
   async function importLrc(event: Event & { currentTarget: HTMLInputElement }) {
@@ -201,12 +215,20 @@ export function MediaSettingsSection() {
             <label>
               {label("媒体来源选择", "Media source")}
               <select
-                value={prefs.manualId ?? ""}
-                onChange={(event) => patch({ manualId: event.currentTarget.value || null, lockedId: null })}
+                value={manualValue}
+                onChange={(event) => {
+                  const id = event.currentTarget.value;
+                  const picked = identitySessions.find((session) => sessionIdentity(session) === id);
+                  patch({
+                    manualId: picked?.umid ?? null,
+                    manualInstance: picked?.instanceId ?? null,
+                    lockedId: null,
+                  });
+                }}
               >
                 <option value="">{label("自动", "Automatic")}</option>
-                {uniqueSessions.map((session) => (
-                  <option key={session.umid} value={session.umid}>{sessionLabel(session)}</option>
+                {identitySessions.map((session) => (
+                  <option key={sessionIdentity(session)} value={sessionIdentity(session)}>{sessionLabel(session)}</option>
                 ))}
               </select>
             </label>

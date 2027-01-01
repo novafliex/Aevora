@@ -7,7 +7,7 @@
   import { emit, listen } from "@tauri-apps/api/event";
   import { FileIcon } from "libs/ui/svelte/components/Icon";
   import { activatePlayer } from "libs/ui/music/activation";
-  import { chooseSource, findSession, loadPrefs, savePrefs, loadLyrics, storeLyrics, linesAt, trackKey, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sessionCapabilities, sessionIdentity, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
+  import { chooseSource, findSession, loadPrefs, sameSource, savePrefs, loadLyrics, storeLyrics, linesAt, trackKey, preferenceKey, preferenceEvent, preferenceRequestEvent, lyricImportEvent, sessionCapabilities, sessionIdentity, type DisplayMode, type MusicPrefs } from "libs/ui/music/policy";
   import { getQqLyrics, isQqMusic, showQqDesktopLyrics, supportsQqLocalLyrics } from "libs/ui/music/local-source";
   import { mediaPlaybackSample, playbackPositionMs, updatePlaybackAnchor, type PlaybackAnchor } from "libs/ui/music/playbackClock";
   import MediaTransport from "libs/ui/svelte/components/MediaTransport.svelte";
@@ -17,6 +17,14 @@
   let revision=$state(0);
   let message=$state("");
   const selected=$derived(chooseSource(globalState.sessions,prefs));
+  const manualValue=$derived.by(()=>{
+    if(!prefs.manualId)return "";
+    const pinned=prefs.manualInstance
+      ? globalState.sessions.find(s=>sessionIdentity(s)===prefs.manualInstance&&sameSource(s.umid,prefs.manualId))
+      : undefined;
+    const match=pinned??globalState.sessions.find(s=>sameSource(s.umid,prefs.manualId));
+    return match?sessionIdentity(match):"";
+  });
   const capabilities=$derived(sessionCapabilities(selected));
   const canLyrics=$derived(capabilities.canShowLyrics);
   let anchor = $state.raw<PlaybackAnchor | null>(null);
@@ -126,8 +134,8 @@
   </div>
   <div class="detail-settings">
     <button class="setting" onclick={()=>patch({lockedId:prefs.lockedId?null:selected!.umid})}>{prefs.lockedId?tr("解除锁定","Unlock"):tr("锁定播放器","Lock player")}</button>
-    <button class="setting" onclick={()=>patch({defaultId:selected!.umid,manualId:null,lockedId:null})}>{prefs.defaultId===selected.umid?"✓ ":""}{tr("设为默认播放器","Set default")}</button>
-    <label>{tr("媒体来源","Source")} <select value={prefs.manualId||""} onchange={e=>patch({manualId:e.currentTarget.value||null,lockedId:null})}><option value="">{tr("自动","Auto")}</option>{#each globalState.sessions as s}<option value={s.umid}>{s.owner.name}</option>{/each}</select></label>
+    <button class="setting" onclick={()=>patch({defaultId:selected!.umid,manualId:null,manualInstance:null,lockedId:null})}>{prefs.defaultId===selected.umid?"✓ ":""}{tr("设为默认播放器","Set default")}</button>
+    <label>{tr("媒体来源","Source")} <select value={manualValue} onchange={e=>{const picked=globalState.sessions.find(s=>sessionIdentity(s)===e.currentTarget.value);patch({manualId:picked?.umid??null,manualInstance:picked?.instanceId??null,lockedId:null})}}><option value="">{tr("自动","Auto")}</option>{#each globalState.sessions as s}<option value={sessionIdentity(s)}>{s.owner.name}</option>{/each}</select></label>
     <label>{tr("显示模式","Mode")}<select value={prefs.mode} onchange={e=>void setDisplayMode(e.currentTarget.value as DisplayMode)}><option value="song">{tr("歌曲信息","Song information")}</option>{#if canLyrics}<option value="lyrics">{tr("滚动歌词","Lyrics")}</option><option value="auto">{tr("自动","Auto")}</option>{/if}</select></label>
     <label>{tr("歌词偏移 (毫秒)","Lyrics offset (ms)")}<input type="number" min="-10000" max="10000" step="250" value={prefs.offset} onchange={e=>patch({offset:Math.max(-10000,Math.min(10000,Number(e.currentTarget.value)||0))})}/></label>
     <label class="import">{tr("导入 LRC","Import LRC")}<input type="file" accept=".lrc,text/plain" onchange={importLrc}/></label>

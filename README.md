@@ -1,90 +1,42 @@
-<p align="center">
-  <img src="src/static/icons/app/icon.svg" width="88" alt="Aevora logo" />
-</p>
+<h1 align="center"><img src="src/static/icons/app/icon.svg" width="36" align="absmiddle" alt="" /> Aevora</h1>
 
-<h1 align="center">Aevora</h1>
-
-<p align="center"><strong>Redefine Your Desktop.</strong><br />
-English | <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center">Group apps, files and links by project. Switch back to your Windows desktop at any time.</p>
 
 <p align="center">
-  <a href="https://github.com/novafliex/Aevora/releases/latest"><strong>Download Aevora 1.0.1 for Windows</strong></a><br />
-  Windows 10/11 x64 · AGPL-3.0-or-later · Local-first
+  <a href="https://github.com/novafliex/Aevora/releases/tag/v1.0.2-aevora.1"><strong>Download Aevora 1.0.2 for Windows (pre-release)</strong></a>
+  &nbsp; · &nbsp; <a href="changelog.md">Changelog</a>
+  &nbsp; · &nbsp; <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-> Aevora is an independently maintained derivative of Seelen UI 2.8.13, developed and maintained by
-> [Fliex](https://github.com/novafliex).
->
-> Aevora is not affiliated with or endorsed by the original Seelen UI project.
+<p align="center">
+  <img src="docs/assets/studio-dark.png" width="760" alt="Aevora desktop, workspaces and Dock in dark mode" />
+</p>
 
-Aevora is a quiet, local-first Windows desktop workspace. Version **1.0.1** brings the **Quiet Minimalism** settings
-center, a default **Signature** desktop template with a native clock and two workspace groups, visual desktop editing,
-an optional Dock and widget set, and a local-only build that avoids upstream telemetry, cloud sync, account login and
-official auto-updates.
+<details>
+<summary>View light mode</summary>
 
-![Aevora Settings — Appearance](docs/assets/settings-appearance.png)
+<p align="center">
+  <img src="docs/assets/studio-light.png" width="760" alt="Aevora desktop, workspaces and Dock in light mode" />
+</p>
 
-## Screenshots
+</details>
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/screenshots/desktop-light.png" alt="Desktop settings — light theme" /></td>
-    <td width="50%"><img src="docs/assets/screenshots/components-dark.png" alt="Components settings — dark theme" /></td>
-  </tr>
-  <tr>
-    <td><img src="docs/assets/screenshots/dock-dark.png" alt="Dock settings with live preview" /></td>
-    <td><img src="docs/assets/screenshots/appearance-dark.png" alt="Appearance settings" /></td>
-  </tr>
-  <tr>
-    <td><img src="docs/assets/screenshots/interaction-dark.png" alt="Interaction settings" /></td>
-    <td><img src="docs/assets/screenshots/system-dark.png" alt="System settings" /></td>
-  </tr>
-</table>
+## Get started
 
-## What's new in 1.0.1
+1. **Install.** Choose the Windows 10 / 11 x64 installer from Releases. Exit older copies of Aevora and Seelen UI first. Microsoft Edge WebView2 Runtime is required. Pre-release installers are unsigned.
+2. **Switch desktops.** Open Aevora from the system tray and select the Aevora desktop. Use the same menu to return to Windows.
+3. **Set up a workspace.** In **Settings → Components**, open the workspace manager. Give the group a name and add your editor, project folder and documentation link so you can find them together next time.
 
-- **Lighter theme updates** — only active theme settings, theme resources and system colors rebuild styles; date
-  variables update at minute boundaries, cache calendar names per day and pause while hidden.
-- **More reliable Dock activation** — native window and tray reconciliation before launching pinned apps, fail-closed
-  probes, coalesced repeated clicks and refreshed pending-launch tracking.
-- **Workspace entry fixes** — accepts `host:port` and URL/path forms, with retry feedback scoped to the failed action.
-- **Refreshed optional widgets** — Notes, Calendar, Todo, Performance Monitor and Focus Timer bundles rebuilt with the
-  updated library.
+## Make the desktop yours
 
-## Aevora 1.0.0 highlights
+**Arrange each display.** Select a monitor to see its wallpaper and widget positions. Choose **Edit desktop** to move or resize widgets. Snap them to the edges, then preview the layout.
 
-- **Quiet Minimalism settings center** — six focused pages (Desktop, Components, Dock, Appearance, Interaction, System),
-  aligned sidebar branding, light / dark / system themes and auto-save.
-- **Signature default desktop** — a native clock in the top-left with a large time, red accent bar and full English date
-  (for example `Sunday, 20 December 2026`), plus two workspace groups (3 top / 4 bottom) with resolution-relative sizing.
-  Existing wallpapers, layouts, workspaces and Dock settings are kept when upgrading.
-- **Real-state controls** — selected-display wallpaper preview, a live Dock preview that matches the real Dock,
-  component enable/disable that keeps instances, a searchable component library, workspace manager and settings
-  archive / import / export / reset.
-- **Refreshed identity** — the split-arch-and-dot logo across the settings center, tray, installer, executable and startup
-  resources, with product version `1.0.1`.
+**Find the right window.** Pin an app to the Dock and pick a window from its previews. While music plays, check the track, switch players or open desktop lyrics.
 
-## Features
+**Match Windows or pick a theme.** In **Appearance**, choose light, dark or the system theme. Adjust the accent and card opacity independently of the Windows accent color.
 
-| Area                       | What you get                                                                                                                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Settings center**        | Quiet Minimalism shell with Desktop, Components, Dock, Appearance, Interaction and System pages; auto-save; light / dark / system modes; aligned sidebar brand header.                                                  |
-| **Default desktop**        | Signature template enabled on first run: native clock with English full date, two workspace groups, relative sizing for any resolution or DPI. Classic layout remains available for existing users.                      |
-| **Components**             | Searchable component library with real shape previews, enable/disable switches, instance counts, Edit position and Workspaces manager.                                                    |
-| **Appearance & wallpaper** | Theme and accent controls, live glass opacity (40–100%) applied to Aevora cards, native Windows wallpaper picker with per-display preview, fill modes, backup and restore.                                               |
-| **Desktop layout editing** | Right-click the desktop for the Aevora menu; enter visual edit mode to move/resize widgets with 8 px grid and edge snapping, guides, undo/redo, reset, hide selected widget and persistent layout overrides.             |
-| **Optional widgets**       | Notes, Calendar, Todo, Performance Monitor and Focus Timer are bundled in the installer. They are disabled by default; enable them in **Settings → Components**. User widgets override bundled widgets with the same ID. |
-| **Dock & shell**           | Seelen UI-compatible Dock/toolbar/media/window-manager resources, plus Aevora Dock capacity/overflow work, auto-hide recovery and desktop widget z-order fixes.                                                          |
-| **Local-only build**       | The `fliex-local` release mode disables upstream telemetry, cloud backup, account login, Discord RPC, official update checks and official resource-store downloads.                                                      |
-| **Resource system**        | Widgets, themes, plugins, icon packs and wallpapers use the Seelen UI resource model (`@username/resource`). Existing compatible resources and configurations continue to work.                                          |
-
-### Plugin Manager
-
-In **Settings → Plugins**, search by name, description or ID. Place toolbar and Dock plugins on the left, in the
-center or on the right. Choose **Hidden** to remove an entry without uninstalling the plugin. Monitor and workspace
-overrides take precedence over the default window layout. A disabled host retains its settings until enabled.
-
-### Optional Widgets
+<details>
+<summary>Notes, Calendar, Todo, Performance and Focus</summary>
 
 | Widget          | What it does                                                               |
 | --------------- | -------------------------------------------------------------------------- |
@@ -96,32 +48,69 @@ overrides take precedence over the default window layout. A disabled host retain
 
 Widgets save locally. Click a failed save to retry. A failed read protects the existing file from edits until it can be loaded.
 
-<p>
-  <img src="docs/assets/widget-performance.png" width="300" alt="Performance Monitor widget" />
-  <img src="docs/assets/widget-focus.png" width="300" alt="Focus Timer widget" />
-</p>
+</details>
 
-## Relationship to Seelen UI
+<details>
+<summary>Manage plugins and layouts</summary>
 
-Aevora is a **derivative**, not an official Seelen UI release. It retains the upstream Git history, AGPL license,
-copyright notices and third-party attributions.
+In **Settings → Plugins**, search by name, description or ID. Place toolbar and Dock plugins on the left, in the
+center or on the right. Choose **Hidden** to remove an entry without uninstalling the plugin. Monitor and workspace
+overrides take precedence over the default window layout. A disabled host retains its settings until enabled.
 
-- **Base:** Seelen UI 2.8.13 (upstream commit `f3b80ed`).
-- **Added / changed by Aevora:** Quiet Minimalism settings center, Signature default desktop template, glass opacity,
-  native desktop menu and visual edit mode, wallpaper backup/restore, optional desktop widgets, local-only build gates,
-  Dock and media fixes, split-arch-and-dot branding, documentation and packaging cleanup.
+</details>
 
-## Install
+### Playback in the 1.0.2 pre-release
 
-- **Installer:** [Aevora 1.0.1 for Windows x64](https://github.com/novafliex/Aevora/releases/latest) (unsigned build).
-- **Requirements:** Windows 10/11 x64 and the Microsoft Edge WebView2 Runtime.
-- Installs to `Fliex\Aevora Desktop`; the supervisor uses `\Aevora\Aevora Service`; settings open through `aevora://settings`.
-- Exit legacy Aevora and Seelen UI before launching. Windows remains the default desktop; switch with the tray menu,
-  `aevora-cli desktop aevora` or `aevora-cli desktop windows`. Open settings with `aevora-cli settings`.
-- Uninstalling keeps user profiles. Existing profiles are not moved automatically; see
-  [phase gates and migration](docs/roadmap.md).
+When two browser tabs play audio, you can select one as the source. Controls stay with that session when playback pauses or the tabs change order. Closing the tab discards late lyrics for that session. Seeking is disabled if the player provides no usable timeline.
 
-## Build from Source
+### Installer, desktop editing and Dock fixes in the 1.0.2 pre-release
+
+- **Safe in-place upgrades and repairs.** Upgrading or repairing an existing install replaces only confirmed
+  Aevora-owned files in place. Residue left when an older uninstaller cleared its registration (`static` and
+  `uninstall.exe`) is recognized as Aevora data instead of blocking the installer. Failed staging or service
+  registration restores the previous files, interrupted updates recover on the next run, and unknown folders, Seelen
+  UI installs, profiles, wallpapers, Dock, widgets and workspaces stay intact.
+- **More reliable desktop editing and previews.** Opening the desktop editor reads cached native widget handles
+  instead of waiting on the Tauri main loop, reports an error if the overlay cannot start instead of closing Settings
+  behind it, and logs startup timing. Desktop Studio workspace previews now size icons, titles and spacing from the
+  real monitor bounds and workspace configuration so they match the desktop proportions.
+- **Dock tray restore.** Revealing a hidden window waits until it is actually visible and unminimized and confirms the
+  foreground switch; failed activation is treated as failure and reconciled with the native resolver instead of
+  cold-launching shell-backed apps twice. Automated regression tests cover these paths; the 20-round real-desktop
+  acceptance on the rebuilt package is still pending.
+
+## Local data and privacy
+
+Settings, workspaces and widget data stay on this PC. Uninstalling keeps your profile. The default `fliex-local` build disables upstream telemetry, sign-in, cloud sync and automatic updates. Download updates from Releases.
+
+<details>
+<summary>Data locations and CLI shortcuts</summary>
+
+- **Data directories:** `%APPDATA%\com.novafliex.aevora` (settings, themes, widgets, wallpapers, widget data),
+  `%LOCALAPPDATA%\com.novafliex.aevora` (cache, WebView2 profile, `logs\Aevora.log`), `%TEMP%\com.novafliex.aevora`.
+- **Optional overrides:** `AEVORA_DATA_DIR`, `AEVORA_CACHE_DIR`, `AEVORA_TEMP_DIR` accept absolute paths different from
+  the defaults. Existing profiles are not moved automatically.
+- **Aevora state files:** `aevora-appearance.json`, `aevora-desktop-edit.json`, `aevora-wallpaper.json`,
+  `aevora-layouts.json` under the app data directory.
+- **Local-only behavior:** no upstream telemetry, cloud sync, account login, Discord RPC, official updater or official
+  resource-store downloads in `fliex-local` builds. See [`docs/architecture.md`](docs/architecture.md).
+- **Report vulnerabilities privately:** follow [`SECURITY.md`](SECURITY.md); do not post secrets or personal data in
+  public issues.
+
+Open settings from the tray or via `aevora://settings`. The CLI offers the same shortcuts.
+
+```powershell
+aevora-cli settings
+aevora-cli desktop aevora
+aevora-cli desktop windows
+```
+
+</details>
+
+## Development
+
+<details>
+<summary>Build and test from source</summary>
 
 ### Prerequisites
 
@@ -179,20 +168,10 @@ required. Maintainer build/deploy helper details are in [`fliex/README.md`](flie
 - **Packaging:** Cargo workspace, npm workspaces, Tauri NSIS installer, NSIS hooks
 - **Resources:** Seelen UI-compatible widget/theme/plugin YAML and `aevora-cli` CLI
 
-## Data, Privacy & Security
+</details>
 
-- **Data directories:** `%APPDATA%\com.novafliex.aevora` (settings, themes, widgets, wallpapers, widget data),
-  `%LOCALAPPDATA%\com.novafliex.aevora` (cache, WebView2 profile, `logs\Aevora.log`), `%TEMP%\com.novafliex.aevora`.
-- **Optional overrides:** `AEVORA_DATA_DIR`, `AEVORA_CACHE_DIR`, `AEVORA_TEMP_DIR` accept absolute paths different from
-  the defaults. Existing profiles are not moved automatically.
-- **Aevora state files:** `aevora-appearance.json`, `aevora-desktop-edit.json`, `aevora-wallpaper.json`,
-  `aevora-layouts.json` under the app data directory.
-- **Local-only behavior:** no upstream telemetry, cloud sync, account login, Discord RPC, official updater or official
-  resource-store downloads in `fliex-local` builds. See [`docs/architecture.md`](docs/architecture.md).
-- **Report vulnerabilities privately:** follow [`SECURITY.md`](SECURITY.md); do not post secrets or personal data in
-  public issues.
-
-## Documentation
+<details>
+<summary>Project documentation and contribution guide</summary>
 
 - [Architecture overview](docs/architecture.md)
 - [Branding, licensing & compatibility identifiers](docs/aevora-brand.md)
@@ -201,7 +180,7 @@ required. Maintainer build/deploy helper details are in [`fliex/README.md`](flie
 - [Repository audit report & verification status](docs/audit-report.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md) · [Notice](NOTICE) · [License](LICENSE)
 - [Developer guides](documentation/) (resources, widgets, themes, plugins, design system)
-- [Upstream Seelen UI changelog](docs/upstream-changelog.md) · [Aevora changelog](CHANGELOG.md)
+- [Upstream Seelen UI changelog](docs/upstream-changelog.md) · [Aevora changelog](changelog.md)
 
 ## Contributing
 
@@ -209,7 +188,11 @@ Bug reports, documentation fixes and focused pull requests are welcome. Read [`C
 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) first. Do not include personal paths, screenshots of private desktops,
 credentials or user profiles in issues or commits. Security reports go through [`SECURITY.md`](SECURITY.md).
 
+</details>
+
 ## License & Upstream Thanks
+
+[Fliex](https://github.com/novafliex) independently maintains Aevora as a derivative of Seelen UI 2.8.13 (`f3b80ed`).
 
 - **License:** [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`).
 - **Upstream project:** [Seelen UI](https://github.com/eythaann/Seelen-UI) by eythaann and contributors. Thank you to

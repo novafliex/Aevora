@@ -27,7 +27,7 @@ pub(super) fn is_qq_music(id: &str) -> bool {
         .is_some_and(|name| name.eq_ignore_ascii_case("QQMusic.exe"))
 }
 
-pub(super) fn show_lyrics() -> Result<bool> {
+pub(super) fn show_lyrics(current: impl Fn() -> bool) -> Result<bool> {
     Com::run_with_context(|| -> Result<bool> {
         let automation: IUIAutomation = Com::create_instance(&CUIAutomation)?;
         for window in Window::enumerate()? {
@@ -40,15 +40,18 @@ pub(super) fn show_lyrics() -> Result<bool> {
             {
                 continue;
             }
-            if enable_lyrics(&automation, &window)? {
+            if !current() {
+                return Ok(false);
+            }
+            if enable_lyrics(&automation, &window, &current)? {
                 return Ok(true);
             }
             // The minimized QQ window can expose its state but have no usable
             // button bounds. Restore only its main window for this explicit action.
-            if window.is_minimized() && !window.title().is_empty() {
+            if window.is_minimized() && !window.title().is_empty() && current() {
                 window.set_state(WindowState::ShownNoActivate)?;
                 std::thread::sleep(std::time::Duration::from_millis(200));
-                let result = enable_lyrics(&automation, &window);
+                let result = enable_lyrics(&automation, &window, &current);
                 window.set_state(WindowState::Minimized)?;
                 return result;
             }
@@ -57,7 +60,11 @@ pub(super) fn show_lyrics() -> Result<bool> {
     })
 }
 
-fn enable_lyrics(automation: &IUIAutomation, window: &Window) -> Result<bool> {
+fn enable_lyrics(
+    automation: &IUIAutomation,
+    window: &Window,
+    current: &impl Fn() -> bool,
+) -> Result<bool> {
     // The label describes the action, so invoking "close" would turn lyrics off.
     unsafe {
         let Ok(root) = automation.ElementFromHandle(window.hwnd()) else {
@@ -87,6 +94,9 @@ fn enable_lyrics(automation: &IUIAutomation, window: &Window) -> Result<bool> {
             {
                 continue;
             }
+            if !current() {
+                return Ok(false);
+            }
             if attempt != 1 {
                 return Ok(true);
             }
@@ -96,6 +106,9 @@ fn enable_lyrics(automation: &IUIAutomation, window: &Window) -> Result<bool> {
                 .is_ok()
             {
                 continue;
+            }
+            if !current() {
+                return Ok(false);
             }
             if control
                 .GetCurrentPatternAs::<IUIAutomationLegacyIAccessiblePattern>(
@@ -127,6 +140,9 @@ fn enable_lyrics(automation: &IUIAutomation, window: &Window) -> Result<bool> {
             {
                 return Ok(false);
             }
+            if !current() {
+                return Ok(false);
+            }
             let point = (center.y << 16 | center.x) as isize;
             WindowsApi::post_message(window.hwnd(), WM_LBUTTONDOWN, 1, point)?;
             WindowsApi::post_message(window.hwnd(), WM_LBUTTONUP, 0, point)?;
@@ -148,6 +164,6 @@ mod tests {
     #[test]
     #[ignore = "requires a running QQ Music instance and enables its desktop lyrics"]
     fn show_desktop_lyrics_live() {
-        assert!(super::show_lyrics().unwrap());
+        assert!(super::show_lyrics(|| true).unwrap());
     }
 }

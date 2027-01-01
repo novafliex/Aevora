@@ -5,6 +5,7 @@ export interface MusicPrefs {
   defaultId: string;
   lockedId: string | null;
   manualId: string | null;
+  manualInstance?: string | null;
   mode: DisplayMode;
   hidden: boolean;
   offset: number;
@@ -13,7 +14,7 @@ export const preferenceKey = "fliex.music.preferences.v1";
 export const preferenceEvent = "fliex::music-preferences";
 export const preferenceRequestEvent = "fliex::music-preferences-request";
 export const lyricImportEvent = "fliex::music-lyrics-import";
-export const defaults: MusicPrefs = { defaultId: "QQMusic.exe", lockedId: null, manualId: null, mode: "song", hidden: false, offset: 0 };
+export const defaults: MusicPrefs = { defaultId: "QQMusic.exe", lockedId: null, manualId: null, manualInstance: null, mode: "song", hidden: false, offset: 0 };
 export function loadPrefs(): MusicPrefs {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem(preferenceKey) || "{}") }; }
   catch { return { ...defaults }; }
@@ -72,7 +73,17 @@ export function findSession<T extends Pick<MediaPlayer, "umid" | "instanceId">>(
 
 export function chooseSource(sessions: MediaPlayer[], prefs: MusicPrefs, previous?: MediaPlayer | null) {
   const find = (id?: string | null) => sessions.find(s => sameSource(s.umid, id));
-  return find(prefs.lockedId) ?? find(prefs.manualId) ?? find(prefs.defaultId) ??
+  const findManual = () => {
+    if (!prefs.manualId) return undefined;
+    if (prefs.manualInstance) {
+      const pinned = sessions.find(
+        s => sessionIdentity(s) === prefs.manualInstance && sameSource(s.umid, prefs.manualId),
+      );
+      if (pinned) return pinned;
+    }
+    return find(prefs.manualId);
+  };
+  return find(prefs.lockedId) ?? findManual() ?? find(prefs.defaultId) ??
     sessions.find(s => sourceClass(s.umid) === "music" && s.playing) ??
     (previous && sourceClass(previous.umid) === "music" ? find(previous.umid) : undefined) ??
     sessions.find(s => sourceClass(s.umid) === "music") ??
@@ -81,7 +92,7 @@ export function chooseSource(sessions: MediaPlayer[], prefs: MusicPrefs, previou
 }
 
 export function trackKey(session: MediaPlayer) {
-  return JSON.stringify([normalized(session.umid), session.title, session.author, Math.round(Number(session.timeline.end) / 1e9)]);
+  return JSON.stringify([sessionIdentity(session), normalized(session.umid), session.title, session.author, Math.round(Number(session.timeline.end) / 1e9)]);
 }
 export type Line = { at: number; text: string };
 export function parseLrc(text: string): Line[] {
@@ -133,10 +144,12 @@ export function sessionCapabilities(session: MediaPlayer | null | undefined): Se
   }
   const raw = session.availableControls;
   const caps = session.capabilities;
-  const explicitPlayPause = raw.play || raw.pause;
-  const togglePlayPause = caps?.togglePlayPause ?? (raw.togglePlayPause || (explicitPlayPause && raw.play && raw.pause));
-  const hasTimeline = Number.isFinite(Number(session.timeline?.end)) && Number(session.timeline?.end) > 0;
+  const timelineEnd = Number(session.timeline?.end);
+  const timelineStart = Math.max(0, Number(session.timeline?.start) || 0);
+  const hasTimeline = Number.isFinite(timelineEnd) && timelineEnd > timelineStart;
   const kind = session.kind ?? "unknown";
+  const togglePlayPause = caps?.togglePlayPause
+    ?? (raw.togglePlayPause || (session.playing ? raw.pause : raw.play));
   const seek = caps?.seek ?? (raw.seek && hasTimeline && kind !== "image");
   const canShowLyrics = caps?.lyrics
     ? caps.lyrics !== "none"

@@ -17,6 +17,10 @@ use windows::Win32::{
 
 const KEYEVENTF_KEYDOWN: KEYBD_EVENT_FLAGS = KEYBD_EVENT_FLAGS(0);
 
+/// Time granted to each activation attempt to be observable on `GetForegroundWindow`.
+/// Escalation only runs while the target is not actually foreground yet.
+const FOREGROUND_CONFIRM_MS: u32 = 20;
+
 fn key_input(vk: VIRTUAL_KEY, key_up: bool) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
@@ -141,7 +145,10 @@ pub fn set_foreground(hwnd: isize) -> Result<(), String> {
         return Ok(());
     }
 
-    if unsafe { SetForegroundWindow(target_hwnd).as_bool() } {
+    // Trust only the real foreground window, never the BOOL returned by SetForegroundWindow:
+    // it can report success while another window keeps real OS input focus.
+    let _ = unsafe { SetForegroundWindow(target_hwnd) };
+    if wait_until_foreground(target_hwnd, FOREGROUND_CONFIRM_MS) {
         return Ok(());
     }
 
@@ -151,14 +158,14 @@ pub fn set_foreground(hwnd: isize) -> Result<(), String> {
         let _ = unsafe { BringWindowToTop(target_hwnd) };
         let _ = unsafe { SetForegroundWindow(target_hwnd) };
     });
-    if wait_until_foreground(target_hwnd, 10) {
+    if wait_until_foreground(target_hwnd, FOREGROUND_CONFIRM_MS * 2) {
         return Ok(());
     }
 
     // https://stackoverflow.com/questions/10740346/setforegroundwindow-only-working-while-visual-studio-is-open
     simulate_alt_tap().map_err(|e| format!("Failed to simulate alt tap: {e}"))?;
     let _ = unsafe { SetForegroundWindow(target_hwnd) };
-    if wait_until_foreground(target_hwnd, 10) {
+    if wait_until_foreground(target_hwnd, FOREGROUND_CONFIRM_MS * 2) {
         return Ok(());
     }
 

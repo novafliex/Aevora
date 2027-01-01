@@ -191,6 +191,37 @@ impl WidgetDeployment {
     }
 }
 
+/// Snapshot of live widget windows using cached native handles.
+///
+/// Off-main-thread code must not call Tauri window getters (`webview.hwnd()`,
+/// `outer_position()`, `outer_size()` or `is_visible()`) because each one can
+/// wait on the main event loop. This snapshot only reads the known native
+/// identity stored when the WebView was created and validates it directly.
+pub fn native_widget_windows() -> Vec<(WidgetWebviewLabel, WindowHandle)> {
+    let cached: Vec<(WidgetWebviewLabel, Option<WindowIdentity>)> = WIDGET_MANAGER
+        .deployments
+        .map(|(_, deployment)| {
+            deployment
+                .pods
+                .map(|(_, pod)| (pod.label.clone(), pod.native_identity))
+        })
+        .into_iter()
+        .flatten()
+        .collect();
+    cached
+        .into_iter()
+        .filter_map(|(label, identity)| {
+            let identity = identity?;
+            let window = Window::from(identity.handle);
+            if window.is_window() && (identity.pid == 0 || window.process_id() == identity.pid) {
+                Some((label, identity.handle))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 pub struct WidgetPod {
     pub label: WidgetWebviewLabel,
     pub source: PodSource,

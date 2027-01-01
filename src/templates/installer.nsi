@@ -83,6 +83,502 @@ Var UpdateMode
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
+Var AppStartMenuFolder
+Var AevoraMode
+Var AevoraRegistered
+Var AevoraPrevVersion
+Var AevoraPrevMainBinary
+Var AevoraStageFailed
+Var AevoraStageFailedName
+Var AevoraStagedCount
+Var AevoraRecoveryFailed
+Var AevoraFindHandle
+Var AevoraFindName
+Var AevoraDestDir
+Var AevoraUnknownFound
+
+; The maintenance helpers below call nsis_tauri_utils, so register the plugin
+; directory before they are parsed. (The bundled template registers it later.)
+!addplugindir "${ADDITIONALPLUGINSPATH}"
+
+; Aevora in-place maintenance helpers.
+; Updates never invoke a legacy uninstaller. The confirmed Aevora-owned entries of
+; the previous installation are renamed aside first and restored on any failure, so
+; the old version stays complete until the new files and the service registration
+; have succeeded. Unknown files and user profiles are never touched.
+
+!macro AevoraRemovePath path
+  RMDir /r "${path}"
+  Delete "${path}"
+!macroend
+
+!macro AevoraStageEntry name
+  ${If} ${FileExists} "$INSTDIR\${name}"
+    ClearErrors
+    Rename "$INSTDIR\${name}" "$INSTDIR\${name}.aevora-old"
+    ${If} ${Errors}
+      StrCpy $AevoraStageFailed "1"
+      StrCpy $AevoraStageFailedName "${name}"
+    ${Else}
+      IntOp $AevoraStagedCount $AevoraStagedCount + 1
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro AevoraRestoreEntry name
+  ${If} ${FileExists} "$INSTDIR\${name}.aevora-old"
+    !insertmacro AevoraRemovePath "$INSTDIR\${name}"
+    ClearErrors
+    Rename "$INSTDIR\${name}.aevora-old" "$INSTDIR\${name}"
+    ${If} ${Errors}
+      StrCpy $AevoraRecoveryFailed "1"
+      DetailPrint "Aevora could not restore $INSTDIR\${name}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro AevoraDeleteOwnedCurrent
+  !insertmacro AevoraRemovePath "$INSTDIR\static"
+  !insertmacro AevoraRemovePath "$INSTDIR\${MAINBINARYNAME}.exe"
+  !insertmacro AevoraRemovePath "$INSTDIR\aevora-cli.exe"
+  !insertmacro AevoraRemovePath "$INSTDIR\aevora-service.exe"
+  !insertmacro AevoraRemovePath "$INSTDIR\aevora_hook.dll"
+  !insertmacro AevoraRemovePath "$INSTDIR\SHA256SUMS"
+  !insertmacro AevoraRemovePath "$INSTDIR\LICENSE"
+  !insertmacro AevoraRemovePath "$INSTDIR\NOTICE"
+  !insertmacro AevoraRemovePath "$INSTDIR\THIRD_PARTY_NOTICES.md"
+  !insertmacro AevoraRemovePath "$INSTDIR\license-inventory.json"
+  !insertmacro AevoraRemovePath "$INSTDIR\THIRD_PARTY_LICENSES.txt"
+  !insertmacro AevoraRemovePath "$INSTDIR\aevora.pdb"
+  !insertmacro AevoraRemovePath "$INSTDIR\uninstall.exe"
+!macroend
+
+!macro AevoraDeleteOwnedBackups
+  !insertmacro AevoraRemovePath "$INSTDIR\static.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\${MAINBINARYNAME}.exe.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\aevora-cli.exe.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\aevora-service.exe.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\aevora_hook.dll.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\SHA256SUMS.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\LICENSE.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\NOTICE.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\THIRD_PARTY_NOTICES.md.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\license-inventory.json.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\THIRD_PARTY_LICENSES.txt.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\aevora.pdb.aevora-old"
+  !insertmacro AevoraRemovePath "$INSTDIR\uninstall.exe.aevora-old"
+!macroend
+
+Function AevoraUnquotePath
+  StrCpy $R1 "$R0"
+  StrCpy $R2 "$R1" 1
+  ${If} $R2 == '"'
+    StrCpy $R1 "$R1" "" 1
+    StrCpy $R2 "$R1" 1 -1
+    ${If} $R2 == '"'
+      StrCpy $R1 "$R1" -1
+    ${EndIf}
+  ${EndIf}
+  aevora_unquote_loop:
+    StrLen $R2 "$R1"
+    ${If} $R2 <= 3
+      Goto aevora_unquote_done
+    ${EndIf}
+    StrCpy $R3 "$R1" 1 -1
+    ${If} $R3 != '\'
+      Goto aevora_unquote_done
+    ${EndIf}
+    StrCpy $R1 "$R1" -1
+    Goto aevora_unquote_loop
+  aevora_unquote_done:
+  StrCpy $R0 "$R1"
+FunctionEnd
+
+Function AevoraNormalizePath
+  Call AevoraUnquotePath
+  ${StrCase} $R0 "$R0" "L"
+FunctionEnd
+
+Function AevoraIsOwnedName
+  ${StrCase} $R1 "$R0" "L"
+  ${If} $R1 == "${MAINBINARYNAME}.exe"
+  ${OrIf} $R1 == "aevora-cli.exe"
+  ${OrIf} $R1 == "aevora-service.exe"
+  ${OrIf} $R1 == "aevora_hook.dll"
+  ${OrIf} $R1 == "sha256sums"
+  ${OrIf} $R1 == "license"
+  ${OrIf} $R1 == "notice"
+  ${OrIf} $R1 == "third_party_notices.md"
+  ${OrIf} $R1 == "license-inventory.json"
+  ${OrIf} $R1 == "third_party_licenses.txt"
+  ${OrIf} $R1 == "aevora.pdb"
+  ${OrIf} $R1 == "uninstall.exe"
+  ${OrIf} $R1 == "static"
+    StrCpy $R0 "1"
+  ${Else}
+    StrCpy $R0 "0"
+  ${EndIf}
+FunctionEnd
+
+Function AevoraHasOwnMarker
+  StrCpy $R0 "0"
+  ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+  ${OrIf} ${FileExists} "$INSTDIR\aevora-service.exe"
+  ${OrIf} ${FileExists} "$INSTDIR\aevora-cli.exe"
+  ${OrIf} ${FileExists} "$INSTDIR\aevora_hook.dll"
+  ${OrIf} ${FileExists} "$INSTDIR\THIRD_PARTY_NOTICES.md"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-workspace\metadata.yml"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-workspace\index.html"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-workspace\index.js"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-workspace\index.css"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-calendar\metadata.yml"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-notes\metadata.yml"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-todo\metadata.yml"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-focus\metadata.yml"
+  ${OrIf} ${FileExists} "$INSTDIR\static\widgets\aevora-performance\metadata.yml"
+  ${OrIf} ${FileExists} "$INSTDIR\static\fliex\qrc2lrc-LICENSE"
+    StrCpy $R0 "1"
+  ${EndIf}
+FunctionEnd
+
+Function AevoraClearPending
+  DeleteRegValue SHCTX "${MANUPRODUCTKEY}" "AevoraPendingMode"
+  DeleteRegValue SHCTX "${MANUPRODUCTKEY}" "AevoraPendingRegistered"
+  DeleteRegValue SHCTX "${MANUPRODUCTKEY}" "AevoraPendingVersion"
+  DeleteRegValue SHCTX "${MANUPRODUCTKEY}" "AevoraPendingMainBinary"
+  DeleteRegValue SHCTX "${MANUPRODUCTKEY}" "AevoraPendingPath"
+FunctionEnd
+
+Function AevoraRemoveDeepLink
+  ReadRegStr $R7 SHCTX "Software\Classes\aevora\shell\open\command" ""
+  ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+    DeleteRegKey SHCTX "Software\Classes\aevora"
+  ${EndIf}
+FunctionEnd
+
+Function AevoraRemoveOwnedShortcuts
+  !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $0
+  ${If} $0 = 1
+    Delete "$DESKTOP\${PRODUCTNAME}.lnk"
+  ${EndIf}
+  !insertmacro IsShortcutTarget "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $0
+  ${If} $0 = 1
+    Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+  ${EndIf}
+  ${If} $AppStartMenuFolder != ""
+    !insertmacro IsShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    Pop $0
+    ${If} $0 = 1
+      Delete "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk"
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function AevoraRestoreStaged
+  !insertmacro AevoraRestoreEntry "static"
+  !insertmacro AevoraRestoreEntry "${MAINBINARYNAME}.exe"
+  !insertmacro AevoraRestoreEntry "aevora-cli.exe"
+  !insertmacro AevoraRestoreEntry "aevora-service.exe"
+  !insertmacro AevoraRestoreEntry "aevora_hook.dll"
+  !insertmacro AevoraRestoreEntry "SHA256SUMS"
+  !insertmacro AevoraRestoreEntry "LICENSE"
+  !insertmacro AevoraRestoreEntry "NOTICE"
+  !insertmacro AevoraRestoreEntry "THIRD_PARTY_NOTICES.md"
+  !insertmacro AevoraRestoreEntry "license-inventory.json"
+  !insertmacro AevoraRestoreEntry "THIRD_PARTY_LICENSES.txt"
+  !insertmacro AevoraRestoreEntry "aevora.pdb"
+  !insertmacro AevoraRestoreEntry "uninstall.exe"
+FunctionEnd
+
+Function AevoraRecoverInterrupted
+  StrCpy $AevoraRecoveryFailed "0"
+  ReadRegStr $R8 SHCTX "${MANUPRODUCTKEY}" "AevoraPendingMode"
+  ${If} $R8 == ""
+    ; No maintenance in progress. Leave all files alone here; cleanup of stale
+    ; backups happens only after the destination has been validated as Aevora's.
+    Return
+  ${EndIf}
+  ; The pending record belongs to the directory where it was started. Never recover
+  ; or run anything in a different directory than the recorded one.
+  ReadRegStr $R4 SHCTX "${MANUPRODUCTKEY}" "AevoraPendingPath"
+  ${If} $R4 != ""
+    StrCpy $R0 "$R4"
+    Call AevoraNormalizePath
+    StrCpy $R4 "$R0"
+    StrCpy $R0 "$INSTDIR"
+    Call AevoraNormalizePath
+    ${If} $R4 != $R0
+      Abort "An interrupted Aevora installation was found at $R4. Run this installer for that directory first."
+    ${EndIf}
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\aevora-service.exe"
+    nsExec::Exec '"$INSTDIR\aevora-service.exe" stop'
+    Pop $R0
+    nsExec::Exec '"$INSTDIR\aevora-service.exe" uninstall'
+    Pop $R0
+  ${EndIf}
+  ${If} $R8 == "fresh"
+    ; A first install was interrupted: remove only Aevora-owned partial files.
+    !insertmacro AevoraDeleteOwnedBackups
+    !insertmacro AevoraDeleteOwnedCurrent
+    Call AevoraClearPending
+    DeleteRegKey SHCTX "${UNINSTKEY}"
+    DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
+    Call AevoraRemoveDeepLink
+    Call AevoraRemoveOwnedShortcuts
+    DetailPrint "Aevora removed partial files from an interrupted first installation."
+    Return
+  ${EndIf}
+  ; An upgrade, repair or residue install was interrupted: restore every staged previous
+  ; entry. This loop is re-entrant: entries already restored simply have no backup left.
+  Call AevoraRestoreStaged
+  ${If} $AevoraRecoveryFailed == "1"
+    Abort "Aevora found files from an interrupted installation that could not be restored automatically. Close Aevora and run this installer again; no new files were installed."
+  ${EndIf}
+  ReadRegStr $R9 SHCTX "${MANUPRODUCTKEY}" "AevoraPendingRegistered"
+  ${If} $R9 == "1"
+    ReadRegStr $R1 SHCTX "${MANUPRODUCTKEY}" "AevoraPendingVersion"
+    ReadRegStr $R2 SHCTX "${MANUPRODUCTKEY}" "AevoraPendingMainBinary"
+    ${If} $R1 != ""
+      WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "$R1"
+    ${EndIf}
+    ${If} $R2 != ""
+      WriteRegStr SHCTX "${UNINSTKEY}" "MainBinaryName" "$R2"
+    ${EndIf}
+    Call AevoraClearPending
+    DetailPrint "Aevora recovered the previous installation after an interrupted update."
+  ${Else}
+    ; The previous state was an unregistered Aevora residue; drop partial registration.
+    Call AevoraClearPending
+    DeleteRegKey SHCTX "${UNINSTKEY}"
+    DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
+    Call AevoraRemoveDeepLink
+    Call AevoraRemoveOwnedShortcuts
+    DetailPrint "Aevora recovered its own residue after an interrupted installation."
+  ${EndIf}
+FunctionEnd
+
+Function AevoraValidateDestination
+  StrCpy $AevoraMode ""
+  StrCpy $AevoraRegistered "0"
+  StrCpy $AevoraPrevVersion ""
+  StrCpy $AevoraPrevMainBinary ""
+  ${If} ${FileExists} "$INSTDIR\seelen-ui.exe"
+  ${OrIf} ${FileExists} "$INSTDIR\slu-service.exe"
+    Abort "Choose an empty folder separate from Seelen UI or legacy Aevora."
+  ${EndIf}
+  StrCpy $R0 "$INSTDIR"
+  Call AevoraNormalizePath
+  StrCpy $R9 "$R0"
+  ReadRegStr $R4 SHCTX "${UNINSTKEY}" ""
+  ReadRegStr $R5 SHCTX "${UNINSTKEY}" "UninstallString"
+  ReadRegStr $R6 SHCTX "${UNINSTKEY}" "InstallLocation"
+  ReadRegStr $R7 SHCTX "${MANUPRODUCTKEY}" ""
+  StrCpy $R8 "0"
+  ${If} $R4 != ""
+  ${OrIf} $R5 != ""
+  ${OrIf} $R6 != ""
+    StrCpy $R8 "1"
+  ${EndIf}
+  ${If} $R7 != ""
+    StrCpy $R8 "1"
+    ${If} $R6 == ""
+      StrCpy $R0 "$R7"
+      Call AevoraNormalizePath
+      StrCpy $R6 "$R0"
+    ${EndIf}
+  ${EndIf}
+  ${If} $R6 != ""
+    StrCpy $R0 "$R6"
+    Call AevoraNormalizePath
+    StrCpy $R6 "$R0"
+  ${EndIf}
+  ${If} $R8 == "1"
+    ReadRegStr $R1 SHCTX "${UNINSTKEY}" "DisplayName"
+    ${If} $R1 != ""
+    ${AndIf} $R1 != "${PRODUCTNAME}"
+      Abort "The registered installation is not ${PRODUCTNAME}. Use a separate empty folder for Aevora."
+    ${EndIf}
+    ${If} $R6 == ""
+      Call AevoraHasOwnMarker
+      ${If} $R0 != "1"
+        Abort "Use the registered Aevora installation directory."
+      ${EndIf}
+      StrCpy $R6 "$R9"
+    ${EndIf}
+    ${If} $R6 != $R9
+      Abort "Use the registered Aevora installation directory."
+    ${EndIf}
+    StrCpy $AevoraRegistered "1"
+    ReadRegStr $AevoraPrevVersion SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ReadRegStr $AevoraPrevMainBinary SHCTX "${UNINSTKEY}" "MainBinaryName"
+    ${If} $AevoraPrevVersion == ""
+      StrCpy $AevoraMode "upgrade"
+    ${Else}
+      nsis_tauri_utils::SemverCompare "${VERSION}" "$AevoraPrevVersion"
+      Pop $R0
+      ${If} $R0 = 0
+        StrCpy $AevoraMode "repair"
+      ${ElseIf} $R0 = 1
+        StrCpy $AevoraMode "upgrade"
+      ${ElseIf} $R0 = -1
+        StrCpy $AevoraMode "downgrade"
+      ${Else}
+        StrCpy $AevoraMode "upgrade"
+      ${EndIf}
+    ${EndIf}
+    !if "${ALLOWDOWNGRADES}" == "false"
+      ${If} $AevoraMode == "downgrade"
+        ${If} ${Silent}
+          System::Call 'kernel32::AttachConsole(i -1)i.r0'
+          ${If} $0 <> 0
+            System::Call 'kernel32::GetStdHandle(i -11)i.r0'
+            System::call 'kernel32::SetConsoleTextAttribute(i r0, i 0x0004)'
+            FileWrite $0 "$(silentDowngrades)"
+          ${EndIf}
+        ${EndIf}
+        Abort "Downgrading ${PRODUCTNAME} is disabled for this installer."
+      ${EndIf}
+    !endif
+    DetailPrint "Aevora in-place $AevoraMode at $INSTDIR (installed version: $AevoraPrevVersion)"
+    Return
+  ${EndIf}
+  StrCpy $AevoraMode "fresh"
+  ClearErrors
+  FindFirst $AevoraFindHandle $AevoraFindName "$INSTDIR\*"
+  ${If} ${Errors}
+    DetailPrint "Aevora fresh install at $INSTDIR"
+    Return
+  ${EndIf}
+  StrCpy $AevoraDestDir "0"
+  StrCpy $AevoraUnknownFound "0"
+  aevora_scan_loop:
+    StrCmp $AevoraFindName "" aevora_scan_done
+    StrCmp $AevoraFindName "." aevora_scan_next
+    StrCmp $AevoraFindName ".." aevora_scan_next
+    StrCpy $AevoraDestDir "1"
+    StrCpy $R0 "$AevoraFindName"
+    Call AevoraIsOwnedName
+    ${If} $R0 != "1"
+      StrCpy $AevoraUnknownFound "1"
+    ${EndIf}
+  aevora_scan_next:
+    ClearErrors
+    FindNext $AevoraFindHandle $AevoraFindName
+    ${If} ${Errors}
+      StrCpy $AevoraFindName ""
+    ${EndIf}
+    Goto aevora_scan_loop
+  aevora_scan_done:
+    FindClose $AevoraFindHandle
+  ${If} $AevoraDestDir != "1"
+    StrCpy $AevoraMode "fresh"
+    DetailPrint "Aevora fresh install at $INSTDIR"
+    Return
+  ${EndIf}
+  ${If} $AevoraUnknownFound == "1"
+    Abort "Choose an empty folder for Aevora."
+  ${EndIf}
+  Call AevoraHasOwnMarker
+  ${If} $R0 != "1"
+    Abort "Choose an empty folder for Aevora."
+  ${EndIf}
+  StrCpy $AevoraMode "residual"
+  DetailPrint "Aevora confirmed its own previous residue at $INSTDIR and will replace it in place."
+FunctionEnd
+
+Function AevoraPrepareInPlace
+  StrCpy $AevoraStagedCount "0"
+  StrCpy $AevoraStageFailed "0"
+  StrCpy $AevoraStageFailedName ""
+  ; Record the previous identity before any file is moved.
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "AevoraPendingMode" "$AevoraMode"
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "AevoraPendingRegistered" "$AevoraRegistered"
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "AevoraPendingVersion" "$AevoraPrevVersion"
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "AevoraPendingMainBinary" "$AevoraPrevMainBinary"
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "AevoraPendingPath" "$INSTDIR"
+  !insertmacro AevoraStageEntry "static"
+  !insertmacro AevoraStageEntry "${MAINBINARYNAME}.exe"
+  !insertmacro AevoraStageEntry "aevora-cli.exe"
+  !insertmacro AevoraStageEntry "aevora-service.exe"
+  !insertmacro AevoraStageEntry "aevora_hook.dll"
+  !insertmacro AevoraStageEntry "SHA256SUMS"
+  !insertmacro AevoraStageEntry "LICENSE"
+  !insertmacro AevoraStageEntry "NOTICE"
+  !insertmacro AevoraStageEntry "THIRD_PARTY_NOTICES.md"
+  !insertmacro AevoraStageEntry "license-inventory.json"
+  !insertmacro AevoraStageEntry "THIRD_PARTY_LICENSES.txt"
+  !insertmacro AevoraStageEntry "aevora.pdb"
+  !insertmacro AevoraStageEntry "uninstall.exe"
+  ${If} $AevoraStageFailed == "1"
+    StrCpy $AevoraRecoveryFailed "0"
+    Call AevoraRestoreStaged
+    ${If} $AevoraRegistered == "1"
+      Call AevoraClearPending
+    ${Else}
+      DeleteRegKey SHCTX "${UNINSTKEY}"
+      DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
+    ${EndIf}
+    ${If} $AevoraRecoveryFailed == "1"
+      Abort "Aevora could not prepare $AevoraStageFailedName and could not fully restore the previous files. Close Aevora and run this installer again to recover; old files remain as *.aevora-old."
+    ${Else}
+      Abort "Aevora could not prepare the existing files because $AevoraStageFailedName is in use. The previous installation was left unchanged; close Aevora and retry."
+    ${EndIf}
+  ${EndIf}
+  DetailPrint "Aevora staged $AevoraStagedCount existing entries for in-place $AevoraMode."
+FunctionEnd
+
+Function AevoraRollbackInstall
+  StrCpy $AevoraRecoveryFailed "0"
+  nsExec::Exec '"$INSTDIR\aevora-service.exe" stop'
+  Pop $R0
+  nsExec::Exec '"$INSTDIR\aevora-service.exe" uninstall'
+  Pop $R0
+  !insertmacro AevoraDeleteOwnedCurrent
+  Call AevoraRestoreStaged
+  ${If} $AevoraRecoveryFailed == "1"
+    Return
+  ${EndIf}
+  ${If} $AevoraRegistered == "1"
+    WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "${PRODUCTNAME}"
+    WriteRegStr SHCTX "${UNINSTKEY}" "DisplayIcon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+    WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "${MANUFACTURER}"
+    WriteRegStr SHCTX "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""
+    WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
+    ${If} $AevoraPrevVersion != ""
+      WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "$AevoraPrevVersion"
+    ${EndIf}
+    ${If} $AevoraPrevMainBinary != ""
+      WriteRegStr SHCTX "${UNINSTKEY}" "MainBinaryName" "$AevoraPrevMainBinary"
+    ${EndIf}
+    WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" "$INSTDIR"
+    Call AevoraClearPending
+    ${If} ${FileExists} "$INSTDIR\aevora-service.exe"
+      nsExec::Exec '"$INSTDIR\aevora-service.exe" install'
+      Pop $R0
+      DetailPrint "Previous Aevora service re-registration exit code: $R0"
+    ${EndIf}
+  ${Else}
+    Call AevoraClearPending
+    DeleteRegKey SHCTX "${UNINSTKEY}"
+    DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
+    Call AevoraRemoveDeepLink
+    Call AevoraRemoveOwnedShortcuts
+  ${EndIf}
+FunctionEnd
+
+Function AevoraCommitInstall
+  ; Clear the marker before deleting backups so an interrupted cleanup never rolls back a
+  ; completed installation.
+  Call AevoraClearPending
+  !insertmacro AevoraDeleteOwnedBackups
+FunctionEnd
+
+Function un.AevoraCleanupBackups
+  !insertmacro AevoraDeleteOwnedBackups
+FunctionEnd
 
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
@@ -102,8 +598,8 @@ VIAddVersionKey "LegalCopyright" "${COPYRIGHT}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 
-# additional plugins
-!addplugindir "${ADDITIONALPLUGINSPATH}"
+# additional plugins (registered above before the maintenance helpers)
+; !addplugindir "${ADDITIONALPLUGINSPATH}"
 
 ; Uninstaller signing command
 !if "${UNINSTALLERSIGNCOMMAND}" != ""
@@ -206,19 +702,15 @@ Function PageReinstall
   ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
   ${IfThen} "$R0$R1" == "" ${|} Abort ${|}
 
-  ; Compare this installar version with the existing installation
-  ; and modify the messages presented to the user accordingly
+  ; Compare this installer version with the existing installation and present the
+  ; safe in-place upgrade path. The legacy uninstaller is never run before an upgrade.
   StrCpy $R4 "$(older)"
-  ${If} $WixMode = 1
-    ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
-  ${Else}
-    ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
-  ${EndIf}
+  ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
   ${IfThen} $R0 == "" ${|} StrCpy $R4 "$(unknown)" ${|}
 
   nsis_tauri_utils::SemverCompare "${VERSION}" $R0
   Pop $R0
-  ; Reinstalling the same version
+  ; Reinstalling/repairing the same version
   ${If} $R0 = 0
     StrCpy $R1 "$(alreadyInstalledLong)"
     StrCpy $R2 "$(addOrReinstall)"
@@ -226,30 +718,25 @@ Function PageReinstall
     !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(chooseMaintenanceOption)"
   ; Upgrading
   ${ElseIf} $R0 = 1
-    StrCpy $R1 "$(olderOrUnknownVersionInstalled)"
-    StrCpy $R2 "$(uninstallBeforeInstalling)"
-    StrCpy $R3 "$(dontUninstall)"
-    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(choowHowToInstall)"
+    StrCpy $R1 "Aevora will upgrade the existing installation in place and keep your settings.$\n将原地覆盖升级现有 Aevora 安装，保留全部用户配置、壁纸、Dock、组件与工作区。"
+    StrCpy $R2 "Upgrade/Repair in place / 原地升级或修复（保留配置）"
+    StrCpy $R3 ""
+    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(chooseHowToInstall)"
   ; Downgrading
   ${ElseIf} $R0 = -1
     StrCpy $R1 "$(newerVersionInstalled)"
-    StrCpy $R2 "$(uninstallBeforeInstalling)"
     !if "${ALLOWDOWNGRADES}" == "true"
-      StrCpy $R3 "$(dontUninstall)"
+      StrCpy $R2 "Downgrade in place / 原地降级（保留配置）"
+      StrCpy $R3 ""
+      !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(chooseHowToInstall)"
     !else
-      StrCpy $R3 "$(dontUninstallDowngrade)"
+      Abort
     !endif
-    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(choowHowToInstall)"
   ${Else}
     Abort
   ${EndIf}
 
-  ; Skip showing the page if passive
-  ;
-  ; Note that we don't call this earlier at the beginning
-  ; of this function because we need to populate some variables
-  ; related to current installed version if detected and whether
-  ; we are downgrading or not.
+  ; Skip showing the page if passive: in-place install proceeds without user input.
   ${If} $PassiveMode = 1
     Call PageLeaveReinstall
   ${Else}
@@ -257,31 +744,35 @@ Function PageReinstall
     Pop $R4
     ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
 
-    ${NSD_CreateLabel} 0 0 100% 24u $R1
+    ${NSD_CreateLabel} 0 0 100% 36u $R1
     Pop $R1
 
-    ${NSD_CreateRadioButton} 30u 50u -30u 8u $R2
-    Pop $R2
-    ${NSD_OnClick} $R2 PageReinstallUpdateSelection
+    ${If} $R0 = 0
+      ${NSD_CreateRadioButton} 30u 50u -30u 8u $R2
+      Pop $R2
+      ${NSD_OnClick} $R2 PageReinstallUpdateSelection
 
-    ${NSD_CreateRadioButton} 30u 70u -30u 8u $R3
-    Pop $R3
-    ; Disable this radio button if downgrading and downgrades are disabled
-    !if "${ALLOWDOWNGRADES}" == "false"
-      ${IfThen} $R0 = -1 ${|} EnableWindow $R3 0 ${|}
-    !endif
-    ${NSD_OnClick} $R3 PageReinstallUpdateSelection
+      ${NSD_CreateRadioButton} 30u 70u -30u 8u $R3
+      Pop $R3
+      ${NSD_OnClick} $R3 PageReinstallUpdateSelection
 
-    ; Check the first radio button if this the first time
-    ; we enter this page or if the second button wasn't
-    ; selected the last time we were on this page
-    ${If} $ReinstallPageCheck <> 2
-      SendMessage $R2 ${BM_SETCHECK} ${BST_CHECKED} 0
+      ; Check the first radio button if this the first time
+      ; we enter this page or if the second button wasn't
+      ; selected the last time we were on this page
+      ${If} $ReinstallPageCheck <> 2
+        SendMessage $R2 ${BM_SETCHECK} ${BST_CHECKED} 0
+      ${Else}
+        SendMessage $R3 ${BM_SETCHECK} ${BST_CHECKED} 0
+      ${EndIf}
+      ${NSD_SetFocus} $R2
     ${Else}
-      SendMessage $R3 ${BM_SETCHECK} ${BST_CHECKED} 0
+      ; Upgrade and allowed downgrade only offer the safe in-place path.
+      ${NSD_CreateRadioButton} 30u 50u -30u 8u $R2
+      Pop $R2
+      SendMessage $R2 ${BM_SETCHECK} ${BST_CHECKED} 0
+      ${NSD_SetFocus} $R2
     ${EndIf}
 
-    ${NSD_SetFocus} $R2
     nsDialogs::Show
   ${EndIf}
 FunctionEnd
@@ -294,57 +785,36 @@ Function PageReinstallUpdateSelection
   ${EndIf}
 FunctionEnd
 Function PageLeaveReinstall
-  ${NSD_GetState} $R2 $R1
-
-  ; If migrating from Wix, always uninstall
-  ${If} $WixMode = 1
-    Goto reinst_uninstall
-  ${EndIf}
-
-  ; In update mode, always proceeds without uninstalling
+  ; Updates, repairs, upgrades and allowed downgrades always replace files in place.
+  ; Only an explicit same-version uninstall choice runs the existing uninstaller.
   ${If} $UpdateMode = 1
     Goto reinst_done
   ${EndIf}
+  ${If} $PassiveMode = 1
+    Goto reinst_done
+  ${EndIf}
 
-  ; $R0 holds whether same(0)/upgrading(1)/downgrading(-1) version
-  ; $R1 holds the radio buttons state:
-  ;   1 => first choice was selected
-  ;   0 => second choice was selected
+  ${NSD_GetState} $R2 $R1
   ${If} $R0 = 0 ; Same version, proceed
     ${If} $R1 = 1              ; User chose to add/reinstall
       Goto reinst_done
     ${Else}                    ; User chose to uninstall
       Goto reinst_uninstall
     ${EndIf}
-  ${ElseIf} $R0 = 1 ; Upgrading
-    ${If} $R1 = 1              ; User chose to uninstall
-      Goto reinst_uninstall
-    ${Else}
-      Goto reinst_done         ; User chose NOT to uninstall
-    ${EndIf}
-  ${ElseIf} $R0 = -1 ; Downgrading
-    ${If} $R1 = 1              ; User chose to uninstall
-      Goto reinst_uninstall
-    ${Else}
-      Goto reinst_done         ; User chose NOT to uninstall
-    ${EndIf}
   ${EndIf}
+  ; Every upgrade, downgrade and repair proceeds in place without the legacy uninstaller.
+  Goto reinst_done
 
   reinst_uninstall:
     HideWindow
     ClearErrors
 
-    ${If} $WixMode = 1
-      ReadRegStr $R1 HKLM "$R6" "UninstallString"
-      ExecWait '$R1' $0
-    ${Else}
-      ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
-      ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
-      ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|} ; append /UPDATE
-      ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
-      StrCpy $R1 "$R1 _?=$4" ; append uninstall directory
-      ExecWait '$R1' $0
-    ${EndIf}
+    ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+    ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
+    ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|} ; append /UPDATE
+    ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
+    StrCpy $R1 "$R1 _?=$4" ; append uninstall directory
+    ExecWait '$R1' $0
 
     BringToFront
 
@@ -352,12 +822,6 @@ Function PageLeaveReinstall
 
     ${If} $0 <> 0
     ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-      ; User cancelled wix uninstaller? return to select un/reinstall page
-      ${If} $WixMode = 1
-      ${AndIf} $0 = 1602
-        Abort
-      ${EndIf}
-
       ; User cancelled NSIS uninstaller? return to select un/reinstall page
       ${If} $0 = 1
         Abort
@@ -375,7 +839,6 @@ FunctionEnd
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
-Var AppStartMenuFolder
 !if "${STARTMENUFOLDER}" != ""
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
   !define MUI_STARTMENUPAGE_DEFAULTFOLDER "${STARTMENUFOLDER}"
@@ -594,6 +1057,10 @@ Section Install
   !endif
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+
+  !ifmacrodef NSIS_HOOK_PREPARE_INPLACE
+    !insertmacro NSIS_HOOK_PREPARE_INPLACE
+  !endif
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -830,8 +1297,17 @@ SectionEnd
 
 Function RestorePreviousInstallLocation
   ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
-  StrCmp $4 "" +2 0
-    StrCpy $INSTDIR $4
+  ${If} $4 == ""
+    ReadRegStr $0 SHCTX "${UNINSTKEY}" "InstallLocation"
+    ${If} $0 != ""
+      StrCpy $R0 "$0"
+      Call AevoraUnquotePath
+      StrCpy $4 "$R0"
+    ${EndIf}
+  ${EndIf}
+  ${If} $4 != ""
+    StrCpy $INSTDIR "$4"
+  ${EndIf}
 FunctionEnd
 
 Function Skip
