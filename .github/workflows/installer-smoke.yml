@@ -279,8 +279,10 @@ jobs:
             foreach ($id in 'com.seelen.seelen-ui','com.novafliex.aevora') {
               if ((Get-Content -LiteralPath "$env:APPDATA/$id/keep.txt" -ErrorAction Stop) -ne $id) { throw "Changed profile $id" }
             }
-          } else {
+          } elseif ('${{ steps.install.outcome }}' -eq 'success') {
             throw 'Uninstaller not found'
+          } else {
+            Write-Host 'Verification failed before the smoke installation was created; nothing to uninstall.'
           }
       - name: Enforce complete dependency texts before redistribution
         run: node scripts/license-bundle.mjs --strict

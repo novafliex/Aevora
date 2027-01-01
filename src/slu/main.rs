@@ -1,7 +1,7 @@
 mod art;
 mod resources;
 
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 use slu_ipc::{
     AppIpc,
     commands::{AppCli, AppCommand, CommandExecutionMode, SluCliCommand},
@@ -12,7 +12,12 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 
 #[tokio::main]
 async fn main() {
-    let cli = AppCli::parse();
+    // `AppCli` is declared in the slu-ipc library, whose own crate version is
+    // independent from the product version; report the Aevora binary version.
+    let matches = AppCli::command()
+        .version(env!("CARGO_PKG_VERSION"))
+        .get_matches();
+    let cli = AppCli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
 
     if cli.verbose {
         println!("Received args: {:#?}", std::env::args().collect::<Vec<_>>());
