@@ -9,22 +9,14 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png" />
-    <img src="docs/assets/studio-light.png" width="760" alt="Aevora 桌面空间，预览工作区、Dock 和当前曲目" />
-  </picture>
+  <img src="docs/assets/studio-dark.png" width="760" alt="Aevora 深色模式下的桌面空间、工作区和 Dock" />
 </p>
 
 <details>
-<summary>对比浅色与深色 · 展开另一种主题</summary>
+<summary>查看浅色模式</summary>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-light.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-dark.png" />
-    <img src="docs/assets/studio-dark.png" width="760" alt="Aevora 桌面空间，预览工作区、Dock 和当前曲目" />
-  </picture>
+  <img src="docs/assets/studio-light.png" width="760" alt="Aevora 浅色模式下的桌面空间、工作区和 Dock" />
 </p>
 
 </details>

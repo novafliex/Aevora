@@ -9,22 +9,14 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png" />
-    <img src="docs/assets/studio-light.png" width="760" alt="Aevora desktop preview with workspaces, Dock and now playing" />
-  </picture>
+  <img src="docs/assets/studio-dark.png" width="760" alt="Aevora desktop, workspaces and Dock in dark mode" />
 </p>
 
 <details>
-<summary>Compare light and dark · Show the other theme</summary>
+<summary>View light mode</summary>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-light.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-dark.png" />
-    <img src="docs/assets/studio-dark.png" width="760" alt="Aevora desktop preview with workspaces, Dock and now playing" />
-  </picture>
+  <img src="docs/assets/studio-light.png" width="760" alt="Aevora desktop, workspaces and Dock in light mode" />
 </p>
 
 </details>
