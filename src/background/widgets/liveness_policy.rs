@@ -108,6 +108,33 @@ pub(super) fn creation_retry_ready(
     failed_at.is_none_or(|failed| now.saturating_duration_since(failed) >= cooldown)
 }
 
+/// How often a visible webview is pinged to prove it is still responsive.
+///
+/// Desktop widgets and the always-visible shell widgets (Dock, top bar) are
+/// never lazy and stay visible forever; pinging them every 5 s only keeps the
+/// shared WebView2 renderer awake, so they use the slower cadence. A missed
+/// probe is still confirmed by the consecutive-miss streak and a fast retry.
+pub(super) fn liveness_probe_interval(widget_id: &str, is_desktop: bool) -> Duration {
+    if is_desktop || is_always_visible_shell_widget(widget_id) {
+        Duration::from_secs(30)
+    } else {
+        Duration::from_secs(5)
+    }
+}
+
+/// Shell widgets that are kept visible for the whole session and therefore
+/// never benefit from WebView2's low-memory target.
+pub(super) fn is_always_visible_shell_widget(widget_id: &str) -> bool {
+    matches!(widget_id, "@seelen/weg" | "@seelen/fancy-toolbar")
+}
+
+/// Hidden webviews (popups, overlays, optional components) ask WebView2 for
+/// its low memory target while they are not visible. The always-visible shell
+/// widgets are excluded because they never fire a `Hidden` event anyway.
+pub(super) fn uses_idle_memory_target(widget_id: &str) -> bool {
+    !is_always_visible_shell_widget(widget_id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,5 +212,39 @@ mod tests {
             cooldown
         ));
         assert!(creation_retry_ready(Some(now), now + cooldown, cooldown));
+    }
+
+    #[test]
+    fn always_visible_shell_widgets_probe_at_desktop_cadence() {
+        assert_eq!(liveness_probe_interval("@seelen/weg", false).as_secs(), 30);
+        assert_eq!(
+            liveness_probe_interval("@seelen/fancy-toolbar", false).as_secs(),
+            30
+        );
+        assert_eq!(
+            liveness_probe_interval("@local/anything", true).as_secs(),
+            30
+        );
+        assert_eq!(
+            liveness_probe_interval("@seelen/task-switcher", false).as_secs(),
+            5
+        );
+        assert_eq!(
+            liveness_probe_interval("@seelen/flyouts", false).as_secs(),
+            5
+        );
+    }
+
+    #[test]
+    fn idle_memory_target_covers_hidden_overlays_and_local_widgets() {
+        assert!(!uses_idle_memory_target("@seelen/weg"));
+        assert!(!uses_idle_memory_target("@seelen/fancy-toolbar"));
+        // Hidden overlays and optional/local widgets must ask for WebView2's
+        // low memory target while hidden.
+        assert!(uses_idle_memory_target("@seelen/task-switcher"));
+        assert!(uses_idle_memory_target("@seelen/flyouts"));
+        assert!(uses_idle_memory_target("@seelen/window-manager"));
+        assert!(uses_idle_memory_target("@local/aevora-calendar"));
+        assert!(uses_idle_memory_target("@local/aevora-workspace"));
     }
 }

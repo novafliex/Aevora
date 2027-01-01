@@ -30,6 +30,7 @@ use crate::{
         WidgetWebviewLabel, flush_pending_trigger,
         liveness_policy::{
             MissStreak, PongTracker, RetryBudget, TimeoutDecision, creation_retry_ready,
+            liveness_probe_interval, uses_idle_memory_target,
         },
         manager::{GAME_MODE_ACTIVE, WIDGET_MANAGER},
         notify_widget_statuses_change,
@@ -42,10 +43,6 @@ pub enum PodSource {
     Runtime,
 }
 
-const LIVENESS_PROVE_INTERVAL: Duration = Duration::from_secs(5);
-/// Desktop widgets are always visible and never lazy; pinging them every 5 s only keeps the
-/// shared WebView2 renderer awake. They still get recovered, just with a lower probe rate.
-const DESKTOP_LIVENESS_PROVE_INTERVAL: Duration = Duration::from_secs(30);
 const LIVENESS_PROVE_WAIT_TIMEOUT: Duration = Duration::from_secs(3);
 const LIVENESS_PROVE_MAX_RETRIES: u8 = 5;
 /// Require consecutive misses before reloading so one system-wide stall does not
@@ -386,19 +383,11 @@ impl WidgetPod {
 
     /// Keep frequently accessed desktop widgets responsive. Other hidden widgets
     /// can ask WebView2 to use less memory without suspending their scripts.
+    /// Applied to every widget except the always-visible shell widgets, so
+    /// hidden overlays (task switcher, flyouts, window manager) and `@local/*`
+    /// components get the same treatment as `@seelen/*` widgets.
     fn track_idle_memory(&mut self) -> Option<IdleMemoryUpdate> {
-        let widget_id = self.label.widget_id.as_str();
-        if !widget_id.starts_with("@seelen/")
-            || matches!(
-                widget_id,
-                "@seelen/weg"
-                    | "@seelen/fancy-toolbar"
-                    | "@seelen/flyouts"
-                    | "@seelen/task-switcher"
-                    | "@seelen/window-manager"
-                    | "@seelen/wallpaper-manager"
-            )
-        {
+        if !uses_idle_memory_target(self.label.widget_id.as_str()) {
             return None;
         }
         let window = self.window.as_ref()?;
@@ -449,12 +438,15 @@ impl WidgetPod {
         let pod_id = self.id;
         let native_hwnd = self.hwnd();
         let webview = window.handle();
-        let is_desktop = RESOURCES
+        let widget = RESOURCES
             .widgets
             .read_sync(&self.label.widget_id, |_, widget| {
-                widget.preset == WidgetPreset::Desktop
-            })
-            .unwrap_or(false);
+                (
+                    widget.id.to_string(),
+                    widget.preset == WidgetPreset::Desktop,
+                )
+            });
+        let (widget_id, is_desktop) = widget.unwrap_or((self.label.widget_id.to_string(), false));
 
         let handle = get_tokio_handle().spawn(async move {
             let app = get_app_handle();
@@ -463,7 +455,7 @@ impl WidgetPod {
             let mut budget = RetryBudget::new(LIVENESS_PROVE_MAX_RETRIES);
             let mut miss_streak = MissStreak::new(LIVENESS_PROVE_REQUIRED_MISSES);
             let mut ping_sequence = 0u64;
-            let prove_interval = if is_desktop { DESKTOP_LIVENESS_PROVE_INTERVAL } else { LIVENESS_PROVE_INTERVAL };
+            let prove_interval = liveness_probe_interval(&widget_id, is_desktop);
             let is_visible = || native_hwnd.map(|hwnd| Window::from(hwnd).is_visible())
                 .unwrap_or_else(|| webview.is_visible().unwrap_or(false));
 
