@@ -43,7 +43,7 @@ event_manager!(WpnService, WpnServiceEvent);
 
 pub struct WpnService {
     database_path: PathBuf,
-    /// all the notifications stored in the database, expired ones included
+    /// all the unexpired notifications stored in the database
     notifications: ArcSwap<Vec<WpnNotification>>,
     _watcher: Option<Debouncer<ReadDirectoryChangesWatcher, FileIdMap>>,
 }
@@ -54,8 +54,9 @@ impl WpnService {
         SERVICE.as_ref().map_err(|err| format!("{err:?}").into())
     }
 
-    /// Snapshot of the notifications stored in the database, ordered by arrival time.
-    /// Expired notifications are included, see [`WpnNotification::is_expired`].
+    /// Snapshot of the unexpired notifications stored in the database, ordered by
+    /// arrival time. Rows that already expired are filtered out at read time; the
+    /// remaining rows can still expire later, see [`WpnNotification::is_expired`].
     pub fn notifications(&self) -> Arc<Vec<WpnNotification>> {
         self.notifications.load_full()
     }
@@ -160,15 +161,33 @@ impl WpnService {
 
     fn read_notifications(database_path: &Path) -> Result<Vec<WpnNotification>> {
         let conn = Self::connect(database_path)?;
+        Self::read_notifications_from_connection(&conn, current_filetime())
+    }
+
+    /// Reads the notifications that can still matter: expired rows are filtered in
+    /// SQL instead of being materialized, and payload blobs are only fetched for
+    /// the badge/toast XML rows that are actually parsed. Unsupported types (tiles,
+    /// raw payloads, …) never had a consumer for their payload bytes.
+    fn read_notifications_from_connection(
+        conn: &Connection,
+        now_filetime: i64,
+    ) -> Result<Vec<WpnNotification>> {
         let mut stmt = conn.prepare(
-            r#"SELECT n.Id, n.HandlerId, h.PrimaryId, n.Type, n.Payload, n.PayloadType, n.Tag, n."Group",
+            r#"SELECT n.Id, n.HandlerId, h.PrimaryId, n.Type,
+                CASE
+                    WHEN n.Type IN ('badge', 'toast') AND n.PayloadType = 'xml' COLLATE NOCASE
+                    THEN n.Payload
+                    ELSE NULL
+                END AS Payload,
+                n.PayloadType, n.Tag, n."Group",
                 n.ExpiryTime, n.ArrivalTime, n.ExpiresOnReboot
             FROM Notification n
             JOIN NotificationHandler h ON h.RecordId = n.HandlerId
+            WHERE n.ExpiryTime IS NULL OR n.ExpiryTime <= 0 OR n.ExpiryTime > ?1
             ORDER BY n.ArrivalTime ASC"#,
         )?;
 
-        let rows = stmt.query_map([], WpnNotification::from_row)?;
+        let rows = stmt.query_map([now_filetime], WpnNotification::from_row)?;
         let mut notifications = Vec::new();
         for row in rows {
             match row {
@@ -284,6 +303,14 @@ fn filetime_to_unix_ms(filetime: i64) -> i64 {
     (filetime - FILETIME_UNIX_EPOCH_DIFF) / 10_000
 }
 
+/// Current time as a Windows FILETIME, the format stored in `ExpiryTime`.
+fn current_filetime() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_micros() as i64 * 10 + FILETIME_UNIX_EPOCH_DIFF)
+        .unwrap_or(FILETIME_UNIX_EPOCH_DIFF)
+}
+
 #[cfg(test)]
 mod tests {
     use seelen_core::system_state::BadgeGlyph;
@@ -352,5 +379,51 @@ mod tests {
         // ArrivalTime of the exported sample: 2026-09-29
         let ms = filetime_to_unix_ms(134_351_910_676_138_135);
         assert_eq!(ms, 1_790_717_467_613);
+    }
+
+    #[test]
+    fn expired_rows_are_filtered_and_foreign_payloads_are_not_retained() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            r#"
+            CREATE TABLE NotificationHandler (RecordId INTEGER PRIMARY KEY, PrimaryId TEXT);
+            CREATE TABLE Notification (
+                Id INTEGER PRIMARY KEY, HandlerId INTEGER, Type TEXT, Payload BLOB,
+                PayloadType TEXT, Tag TEXT, "Group" TEXT, ExpiryTime INTEGER,
+                ArrivalTime INTEGER, ExpiresOnReboot BOOLEAN
+            );
+            INSERT INTO NotificationHandler VALUES (1, 'test.app');
+            "#,
+        )
+        .unwrap();
+        let insert = |id: i64,
+                      kind: &str,
+                      payload: &[u8],
+                      payload_type: &str,
+                      expiry: Option<i64>,
+                      arrival: i64| {
+            db.execute(
+                r#"INSERT INTO Notification (Id, HandlerId, Type, Payload, PayloadType, Tag, "Group", ExpiryTime, ArrivalTime, ExpiresOnReboot)
+                   VALUES (?1, 1, ?2, ?3, ?4, NULL, NULL, ?5, ?6, 0)"#,
+                rusqlite::params![id, kind, payload, payload_type, expiry, arrival],
+            )
+            .unwrap();
+        };
+        insert(1, "badge", br#"<badge value="1"/>"#, "Xml", Some(500), 10);
+        insert(2, "toast", b"expired", "Xml", Some(50), 20);
+        insert(3, "tile", b"raw-foreign-payload", "xml", None, 30);
+        insert(4, "toast", b"not-xml", "raw", Some(1000), 40);
+
+        let rows = WpnService::read_notifications_from_connection(&db, 150).unwrap();
+        assert_eq!(rows.iter().map(|n| n.id).collect::<Vec<_>>(), vec![1, 3, 4]);
+        assert!(matches!(rows[0].data, WpnNotificationData::Badge(_)));
+        match &rows[1].data {
+            WpnNotificationData::Other { payload, .. } => assert!(payload.is_none()),
+            other => panic!("unexpected data: {other:?}"),
+        }
+        match &rows[2].data {
+            WpnNotificationData::Other { payload, .. } => assert!(payload.is_none()),
+            other => panic!("unexpected data: {other:?}"),
+        }
     }
 }
